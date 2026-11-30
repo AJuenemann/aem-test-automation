@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { parseCatalog, labelFromFile } from '../../cockpit/catalog.js';
+import { parseCatalog, labelFromFile, type CategoryDef } from '../../cockpit/catalog.js';
 import { levelFromTags, TEST_LEVELS } from '../../fixtures/test-fixtures.js';
 
 /**
@@ -153,7 +153,39 @@ test.describe('Cockpit: parseCatalog', { tag: '@unit' }, () => {
       ],
     };
     const catalog = parseCatalog(multi);
-    expect(catalog.files[0].tests[0].projects).toEqual(['chromium', 'firefox']);
+    // Der Firefox-Lauf ist ein eigener Eintrag (Kategorie „Firefox"), der Chrome-Eintrag behält nur sein Projekt.
+    expect(catalog.files).toHaveLength(2);
+    expect(catalog.files.map((f) => f.tests[0].projects).sort()).toEqual([['chromium'], ['firefox']]);
+    expect(catalog.projects).toEqual(['chromium', 'firefox']);
+  });
+  test('Firefox-Fassung bildet eine eigene Kategorie, die Chrome-Fassung bleibt in ihrer', () => {
+    const cats: CategoryDef[] = [
+      { tag: 'smoke', label: 'Smoketest', order: 10 },
+      { tag: 'firefox', label: 'Firefox (zweiter Browser)', order: 60 },
+    ];
+    const raw = {
+      suites: [
+        {
+          file: 'smoke.spec.ts',
+          specs: [{ title: 'Seite lädt', file: 'smoke.spec.ts', line: 3, tags: ['smoke'], tests: [{ projectName: 'smoke' }, { projectName: 'firefox' }] }],
+        },
+        {
+          file: 'nur-chrome.spec.ts',
+          specs: [{ title: 'nur Chrome', file: 'nur-chrome.spec.ts', line: 1, tags: ['smoke'], tests: [{ projectName: 'chromium' }] }],
+        },
+      ],
+    };
+    const { groups } = parseCatalog(raw, cats);
+    expect(groups.map((g) => g.tag)).toEqual(['smoke', 'firefox']);
+    // Beide Fassungen zeigen auf dieselbe Datei und Zeile, laufen aber in getrennten Projekten.
+    const smoke = groups[0].files.find((f) => f.file === 'smoke.spec.ts')!;
+    const ff = groups[1].files[0];
+    expect(smoke.tests[0].projects).toEqual(['smoke']);
+    expect(ff.file).toBe('smoke.spec.ts');
+    expect(ff.tests[0]).toMatchObject({ file: 'smoke.spec.ts', line: 3, title: 'Seite lädt', projects: ['firefox'], tags: ['firefox'] });
+    // Datei ohne Firefox bleibt unberührt.
+    expect(groups[0].files.map((f) => f.file)).toContain('nur-chrome.spec.ts');
+    expect(groups[1].files).toHaveLength(1);
   });
 
   test('Gruppiert Dateien nach Kategorie (Tag) in order-Reihenfolge', () => {

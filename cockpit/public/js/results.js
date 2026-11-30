@@ -64,7 +64,7 @@ function beginView(id, { envLabel = '', startedAt = null, settings = null } = {}
   active.startedAt = startedAt ? new Date(startedAt).getTime() : Date.now();
   active.envLabel = envLabel;
   active.settings = settings
-    ? { headed: !!settings.headed, slowMo: settings.slowMo, repeatEach: settings.repeatEach, smokeGate: !!settings.smokeGate, updateSnapshots: !!settings.updateSnapshots }
+    ? { headed: !!settings.headed, slowMo: settings.slowMo, repeatEach: settings.repeatEach, smokeGate: !!settings.smokeGate, updateSnapshots: !!settings.updateSnapshots, baselineFrom: settings.baselineFrom }
     : null;
   state.activeRunId = id;
   $('#log').textContent = '';

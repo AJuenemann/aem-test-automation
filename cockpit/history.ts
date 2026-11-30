@@ -3,6 +3,8 @@
  * Das Datei-Scannen macht der Server; hier nur Sortier-/Pfad-Logik, damit
  * unit-testbar ohne Dateisystem.
  */
+import { baselineFromOf } from './runArgs.js';
+
 
 /** Metadaten eines Laufs (als meta.json je Lauf gespeichert). */
 export interface RunMeta {
@@ -47,6 +49,8 @@ export interface RunSettings {
   workers: number;
   smokeGate: boolean;
   updateSnapshots: boolean;
+  /** Umgebung, deren Baselines als Vergleich dienten (nur Läufe ab 30.11.2026; sonst fehlt das Feld). */
+  baselineFrom?: string;
 }
 
 /** Leitet die zu speichernden Einstellungen aus der Lauf-Anforderung ab. */
@@ -57,6 +61,8 @@ export function runSettingsFrom(req: {
   workers?: number;
   smokeGate?: boolean;
   updateSnapshots?: boolean;
+  baselineFrom?: string;
+  environment?: { env: string };
 }): RunSettings {
   const headed = !!req.headed;
   return {
@@ -67,6 +73,7 @@ export function runSettingsFrom(req: {
     workers: typeof req.workers === 'number' && req.workers >= 1 ? req.workers : 1,
     smokeGate: !!req.smokeGate,
     updateSnapshots: !!req.updateSnapshots,
+    ...(baselineFromOf(req) ? { baselineFrom: baselineFromOf(req) } : {}),
   };
 }
 

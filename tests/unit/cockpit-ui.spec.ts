@@ -61,6 +61,14 @@ test.use({ locale: 'de-DE' });
 let server: Server;
 let base = '';
 let posts: string[] = [];
+// Körper der Lauf-Anforderungen (POST /api/run) und die Firefox-Kategorie im Katalog.
+let runBodies: Array<Record<string, unknown>> = [];
+let ffOn = false;
+const FF_GROUP = {
+  tag: 'firefox', label: 'Firefox (zweiter Browser)', description: 'Zweite Browser-Engine',
+  files: [{ label: 'Smoke', file: 'smoke.spec.ts', tests: [mkTest('Login geht', { file: 'smoke.spec.ts', line: 3, projects: ['firefox'], tags: ['firefox'] })] }],
+};
+const catalogNow = () => (ffOn ? { groups: [...CATALOG.groups, FF_GROUP] } : CATALOG);
 let serverStartId = 'srv-1';
 // Laufender Lauf: der Stream bleibt offen, bis der Test ihn beendet.
 const ACTIVE = { ...RUN, id: '22222222-2222-4222-8222-222222222222', status: 'running', summary: undefined,
@@ -72,9 +80,16 @@ test.beforeAll(async () => {
   server = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://x');
     const json = (data: unknown) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
-    if (req.method === 'POST') posts.push(url.pathname);
+    if (req.method === 'POST') {
+      posts.push(url.pathname);
+      if (url.pathname === '/api/run') {
+        const chunks: Buffer[] = [];
+        for await (const c of req) chunks.push(c as Buffer);
+        try { runBodies.push(JSON.parse(Buffer.concat(chunks).toString('utf-8'))); } catch { /* kein JSON */ }
+      }
+    }
     switch (url.pathname) {
-      case '/api/tests': return json(CATALOG);
+      case '/api/tests': return json(catalogNow());
       case '/api/environments': return json({ environments: ENVS, serverStartId });
       case '/api/runs':
         return json({ runs: activeOn ? [ACTIVE, RUN] : [RUN], totalSizeBytes: 2048 });
@@ -116,12 +131,12 @@ test.beforeAll(async () => {
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
 });
 test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
-test.beforeEach(() => { posts = []; serverStartId = 'srv-1'; activeOn = false; activeStream?.end(); activeStream = null; });
+test.beforeEach(() => { posts = []; runBodies = []; ffOn = false; serverStartId = 'srv-1'; activeOn = false; activeStream?.end(); activeStream = null; });
 
 async function open(page: Page, hash = '') {
   await page.goto(`${base}/${hash}`);
   // Katalog ist geladen (auch wenn ein anderer Reiter sichtbar ist).
-  await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
+  await expect(page.locator('.cat-group')).toHaveCount(catalogNow().groups.length);
 }
 
 /** Test per Haken wählen (Kategorie aufklappen, dann Test anhaken). */
@@ -161,19 +176,19 @@ test.describe('Cockpit (neu): Testlauf', { tag: '@unit' }, () => {
     await expect(page.locator('#sum-2')).toHaveText('TEST');
     // Reload mit demselben Dienst: „zuletzt verwendet" gilt.
     await page.reload();
-    await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
+    await expect(page.locator('.cat-group')).toHaveCount(catalogNow().groups.length);
     await expect(page.locator('#sum-2')).toHaveText('TEST');
     // Neustart des Dienstes (neue Start-Kennung): wieder keine Umgebung.
     serverStartId = 'srv-2';
     await page.reload();
-    await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
+    await expect(page.locator('.cat-group')).toHaveCount(catalogNow().groups.length);
     await expect(page.locator('#sum-2')).toHaveText('Nicht gewählt');
     // Nach der ersten Wahl gilt wieder „zuletzt verwendet".
     await selectTest(page, 'Smoketest', /Login geht/);
     await page.getByRole('button', { name: 'Umgebung wählen' }).click();
     await chooseEnv(page, 'DEV');
     await page.reload();
-    await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
+    await expect(page.locator('.cat-group')).toHaveCount(catalogNow().groups.length);
     await expect(page.locator('#sum-2')).toHaveText('DEV');
   });
 
@@ -276,12 +291,12 @@ test.describe('Cockpit (neu): Testlauf', { tag: '@unit' }, () => {
     await page.getByRole('button', { name: 'Alle Schritte' }).click();
     await expect(steps).toHaveCount(3);
     await page.reload();
-    await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
+    await expect(page.locator('.cat-group')).toHaveCount(catalogNow().groups.length);
     await expect(page.getByRole('button', { name: 'Alle Schritte' })).toHaveAttribute('aria-pressed', 'true');
     await expect(steps).toHaveCount(3);
     await page.getByRole('button', { name: 'Assistent' }).click();
     await page.reload();
-    await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
+    await expect(page.locator('.cat-group')).toHaveCount(catalogNow().groups.length);
     await expect(steps).toHaveCount(1);
   });
 
@@ -296,7 +311,7 @@ test.describe('Cockpit (neu): Testlauf', { tag: '@unit' }, () => {
     await expect(page.locator('#catalog-search')).toHaveValue('');
     await expect(page.locator('#sb-count')).toHaveText('Noch nichts ausgewählt');
     await expect(page.locator('.cat-group[open]')).toHaveCount(0);
-    await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
+    await expect(page.locator('.cat-group')).toHaveCount(catalogNow().groups.length);
     await expect(reset).toBeHidden();
   });
 
@@ -404,6 +419,64 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@uni
     await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
     await expect(page.locator('.trow')).toHaveCount(3);
     await expect(page.locator('.run-entry')).toHaveCount(1);
+  });
+
+  test('Firefox: eigene Kategorie, nicht mit anderen Tests mischbar, „Alle auswählen" nimmt sie nicht mit', async ({ page }) => {
+    ffOn = true;
+    await open(page);
+    await page.getByRole('button', { name: 'Alle Schritte' }).click();
+    await chooseEnv(page, 'DEV');
+    // „Alle auswählen" lässt die Firefox-Tests aus: auf DEV 2 Tests (Smoketest, Unit; der Integrationstest läuft nur auf TEST), nicht 3.
+    await page.locator('#select-all').click();
+    await expect(page.locator('#sb-count')).toHaveText('2 Tests bereit');
+    await page.locator('#select-none').click();
+    // Firefox allein: startbar, läuft nur im Projekt firefox.
+    await selectTest(page, 'Firefox', /Login geht/);
+    await expect(page.locator('#sb-count')).toHaveText('1 Test bereit');
+    await expect(page.locator('#run')).toBeEnabled();
+    // Gemischt mit einem Chrome-Test: gesperrt, mit Begründung. Beide gleichnamigen Tests lassen sich getrennt wählen.
+    await selectTest(page, 'Smoketest', /Login geht/);
+    await expect(page.locator('#sb-count')).toHaveText('2 Tests gewählt');
+    await expect(page.locator('#run')).toBeDisabled();
+    await expect(page.locator('#sb-detail')).toContainText('nicht in einem Lauf mischen');
+    await page.locator('.cat-group', { hasText: 'Smoketest' }).getByRole('checkbox', { name: /Login geht/ }).uncheck();
+    await expect(page.locator('#run')).toBeEnabled();
+    await page.locator('#run').click();
+    await expect(page).toHaveURL(/#\/ergebnisse$/);
+    expect(runBodies).toHaveLength(1);
+    expect(runBodies[0].projects).toEqual(['firefox']);
+  });
+
+  test('Baselines einer anderen Umgebung: Beschriftung folgt der Umgebung, schließt „Baselines aktualisieren" aus', async ({ page }) => {
+    await open(page);
+    await selectTest(page, 'Smoketest', /Login geht/);
+    await page.getByRole('button', { name: 'Alle Schritte' }).click();
+    const box = page.locator('#baseline-other');
+    await page.locator('.more summary').click();
+    // Ohne Umgebung gibt es nichts zu vergleichen.
+    await expect(box).toBeDisabled();
+    await expect(page.locator('#baseline-other-label')).toHaveText('Bildvergleiche gegen die Baselines einer anderen Umgebung');
+    await chooseEnv(page, 'DEV');
+    await expect(page.locator('#baseline-other-label')).toHaveText('Bildvergleiche gegen die Baselines von TEST');
+    await chooseEnv(page, 'TEST');
+    await expect(page.locator('#baseline-other-label')).toHaveText('Bildvergleiche gegen die Baselines von DEV');
+    await chooseEnv(page, 'DEV');
+    await page.locator('#update-snapshots').check();
+    // Vergleich einschalten schaltet „Baselines aktualisieren" aus und sperrt es: Es wird nie geschrieben.
+    await box.check();
+    await expect(page.locator('#update-snapshots')).not.toBeChecked();
+    await expect(page.locator('#update-snapshots')).toBeDisabled();
+    await expect(page.locator('#sb-detail')).toContainText('Baselines von TEST');
+    await page.locator('#run').click();
+    await expect(page).toHaveURL(/#\/ergebnisse$/);
+    expect(runBodies[0].baselineFrom).toBe('test');
+    expect(runBodies[0].updateSnapshots).toBe(false);
+    // Die Wahl bleibt nach dem Neuladen erhalten.
+    await page.reload();
+    await page.getByRole('tab', { name: 'Testlauf' }).click();
+    await page.getByRole('button', { name: 'Alle Schritte' }).click();
+    await page.locator('.more summary').click();
+    await expect(box).toBeChecked();
   });
 
   test('Ergebnisse: Löschen verlangt Bestätigung, Abbrechen sendet nichts', async ({ page }) => {

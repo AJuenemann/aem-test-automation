@@ -50,6 +50,11 @@ export interface RunRequest {
   workers?: number;
   /** Baselines aktualisieren (`--update-snapshots`). */
   updateSnapshots?: boolean;
+  /**
+   * Bildvergleiche gegen die Baselines einer anderen Umgebung (dev | test | legacy), z. B. DEV nach dem Upgrade gegen
+   * den Vorher-Stand von TEST. Setzt BASELINE_FROM und erzwingt `--update-snapshots=none`: Es wird nichts geschrieben.
+   */
+  baselineFrom?: string;
   /** Verlangsamung in ms pro Aktion (nur im Headed-Modus sinnvoll). */
   slowMo?: number;
   /** Führt den Dialog-Capture-Lauf aus (setzt CAPTURE_DIALOGS=1). */
@@ -76,7 +81,7 @@ export interface BuiltRun {
  * lesbare Kommandovorschau trotzdem explizit genannt.
  */
 function withSetupDependency(projects: string[]): string[] {
-  if ((projects.includes('chromium') || projects.includes('smoke')) && !projects.includes('setup')) {
+  if ((projects.includes('chromium') || projects.includes('smoke') || projects.includes('firefox')) && !projects.includes('setup')) {
     return ['setup', ...projects];
   }
   return projects;
@@ -103,6 +108,16 @@ export function grepFromTitles(tests: SelectedTest[]): string {
   const titles = [...new Set(tests.map((t) => t.title).filter((t): t is string => !!t && t.trim() !== ''))];
   if (titles.length === 0) return '';
   return titles.map(escapeRegex).join('|');
+}
+
+/** Umgebungskennungen, deren Baselines als Vergleich dienen dürfen. */
+const BASELINE_ENVS = ['dev', 'test', 'legacy'];
+
+/** Gültige fremde Baseline-Umgebung oder ''. Die eigene Umgebung zählt nicht als fremd. */
+export function baselineFromOf(req: { baselineFrom?: string; environment?: { env: string } }): string {
+  const from = (req.baselineFrom ?? '').trim().toLowerCase();
+  const own = (req.environment?.env ?? '').trim().toLowerCase();
+  return BASELINE_ENVS.includes(from) && from !== own ? from : '';
 }
 
 /**
@@ -177,7 +192,11 @@ export function buildRun(req: RunRequest): BuiltRun {
     //    Modus `all`: ohne Angabe gilt `changed`, das überschreibt nur Baselines,
     //    deren Vergleich fehlschlägt. Kleine echte Änderungen unter der Toleranz
     //    (z.B. fehlendes Logo) blieben sonst in der alten Baseline stehen.
-    if (req.updateSnapshots) {
+    //    Mit fremden Baselines (baselineFrom) wird nie geschrieben: Sonst überschriebe der Lauf den Vorher-Stand
+    //    der anderen Umgebung mit der Darstellung dieser.
+    if (baselineFromOf(req)) {
+      args.push('--update-snapshots=none');
+    } else if (req.updateSnapshots) {
       args.push('--update-snapshots=all');
     }
   }
@@ -195,6 +214,14 @@ export function buildRun(req: RunRequest): BuiltRun {
     if (req.environment.env.trim() !== '') {
       env.AEM_ENV = req.environment.env.trim();
     }
+  }
+  // Fremde Baselines nur im normalen Lauf (im UI-Mode ließe sich ein Update per Klick auslösen).
+  const baselineFrom = req.uiMode ? '' : baselineFromOf(req);
+  if (baselineFrom) env.BASELINE_FROM = baselineFrom;
+  // Das Firefox-Projekt ist sonst aus (siehe playwright.config.ts); seine Bildvergleiche brauchen FIREFOX_BASELINES.
+  if (projects.includes('firefox')) {
+    env.FIREFOX = '1';
+    env.FIREFOX_BASELINES = '1';
   }
   // Gate immer explizit setzen: Die Config hat es ohne Angabe an (CLI/CI).
   env.SMOKE_GATE = req.smokeGate ? '1' : '0';

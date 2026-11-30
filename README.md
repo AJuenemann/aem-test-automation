@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 151 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 164 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -407,6 +407,18 @@ dezent daneben. Funktionen:
   AEM-Instanz), `--update-snapshots`. **„Baselines aktualisieren"** ist der
   UI-Weg, um visuelle Vorher-Baselines zu erzeugen: betroffene visuelle Tests
   wählen, Haken setzen, starten (siehe „Vorher-Stand festhalten").
+- **„Bildvergleiche gegen die Baselines von TEST/DEV"** (Weitere Optionen, ab 30.11.2026): Die Bildvergleiche nutzen die
+  Baselines der anderen Umgebung, z. B. DEV nach dem Upgrade gegen den Vorher-Stand von TEST. Die Beschriftung nennt die
+  andere Umgebung. Es wird nie geschrieben (`--update-snapshots=none`), „Baselines aktualisieren" ist dann gesperrt.
+  Auf der Kommandozeile: `BASELINE_FROM=test AEM_ENV=dev … npx playwright test …`; mit Update-Flag bricht der Start ab.
+  Nur ein Hilfsvergleich: Der echte Vorher-Stand einer Umgebung bleibt ihr eigener.
+- **Kategorie „Firefox (zweiter Browser)"** (ab 30.11.2026): Smoketest und Bildvergleiche im Projekt `firefox` (MAN-03), als
+  eigene Gruppe am Ende der Liste. Dieselben Tests stehen auch unter ihrer Kategorie, laufen dort aber nur in Chrome.
+  Firefox-Tests lassen sich nicht mit anderen mischen (der Start ist dann gesperrt) und fehlen bei „Alle auswählen".
+  Das Cockpit aus Terminal.app starten, nicht aus Kiro: Dort startet Firefox nicht. Die Bildvergleiche brauchen
+  Firefox-Baselines (`npm run baseline:firefox` oder „Baselines aktualisieren" im Lauf der Firefox-Tests).
+- **Testliste**: Der Server lädt sie neu, sobald sich Testdateien, die Config oder die Kategorien ändern. Ein länger
+  laufendes Cockpit zeigte vorher die alte Liste (30.11.2026: 109 statt 135 Tests).
 - **Kommandovorschau**: zeigt den exakten `playwright`-Aufruf vor dem Start.
 - **Live-Log** während des Laufs (SSE) + grün/rot. Ein eigener Reporter
   (`cockpit/live-reporter.ts`) schreibt jeden Test schon beim Start

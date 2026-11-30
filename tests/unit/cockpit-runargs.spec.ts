@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { buildRun, grepFromTitles } from '../../cockpit/runArgs.js';
+import { buildRun, grepFromTitles, baselineFromOf } from '../../cockpit/runArgs.js';
 
 const TEST_ENV = {
   id: 'test',
@@ -160,6 +160,36 @@ test.describe('Cockpit: buildRun', { tag: '@unit' }, () => {
     expect(built.args).toContain('components/visual-publish.spec.ts:26');
   });
 
+  test('Baselines einer anderen Umgebung: BASELINE_FROM gesetzt, nie geschrieben', () => {
+    const dev = { ...TEST_ENV, id: 'dev', env: 'dev' };
+    const built = buildRun({ tests: [{ file: 'v.spec.ts', line: 1 }], projects: ['chromium'], environment: dev, baselineFrom: 'test', updateSnapshots: true });
+    expect(built.env.BASELINE_FROM).toBe('test');
+    // Auch mit „Baselines aktualisieren" kein Schreiben: sonst überschriebe der Lauf den Vorher-Stand von TEST.
+    expect(built.args).toContain('--update-snapshots=none');
+    expect(built.args).not.toContain('--update-snapshots=all');
+    expect(built.preview).toContain('BASELINE_FROM=test');
+  });
+  test('Baselines einer anderen Umgebung: die eigene Umgebung und unbekannte Werte zählen nicht', () => {
+    expect(baselineFromOf({ baselineFrom: 'test', environment: TEST_ENV })).toBe('');
+    expect(baselineFromOf({ baselineFrom: 'prod', environment: TEST_ENV })).toBe('');
+    expect(baselineFromOf({ baselineFrom: '../x', environment: TEST_ENV })).toBe('');
+    expect(baselineFromOf({ baselineFrom: 'DEV', environment: TEST_ENV })).toBe('dev');
+    const own = buildRun({ projects: ['chromium'], environment: TEST_ENV, baselineFrom: 'test', updateSnapshots: true });
+    expect(own.env.BASELINE_FROM).toBeUndefined();
+    expect(own.args).toContain('--update-snapshots=all');
+  });
+  test('Baselines einer anderen Umgebung: im UI-Mode nicht gesetzt', () => {
+    const built = buildRun({ projects: ['chromium'], environment: { ...TEST_ENV, env: 'dev' }, baselineFrom: 'test', uiMode: true });
+    expect(built.env.BASELINE_FROM).toBeUndefined();
+  });
+  test('Firefox-Projekt: zieht setup nach und schaltet das Projekt samt Baselines ein', () => {
+    const built = buildRun({ tests: [{ file: 'smoke.spec.ts', line: 3 }], projects: ['firefox'], environment: TEST_ENV });
+    expect(built.args).toEqual(expect.arrayContaining(['--project=setup', '--project=firefox']));
+    expect(built.env.FIREFOX).toBe('1');
+    expect(built.env.FIREFOX_BASELINES).toBe('1');
+    const chrome = buildRun({ projects: ['chromium'], environment: TEST_ENV });
+    expect(chrome.env.FIREFOX).toBeUndefined();
+  });
   test('Freies --grep (Suchfeld) hat Vorrang vor dem Titel-grep', () => {
     const built = buildRun({
       tests: [{ file: 'f.spec.ts', line: 26, title: 'Titel A' }],

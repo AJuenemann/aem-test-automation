@@ -1,11 +1,11 @@
 // Reiter „Testlauf": Schritte (Tests, Umgebung, Ausführung) und Start-Leiste.
 import {
   $, $$, state, esc, icon, api, on, emit, toast, savePrefs, currentEnvironment, baseRunFields,
-  groupKey, groupLabel, groupDescription, envLabel, envShort, markContent, testTitle, suiteLabel,
+  groupKey, groupLabel, otherBaselineEnv, groupDescription, envLabel, envShort, markContent, testTitle, suiteLabel,
 } from './core.js';
 import { t, tn } from './i18n.js';
 import {
-  testKey, isTestAllowed, isUnitOnly, testMatches,
+  selectionKey, isFirefoxEntry, mixesFirefox, isTestAllowed, isUnitOnly, testMatches,
 } from './logic.js';
 import { startRunRequest, cancelRun } from './results.js';
 
@@ -47,7 +47,8 @@ export async function loadCatalog(refresh = false) {
 export function fileToGroupMap() {
   const map = new Map();
   for (const group of state.catalog.groups || []) {
-    for (const file of group.files) map.set(file.file, groupLabel(group));
+    // Erste Kategorie gewinnt: Dieselbe Datei steht auch unter „Firefox", das ist nur der zweite Browser.
+    for (const file of group.files) if (!map.has(file.file)) map.set(file.file, groupLabel(group));
   }
   return map;
 }
@@ -85,7 +86,7 @@ export function collectSelection() {
   const tests = [];
   const projectSet = new Set();
   for (const { test } of allCatalogTests()) {
-    if (state.selectedKeys.has(testKey(test.file, test.line, test.title))) {
+    if (state.selectedKeys.has(selectionKey(test))) {
       // Titel mitgeben: der Server grenzt datengetriebene Geschwister per --grep ein.
       tests.push({ file: test.file, line: test.line, title: test.title });
       (test.projects || []).forEach((p) => projectSet.add(p));
@@ -106,6 +107,8 @@ export function buildRequest() {
 }
 
 const allowedHere = (test) => isTestAllowed(test, currentEnvironment());
+/** „Alle auswählen" nimmt die Firefox-Tests nicht mit: Sie laufen getrennt, im zweiten Browser. */
+const selectableInAll = (test) => allowedHere(test) && !isFirefoxEntry(test);
 
 // ---------------------------------------------------------------------------
 // Katalog
@@ -178,6 +181,7 @@ function renderTestRow(test, file) {
   cb.dataset.file = test.file;
   cb.dataset.line = String(test.line);
   cb.dataset.title = test.title;
+  cb.dataset.key = selectionKey(test);
 
   const allowed = allowedHere(test);
   const env = currentEnvironment();
@@ -187,7 +191,7 @@ function renderTestRow(test, file) {
     cb.disabled = true;
     li.title = reason;
   } else {
-    cb.checked = state.selectedKeys.has(testKey(test.file, test.line, test.title));
+    cb.checked = state.selectedKeys.has(selectionKey(test));
   }
   cb.addEventListener('change', onCheckboxChange);
 
@@ -210,7 +214,7 @@ function renderTestRow(test, file) {
 /** Sichtbare Häkchen in den Zustand spiegeln. Ausgeblendete (gefilterte) bleiben erhalten. */
 function onCheckboxChange() {
   $$('.test-cb').forEach((cb) => {
-    const key = testKey(cb.dataset.file, cb.dataset.line, cb.dataset.title);
+    const key = cb.dataset.key;
     if (cb.checked) state.selectedKeys.add(key);
     else state.selectedKeys.delete(key);
   });
@@ -235,7 +239,7 @@ function renderChips() {
   el.innerHTML = '';
   const perGroup = new Map();
   for (const { test, group } of allCatalogTests()) {
-    if (state.selectedKeys.has(testKey(test.file, test.line, test.title))) {
+    if (state.selectedKeys.has(selectionKey(test))) {
       const key = groupKey(group);
       const entry = perGroup.get(key) || { label: groupLabel(group), n: 0 };
       entry.n++;
@@ -254,7 +258,7 @@ function renderChips() {
     x.innerHTML = icon('x');
     x.addEventListener('click', () => {
       for (const { test, group } of allCatalogTests()) {
-        if (groupKey(group) === key) state.selectedKeys.delete(testKey(test.file, test.line, test.title));
+        if (groupKey(group) === key) state.selectedKeys.delete(selectionKey(test));
       }
       renderCatalog();
       afterSelectionChange();
@@ -289,7 +293,7 @@ function clearSelection() {
 
 function selectAll() {
   for (const { test } of allCatalogTests()) {
-    if (allowedHere(test)) state.selectedKeys.add(testKey(test.file, test.line, test.title));
+    if (selectableInAll(test)) state.selectedKeys.add(selectionKey(test));
   }
   renderCatalog();
   afterSelectionChange();
@@ -299,7 +303,7 @@ function selectAll() {
 function pruneSelectionForEnv() {
   let removed = 0;
   for (const { test } of allCatalogTests()) {
-    if (!allowedHere(test) && state.selectedKeys.delete(testKey(test.file, test.line, test.title))) removed++;
+    if (!allowedHere(test) && state.selectedKeys.delete(selectionKey(test))) removed++;
   }
   return removed;
 }
@@ -398,7 +402,7 @@ function renderSteps() {
   $$('[data-stepmode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.stepmode === state.stepMode)));
 
   const nGroups = new Set(allCatalogTests()
-    .filter(({ test }) => state.selectedKeys.has(testKey(test.file, test.line, test.title)))
+    .filter(({ test }) => state.selectedKeys.has(selectionKey(test)))
     .map(({ group }) => groupKey(group))).size;
   $('#count-1').hidden = !tests.length;
   $('#count-1').textContent = tn('sb.selected', tests.length);
@@ -423,6 +427,7 @@ function modeSummary() {
   if (state.options.repeatEach > 1) parts.push(t('sum.repeat', { n: state.options.repeatEach }));
   if (state.options.smokeGate) parts.push(t('sum.smokeGate'));
   if (state.options.updateSnapshots) parts.push(t('sum.snapshots'));
+  if (state.options.baselineOther && otherBaselineEnv()) parts.push(t('sum.baselineOther', { env: otherBaselineEnv().toUpperCase() }));
   if (state.options.grep) parts.push(t('sum.filter', { grep: state.options.grep }));
   return parts.join(' · ');
 }
@@ -440,11 +445,15 @@ function openStep(n) {
 // ---------------------------------------------------------------------------
 // Start-Leiste
 // ---------------------------------------------------------------------------
+function selectionMixesFirefox() {
+  return mixesFirefox(allCatalogTests().map(({ test }) => test).filter((test) => state.selectedKeys.has(selectionKey(test))));
+}
 function updateStartbar() {
   const { tests } = collectSelection();
   const n = tests.length;
   const env = currentEnvironment();
-  const ready = n > 0 && !!env;
+  const mixed = selectionMixesFirefox();
+  const ready = n > 0 && !!env && !mixed;
   $('#sb-count').textContent = !n
     ? t('sum.none')
     : tn(ready ? 'sb.ready' : 'sb.selected', n);
@@ -452,15 +461,18 @@ function updateStartbar() {
     ? t('sb.detail.noTest')
     : !env
       ? t('sb.detail.noEnv')
-      : `${envName(env)} · ${modeSummary()}`;
+      : mixed
+        ? t('sb.detail.mixedFirefox')
+        : `${envName(env)} · ${modeSummary()}`;
   $('#run').disabled = !ready || running;
   $('#run').title = !n ? t('sb.run.noTest')
     : !env ? t('sb.run.noEnv')
-      : running ? t('sb.run.running') : '';
+      : mixed ? t('sb.run.mixedFirefox')
+        : running ? t('sb.run.running') : '';
   $('#cancel').hidden = !running;
   $('#select-none').hidden = n === 0;
   $('#reset-selection').hidden = n === 0 && !state.searchTerm && openGroups.size === 0;
-  $('#select-all').hidden = n > 0 && n === allCatalogTests().filter(({ test }) => allowedHere(test)).length;
+  $('#select-all').hidden = n > 0 && n === allCatalogTests().filter(({ test }) => selectableInAll(test)).length;
 }
 
 let previewTimer = null;
@@ -473,7 +485,24 @@ function updatePreview() {
   }, 120);
 }
 
+/** Beschriftung und Sperre der Option „Baselines einer anderen Umgebung" je nach gewählter Umgebung. */
+function updateBaselineOption() {
+  const other = otherBaselineEnv();
+  const box = $('#baseline-other');
+  $('#baseline-other-label').textContent = other
+    ? t('opt.baselineOther', { env: other.toUpperCase() })
+    : t('opt.baselineOther.generic');
+  // Ohne zweite Umgebung gibt es nichts zu vergleichen; die Wahl bleibt gespeichert, wirkt aber nicht (siehe baseRunFields).
+  box.disabled = !other;
+  const compare = !!other && state.options.baselineOther;
+  if (compare && state.options.updateSnapshots) { // alte Einstellung aus dem Speicher: Vergleich gewinnt
+    state.options.updateSnapshots = false;
+    $('#update-snapshots').checked = false;
+  }
+  $('#update-snapshots').disabled = compare;
+}
 function afterSelectionChange() {
+  updateBaselineOption();
   syncCategoryBoxes();
   updateModeUi();
   renderChips();
@@ -499,7 +528,7 @@ export function onShow() {
 }
 
 async function startRun() {
-  if (!collectSelection().tests.length || !currentEnvironment() || running) return;
+  if (!collectSelection().tests.length || !currentEnvironment() || running || selectionMixesFirefox()) return;
   const r = await startRunRequest(buildRequest());
   if (!r.ok) toast(r.error, 'error');
 }
@@ -513,6 +542,7 @@ export function init() {
   $('#repeat-each').value = String(state.options.repeatEach);
   $('#update-snapshots').checked = state.options.updateSnapshots;
   $('#smoke-gate').checked = state.options.smokeGate;
+  $('#baseline-other').checked = state.options.baselineOther;
 
   $$('#steps .step').forEach((li) => {
     const n = Number(li.dataset.step);
@@ -557,10 +587,16 @@ export function init() {
     state.options.repeatEach = Math.max(1, Number($('#repeat-each').value) || 1);
     state.options.updateSnapshots = $('#update-snapshots').checked;
     state.options.smokeGate = $('#smoke-gate').checked;
+    state.options.baselineOther = $('#baseline-other').checked;
+    // Fremde Baselines nur lesen, Aktualisieren schreibt: beides zugleich geht nicht (der Server schreibt dann nichts).
+    if (state.options.baselineOther && state.options.updateSnapshots) {
+      state.options.updateSnapshots = false;
+      $('#update-snapshots').checked = false;
+    }
     savePrefs();
     afterSelectionChange();
   };
-  ['#grep', '#repeat-each', '#update-snapshots', '#smoke-gate'].forEach((s) =>
+  ['#grep', '#repeat-each', '#update-snapshots', '#smoke-gate', '#baseline-other'].forEach((s) =>
     $(s).addEventListener('input', options));
 
   $('#cmd-toggle').addEventListener('click', () => {

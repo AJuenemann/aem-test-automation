@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 23.11.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 151 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 164 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -752,9 +752,15 @@ Sprachversionen.
 - **Stand TEST 24.11.2026**: 23.484, 1.613 und 5.456 Treffer. **27.11.2026**: 12 Fälle, zweimal grün. Filter wirken
   (z. B. „Energie" 23.592 Treffer, nur PDF 6.919, alle Sprachen 27.845, ohne „Solar" 19.694), Wartezeit 0,3 bis 1,6 s.
 
+### UNIT-BASELINE — Baselines einer anderen Umgebung (`tests/unit/baseline-from.spec.ts`, ab 30.11.2026)
+- **Zweck**: `BASELINE_FROM` (DEV gegen die Baselines von TEST) darf nie schreiben. Lädt nur die Config (`--list`).
+- **Fälle** (4): gültiger Wert lädt; jedes Update-Flag (`--update-snapshots`, `=all`, `=missing`, `-u`) bricht ab, `=none` nicht;
+  ohne Wert oder mit der eigenen Umgebung bleibt das Aktualisieren erlaubt; ungültiger Wert bricht ab.
+- **Einsatz 30.11.2026**: 10 neue Komponentenseiten auf DEV gegen die TEST-Baselines: 10 von 10 grün, im Repo nichts geändert.
 ### FF-1, FF-2 — Zweiter Browser: Firefox (Projekt `firefox`, MAN-03, ab 27.11.2026)
 - **Zweck**: Firefox hat eine eigene Engine (Gecko), Edge nutzt dieselbe wie Chrome. Marktanteil Desktop Deutschland
   10/2026: Chrome rund 42 %, Edge rund 19 %, Firefox rund 17 % (Statista).
+- **Im Cockpit**: eigene Kategorie „Firefox (zweiter Browser)" (57 Tests mit Baselines, 12 ohne). Aus Terminal.app starten.
 - **FF-1**: der Smoketest (12 lesende Prüfungen, Redaktionsoberfläche und Publish) in Firefox.
 - **FF-2**: die Bildvergleiche der Komponentenseiten (COMP-VIS), der echten Seiten (REAL-1..9) und der Fehlerseite
   (OVL-5) in Firefox. Eigene Baselines unter `tests/__snapshots__/<env>/firefox/`, die Chrome-Baselines bleiben
@@ -922,7 +928,11 @@ Sprachversionen.
 - **Zweck**: prüft die Oberfläche im Browser gegen einen lokalen Server, der `cockpit/public`
   ausliefert und `/api/*` mit festen Daten beantwortet. Kein AEM, kein Login, kein echter Lauf;
   gelöscht oder gestartet wird nichts.
-- **Fälle** (20):
+- **Fälle** (22):
+  - **Firefox und fremde Baselines** (30.11.2026): Die Kategorie „Firefox" steht eigen am Ende, Firefox-Tests lassen sich
+    nicht mit anderen mischen und fehlen bei „Alle auswählen", der Lauf geht nur ins Projekt `firefox`. „Bildvergleiche
+    gegen die Baselines von TEST" folgt der gewählten Umgebung, sperrt „Baselines aktualisieren", die Anforderung trägt
+    `baselineFrom`, die Wahl bleibt nach dem Neuladen.
   - **Testlauf**: Start braucht mindestens einen Test und eine Umgebung; die Start-Leiste nennt,
     was fehlt. Hinter „Tests auswählen" steht die Zahl der gewählten Tests. „Zurücksetzen" leert Auswahl und Suchfeld und klappt die Kategorien zu; der Button
     erscheint nur, wenn es etwas zurückzusetzen gibt.

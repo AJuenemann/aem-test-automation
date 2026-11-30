@@ -217,7 +217,12 @@
                     <input type="checkbox" id="smoke-gate" aria-describedby="smoke-gate-hint" />
                     <span data-i18n="opt.smoke">Smoketest vorab ausführen</span>
                   </label>
+                  <label class="check">
+                    <input type="checkbox" id="baseline-other" aria-describedby="baseline-other-hint" />
+                    <span id="baseline-other-label" data-i18n="opt.baselineOther.generic">Bildvergleiche gegen die Baselines einer anderen Umgebung</span>
+                  </label>
                 </div>
+                <p id="baseline-other-hint" class="hint" data-i18n="opt.baselineOther.hint">Nur ein Vergleich, es wird nichts geschrieben. Beispiel: DEV nach dem Upgrade gegen den Vorher-Stand von TEST. Nicht zusammen mit „Baselines aktualisieren“.</p>
                 <p id="smoke-gate-hint" class="hint" data-i18n="opt.smoke.hint">Der Smoketest prüft zuerst die Umgebung (ca. 30 s). Schlägt er fehl, laufen die gewählten Tests nicht. Aus: Es laufen nur die gewählten Tests.</p>
               </details>
             </div>

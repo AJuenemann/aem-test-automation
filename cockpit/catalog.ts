@@ -164,6 +164,11 @@ function fileLabel(titles: string[], file: string): string {
  */
 const HIDDEN_PROJECTS = new Set(['setup']);
 
+/** Projekt des zweiten Browsers. Seine Tests bilden im Cockpit eine eigene Kategorie (Tag `firefox`). */
+export const FIREFOX_PROJECT = 'firefox';
+/** Endung des internen Schlüssels der Firefox-Fassung einer Datei (Datei und Zeile bleiben die echten). */
+const FIREFOX_KEY = '#firefox';
+
 /**
  * Wandelt das rohe `--list`-JSON in den flachen UI-Katalog um.
  * Tests mit gleichem Titel/Zeile aber mehreren Projekten werden
@@ -179,6 +184,8 @@ export function parseCatalog(
   const titleMap = new Map<string, string[]>();
   const describeEnMap = new Map<string, Set<string>>();
   const projectSet = new Set<string>();
+  // Kategorie-Tags früh bekannt: Firefox-Einträge verlieren sie (sonst landeten sie in der Kategorie ihres Chrome-Tests).
+  const categoryTagSet = new Set(categories.map((c) => c.tag));
 
   for (const fileSuite of raw.suites ?? []) {
     const specs: RawSpec[] = [];
@@ -201,41 +208,56 @@ export function parseCatalog(
       }
       projects.forEach((p) => projectSet.add(p));
 
-      let testsOfFile = fileMap.get(file);
-      if (!testsOfFile) {
-        testsOfFile = new Map<string, CatalogTest>();
-        fileMap.set(file, testsOfFile);
-        titleMap.set(file, describeTitles);
-        describeEnMap.set(file, new Set());
-      }
       const describeEn = annotationOf(spec, DESCRIBE_EN);
-      if (describeEn) describeEnMap.get(file)!.add(describeEn);
       const titleEn = annotationOf(spec, TITLE_EN);
-
       // Tags ohne führendes @ (Playwright liefert sie bereits ohne @).
       const tags = (spec.tags ?? []).map((t) => t.replace(/^@/, ''));
 
-      const existing = testsOfFile.get(key);
-      if (existing) {
-        for (const p of projects) {
-          if (!existing.projects.includes(p)) {
-            existing.projects.push(p);
-          }
-        }
-        for (const t of tags) {
-          if (!existing.tags.includes(t)) {
-            existing.tags.push(t);
-          }
-        }
-      } else {
-        testsOfFile.set(key, {
-          title: spec.title,
-          file,
-          line: spec.line,
-          projects: [...new Set(projects)],
-          tags: [...new Set(tags)],
-          ...(titleEn ? { titleEn } : {}),
+      // Ein Test, der auch in Firefox läuft, erscheint zweimal: wie bisher unter seinen übrigen Projekten
+      // und einmal in der Kategorie „Firefox". Der Lauf der einen Fassung startet so nie den anderen Browser mit.
+      const variants: Array<{ mapKey: string; projects: string[]; tags: string[] }> = [];
+      const others = projects.filter((p) => p !== FIREFOX_PROJECT);
+      if (others.length) variants.push({ mapKey: file, projects: others, tags });
+      if (projects.includes(FIREFOX_PROJECT)) {
+        variants.push({
+          mapKey: file + FIREFOX_KEY,
+          projects: [FIREFOX_PROJECT],
+          tags: [...tags.filter((t) => !categoryTagSet.has(t)), FIREFOX_PROJECT],
         });
+      }
+
+      for (const v of variants) {
+        let testsOfFile = fileMap.get(v.mapKey);
+        if (!testsOfFile) {
+          testsOfFile = new Map<string, CatalogTest>();
+          fileMap.set(v.mapKey, testsOfFile);
+          titleMap.set(v.mapKey, describeTitles);
+          describeEnMap.set(v.mapKey, new Set());
+        }
+        if (describeEn) describeEnMap.get(v.mapKey)!.add(describeEn);
+
+        const existing = testsOfFile.get(key);
+        if (existing) {
+          for (const p of v.projects) {
+            if (!existing.projects.includes(p)) {
+              existing.projects.push(p);
+            }
+          }
+          for (const t of v.tags) {
+            if (!existing.tags.includes(t)) {
+              existing.tags.push(t);
+            }
+          }
+        } else {
+          testsOfFile.set(key, {
+            title: spec.title,
+            file,
+            line: spec.line,
+            projects: [...new Set(v.projects)],
+            tags: [...new Set(v.tags)],
+            ...(titleEn ? { titleEn } : {}),
+          });
+        }
       }
     }
   }
@@ -266,12 +288,13 @@ export function parseCatalog(
   }
 
   const files: CatalogSpecFile[] = [...fileMap.entries()]
-    .map(([file, tests]) => {
+    .map(([mapKey, tests]) => {
+      const file = mapKey.endsWith(FIREFOX_KEY) ? mapKey.slice(0, -FIREFOX_KEY.length) : mapKey;
       const testList = [...tests.values()].sort((a, b) => a.line - b.line);
-      const label = fileLabel(titleMap.get(file) ?? [], file);
+      const label = fileLabel(titleMap.get(mapKey) ?? [], file);
       // Englischer Name nur, wenn der deutsche aus genau einem describe stammt (sonst Dateiname).
-      const describeEns = [...(describeEnMap.get(file) ?? [])];
-      const labelEn = new Set(titleMap.get(file) ?? []).size === 1 && describeEns.length === 1 ? describeEns[0] : undefined;
+      const describeEns = [...(describeEnMap.get(mapKey) ?? [])];
+      const labelEn = new Set(titleMap.get(mapKey) ?? []).size === 1 && describeEns.length === 1 ? describeEns[0] : undefined;
       return {
         file,
         label,

@@ -2,6 +2,11 @@ import { test, expect } from '@playwright/test';
 import { sortRunsNewestFirst, baselinePath, runSettingsFrom } from '../../cockpit/history.js';
 
 test.describe('Cockpit: Historie', { tag: '@unit' }, () => {
+  test('Lauf-Einstellungen (runSettingsFrom): fremde Baselines werden vermerkt, die eigene Umgebung nicht', () => {
+    expect(runSettingsFrom({ baselineFrom: 'test', environment: { env: 'dev' } }).baselineFrom).toBe('test');
+    expect(runSettingsFrom({ baselineFrom: 'test', environment: { env: 'test' } })).not.toHaveProperty('baselineFrom');
+    expect(runSettingsFrom({})).not.toHaveProperty('baselineFrom');
+  });
   test('Lauf-Einstellungen (runSettingsFrom): Tempo nur sichtbar, Defaults gesetzt', () => {
     expect(runSettingsFrom({ headed: true, slowMo: 3000, repeatEach: 3, smokeGate: true })).toEqual({
       headed: true, slowMo: 3000, repeatEach: 3, workers: 1, smokeGate: true, updateSnapshots: false,

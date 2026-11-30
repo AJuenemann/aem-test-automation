@@ -322,8 +322,32 @@ async function loadCategories(): Promise<CategoryDef[]> {
   }
 }
 
+/** Jüngste Änderung an Testdateien und Konfiguration (ms). Quellen des Katalogs: tests/, fixtures/titles, Config, Kategorien. */
+async function newestCatalogSource(): Promise<number> {
+  let newest = 0;
+  const visit = async (p: string): Promise<void> => {
+    let st;
+    try { st = await fs.stat(p); } catch { return; }
+    if (st.isDirectory()) {
+      if (path.basename(p) === '__snapshots__') return;
+      for (const e of await fs.readdir(p)) await visit(path.join(p, e));
+    } else if (/\.(ts|json)$/.test(p)) {
+      newest = Math.max(newest, st.mtimeMs);
+    }
+  };
+  await Promise.all([
+    visit(path.join(SUITE_ROOT, 'tests')),
+    visit(path.join(SUITE_ROOT, 'fixtures', 'titles.ts')),
+    visit(path.join(SUITE_ROOT, 'playwright.config.ts')),
+    visit(path.join(__dirname, 'categories.json')),
+  ]);
+  return newest;
+}
+let catalogLoadedAt = 0;
 async function loadCatalog(force = false): Promise<TestCatalog> {
-  if (catalogCache && !force) {
+  // Der Katalog wird einmal gelesen und gemerkt. Geänderte oder neue Tests lädt der Server von selbst nach,
+  // sonst zeigte ein länger laufendes Cockpit die alte Liste (30.11.2026: 109 statt 135 Tests).
+  if (catalogCache && !force && (await newestCatalogSource()) <= catalogLoadedAt) {
     return catalogCache;
   }
   const categories = await loadCategories();
@@ -331,13 +355,19 @@ async function loadCatalog(force = false): Promise<TestCatalog> {
     execFile(
       PW_BIN,
       ['test', '--list', '--reporter=json'],
-      { cwd: SUITE_ROOT, maxBuffer: 20 * 1024 * 1024 },
+      {
+        cwd: SUITE_ROOT,
+        maxBuffer: 20 * 1024 * 1024,
+        // Das Firefox-Projekt ist sonst aus (siehe playwright.config.ts). Das Cockpit führt es als eigene Kategorie.
+        env: { ...process.env, FIREFOX: '1', FIREFOX_BASELINES: '1' },
+      },
       (err, stdout) => {
         // `--list` liefert JSON auf stdout; ein non-zero exit kommt vor, wenn
         // Tests nur "listbar" aber nicht lauffähig sind -> stdout trotzdem lesen.
         try {
           const json = JSON.parse(stdout);
           catalogCache = parseCatalog(json, categories);
+          catalogLoadedAt = Date.now();
           resolve(catalogCache);
         } catch {
           reject(err ?? new Error('Konnte Testkatalog nicht parsen.'));

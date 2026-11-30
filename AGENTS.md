@@ -95,7 +95,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 151 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 164 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -227,6 +227,16 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   sie tragen in EN `lang="de"` (`markContent`/`contentLangAttr` in `core.js`).
   Zahlen folgen der Sprache (`oneDecimal` in `logic.js`). `cockpit-ui.spec.ts` nagelt `locale: 'de-DE'` fest, `cockpit-i18n.spec.ts`
   prüft Vollständigkeit und Umschalten.
+- **Firefox im Cockpit (30.11.2026)**: `catalog.ts` teilt jeden Test mit Projekt `firefox` in zwei Einträge: den bisherigen
+  (ohne Firefox) und einen in der Kategorie `firefox` (Tag, `categories.json`, order 60). Beide haben Datei, Zeile und
+  Titel gemeinsam; der Auswahl-Schlüssel trägt bei Firefox `#firefox` (`selectionKey` in `logic.js`). Der Server listet
+  mit `FIREFOX=1`/`FIREFOX_BASELINES=1`, `buildRun` setzt beides für Läufe mit Projekt `firefox`. Gemischte Auswahl ist
+  gesperrt, „Alle auswählen" lässt Firefox aus. In der CLI läuft das Projekt nur mit `FIREFOX=1` oder `--project=firefox`.
+- **Baselines einer anderen Umgebung (30.11.2026)**: `BASELINE_FROM=<dev|test|legacy>` ersetzt `AEM_ENV` nur im
+  `snapshotPathTemplate` (`playwright.config.ts`). Die Config bricht mit Update-Flag ab, `buildRun` erzwingt
+  `--update-snapshots=none`. Cockpit-Option `baselineOther` (Checkbox), Feld `baselineFrom` in Lauf und Historie.
+  Referenzen (`fixtures/references/<env>`) bleiben die der eigenen Umgebung.
+- **Testliste im Cockpit** wird bei geänderten Test-, Config- oder Kategoriedateien neu geladen (`newestCatalogSource`).
 - Tests: `tests/unit/cockpit-ui-logic.spec.ts` (Logik, Token-Kontrast) und
   `tests/unit/cockpit-ui.spec.ts` (Browser gegen gemockte API). Neue Farben in
   `tokens.css` müssen den Kontrast-Test bestehen.

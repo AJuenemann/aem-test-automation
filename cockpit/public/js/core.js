@@ -23,7 +23,7 @@ export const state = {
   mode: 'headless',
   slowMo: 0,
   // Weitere Optionen. workers bleibt intern 1: AEM verträgt keinen parallelen Zugriff.
-  options: { grep: '', repeatEach: 1, updateSnapshots: false, smokeGate: false },
+  options: { grep: '', repeatEach: 1, updateSnapshots: false, smokeGate: false, baselineOther: false },
   stepMode: 'single', // single = Assistent (ein Schritt offen), all = alle Schritte offen
   openStep: 1,
   // Gewählte Tests als Schlüssel (überlebt Filtern und Neu-Rendern).
@@ -66,6 +66,16 @@ export const markContent = (el, translated = false) => {
 
 export const currentEnvironment = () =>
   state.environments.find((e) => e.id === state.selectedEnvId);
+/**
+ * Kennung der anderen Umgebung, deren Baselines als Vergleich dienen können (dev | test | legacy), oder ''.
+ * Ohne gewählte Umgebung oder ohne eine zweite gibt es keine.
+ */
+export function otherBaselineEnv() {
+  const cur = currentEnvironment();
+  if (!cur) return '';
+  const other = state.environments.find((e) => e.env !== cur.env && ['dev', 'test', 'legacy'].includes(e.env));
+  return other ? other.env : '';
+}
 
 /** Gemeinsame Felder jeder Lauf-Anforderung (Auswahl kommt vom Aufrufer). */
 export function baseRunFields() {
@@ -76,6 +86,8 @@ export function baseRunFields() {
     workers: 1,
     updateSnapshots: state.options.updateSnapshots,
     smokeGate: state.options.smokeGate,
+    // Nur mit gewählter zweiter Umgebung; der Server schreibt dann nie Baselines.
+    baselineFrom: state.options.baselineOther ? otherBaselineEnv() || undefined : undefined,
   };
 }
 
@@ -109,6 +121,7 @@ export function loadPrefs() {
   if (Number(o.repeatEach) >= 1) state.options.repeatEach = Number(o.repeatEach);
   if (typeof o.updateSnapshots === 'boolean') state.options.updateSnapshots = o.updateSnapshots;
   if (typeof o.smokeGate === 'boolean') state.options.smokeGate = o.smokeGate;
+  if (typeof o.baselineOther === 'boolean') state.options.baselineOther = o.baselineOther;
   state._prefEnv = p.selectedEnvId;
   state._prefServerId = p.serverStartId;
 }

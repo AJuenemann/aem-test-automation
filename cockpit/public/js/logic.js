@@ -31,6 +31,22 @@ export function testKey(file, line, title) {
   return `${file}:${line}:${title}`;
 }
 
+/** Gehört der Katalogeintrag zur Kategorie „Firefox" (läuft nur im Projekt firefox)? */
+export function isFirefoxEntry(test) {
+  return (test.projects || []).length === 1 && test.projects[0] === 'firefox';
+}
+/**
+ * Auswahl-Schlüssel eines Katalogeintrags. Ein Test, der auch in Firefox läuft, steht zweimal im Katalog (unter seiner
+ * Kategorie und unter „Firefox"); beide haben dieselbe Datei, Zeile und denselben Titel, werden aber getrennt gewählt.
+ */
+export function selectionKey(test) {
+  return testKey(test.file, test.line, test.title) + (isFirefoxEntry(test) ? '#firefox' : '');
+}
+/** Firefox-Tests und andere Tests lassen sich nicht in einem Lauf mischen (jedes Projekt liefe sonst alle Tests). */
+export function mixesFirefox(tests) {
+  const firefox = tests.filter(isFirefoxEntry).length;
+  return firefox > 0 && firefox < tests.length;
+}
 /** Erlaubte Umgebungen aus den Tags `env:<id>`. Leer = überall. */
 export function allowedEnvsOf(test) {
   return (test.tags || [])
@@ -147,6 +163,7 @@ export function runSettingsLabel(s) {
   if (s.repeatEach > 1) parts.push(t('sum.repeat', { n: s.repeatEach }));
   if (s.smokeGate) parts.push(t('settings.smokeGate'));
   if (s.updateSnapshots) parts.push(t('settings.snapshots'));
+  if (s.baselineFrom) parts.push(t('settings.baselineFrom', { env: s.baselineFrom.toUpperCase() }));
   return parts.join(', ');
 }
 

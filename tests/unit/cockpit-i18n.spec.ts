@@ -175,7 +175,7 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
   test('Englisch ist übersetzt: kein Wert gleicht dem deutschen Text (außer Eigennamen)', () => {
     const same = new Set([
       'res.report', 'mode.headless', 'artifact.trace', 'artifact.video', 'artifact.diff', 'artifact.screenshot',
-      'artifact.expected', 'level.unit', 'settings.headless', 'sum.repeat', 'env.hint.url', 'uimode.title',
+      'artifact.expected', 'level.unit', 'level.firefox', 'settings.headless', 'sum.repeat', 'env.hint.url', 'uimode.title',
       'base.alt', 'warn.unreadable', 'history.report', 'headline.single', 'history.flakyCount',
       'sum.tests', 'res.row.repeat', 'cleanup.dialog.where', 'cleanup.env.pages.one', 'cleanup.env.pages.other',
       'slowmo.0', 'cleanup.toast.done', 'cleanup.toast.doneFailed', 'opt.grep', 'uimode.hint.filter',

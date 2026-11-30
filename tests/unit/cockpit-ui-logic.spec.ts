@@ -41,6 +41,19 @@ test.describe('Cockpit-Logik (logic.js)', { tag: '@unit' }, () => {
     expect(L.isTestAllowed(ldap, undefined)).toBe(true);
   });
 
+  test('Firefox: eigener Auswahl-Schlüssel, Mischen mit anderen Tests wird erkannt', () => {
+    const chrome = { file: 'smoke.spec.ts', line: 3, title: 'Seite lädt', projects: ['smoke'] };
+    const ff = { ...chrome, projects: ['firefox'] };
+    expect(L.isFirefoxEntry(ff)).toBe(true);
+    expect(L.isFirefoxEntry(chrome)).toBe(false);
+    // Gleiche Datei, Zeile und Titel: nur der Firefox-Eintrag trägt die Endung, beide lassen sich getrennt wählen.
+    expect(L.selectionKey(chrome)).toBe('smoke.spec.ts:3:Seite lädt');
+    expect(L.selectionKey(ff)).toBe('smoke.spec.ts:3:Seite lädt#firefox');
+    expect(L.mixesFirefox([ff])).toBe(false);
+    expect(L.mixesFirefox([chrome])).toBe(false);
+    expect(L.mixesFirefox([ff, chrome])).toBe(true);
+    expect(L.mixesFirefox([])).toBe(false);
+  });
   test('Unit-only: nur wenn Tests gewählt sind und alle zum Projekt unit gehören', () => {
     expect(L.isUnitOnly(0, [])).toBe(false);
     expect(L.isUnitOnly(2, ['unit'])).toBe(true);

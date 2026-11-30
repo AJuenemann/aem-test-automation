@@ -15,6 +15,20 @@ function resolveBaseUrl(): string {
 // Umgebungsname für die Snapshot-Trennung (test | dev | legacy).
 const envName = process.env.AEM_ENV?.trim().toLowerCase() || 'test';
 
+// Baselines einer anderen Umgebung als Vergleich (BASELINE_FROM=test|dev|legacy), z. B. DEV nach dem Upgrade gegen den
+// Vorher-Stand von TEST. Nur lesen: Mit Update-Flag bricht der Start ab, sonst überschriebe der Lauf die fremden Baselines.
+const baselineFrom = (process.env.BASELINE_FROM ?? '').trim().toLowerCase();
+if (baselineFrom && !['dev', 'test', 'legacy'].includes(baselineFrom)) {
+  throw new Error(`Ungültiger Wert für BASELINE_FROM: "${baselineFrom}". Erlaubt sind: dev | test | legacy.`);
+}
+const baselineEnv = baselineFrom || envName;
+const argv = process.argv;
+const updatesSnapshots = argv.some((a, i) =>
+  a === '-u' || (a === '--update-snapshots' ? argv[i + 1] !== 'none' : /^--update-snapshots=(?!none$)/.test(a)));
+if (baselineEnv !== envName && updatesSnapshots) {
+  throw new Error(`BASELINE_FROM=${baselineFrom} ist nur zum Vergleichen. Mit Update-Flag würden die Baselines von ${baselineFrom.toUpperCase()} überschrieben.`);
+}
+
 // Optionale Verlangsamung (ms pro Aktion) für den sichtbaren Lauf, damit man
 // im Headed-Modus mitverfolgen kann, was passiert. 0 = aus. Wird von der
 // Cockpit über PWA_SLOWMO gesetzt; hat ohne --headed kaum sichtbaren Effekt.
@@ -56,7 +70,7 @@ export default defineConfig({
   // Vergleich (alt vs. neu) nicht kollidiert. Beispiel-Ergebnis:
   //   tests/__snapshots__/test/tests/basics/visual-regression.spec.ts/rendered-page-chromium.png
   snapshotPathTemplate:
-    '{testDir}/__snapshots__/' + envName + '/{testFilePath}/{arg}{ext}',
+    '{testDir}/__snapshots__/' + baselineEnv + '/{testFilePath}/{arg}{ext}',
 
   use: {
     baseURL: resolveBaseUrl(),
@@ -133,7 +147,7 @@ export default defineConfig({
           storageState: 'playwright/.auth/user.json',
         },
         dependencies: smokeGate ? ['smoke'] : ['setup'],
-        snapshotPathTemplate: '{testDir}/__snapshots__/' + envName + '/firefox/{testFilePath}/{arg}{ext}',
+        snapshotPathTemplate: '{testDir}/__snapshots__/' + baselineEnv + '/firefox/{testFilePath}/{arg}{ext}',
         testMatch: [
           /[\\/]tests[\\/]smoke\.spec\.ts$/,
           ...(firefoxBaselines
