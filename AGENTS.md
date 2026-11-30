@@ -107,7 +107,9 @@ sein (am 25.11.2026 führte das zu falschen Angaben zu „heute" und „morgen")
 - Git-Tag **`vorher-stand-dev-20261126`** (maßgeblich): Baselines (inkl. 14 weitere Komponentenseiten), Dialog-Referenzen
   (27 Komponenten), Publish-Referenzen inkl. Feeds, Event/Messe, Social Media Wall, Kurs- und Downloadsuche, dazu die
   Bildvergleiche echter Seiten (REAL-1..9). Die Tags `vorher-stand-dev-20261125`, `…-2` und `…-3` sind unvollständig.
-- Git-Tag **`vorher-stand-test-20261127`** (maßgeblich seit 27.11.2026): wie `vorher-stand-test-20261126`, dazu alle
+- Git-Tag **`vorher-stand-test-20261130`** (maßgeblich seit 30.11.2026): wie `vorher-stand-test-20261127`, dazu die 16
+  weiteren Komponenten (MAN-02), 12 Suchfälle (MAN-07) und 45 Firefox-Baselines (MAN-03).
+- Git-Tag `vorher-stand-test-20261127` (bis 30.11.2026 maßgeblich): wie `vorher-stand-test-20261126`, dazu alle
   36 Baselines der Samples-Seiten auf TEST (Newsroom neu, 14 neu angelegt).
 - Git-Tag `vorher-stand-test-20261126` (bis 27.11.2026 maßgeblich): Publish-Referenzen inkl. Suche, Social Media Wall, Kurs- und
   Downloadsuche, dazu REAL-1..9. Die Dialog-Referenzen gelten für beide Umgebungen. Die Tags `vorher-stand-test-20261125`,
@@ -126,7 +128,7 @@ sein (am 25.11.2026 führte das zu falschen Angaben zu „heute" und „morgen")
   Upgrade in der Systeminfo der Konsole gegenprüfen. **Nach dem Upgrade (30.11.2026) DEV:** `6.5.3.LTS`, Java 21.0.13.1, Oak 2.4.0. Erster Lauf: `docs/DEV-nach-upgrade-20261130.md`
   (272 grün, Publish-Agent auf DEV deaktiviert, mit JET klären).
 - **Nach dem Upgrade nichts neu erzeugen**, bei Abweichungen gegen den Tag vergleichen
-  (`git diff vorher-stand-dev-20261126 -- tests/__snapshots__/dev fixtures`, für TEST `vorher-stand-test-20261127`).
+  (`git diff vorher-stand-dev-20261126 -- tests/__snapshots__/dev fixtures`, für TEST `vorher-stand-test-20261130`).
 - **TEST-Replication (JET, 27.11.2026):** Blockiert, weil für den Publisher eine falsche URL konfiguriert ist (Publish
   selbst läuft). Vermutlich von Fraunhofer bewusst geändert, JET gibt es an Fraunhofer weiter. Stand 27.11.2026 09:30:
   `publish_aem-publish1-test` → `http://aem-publish1-publisher-test.ws.fraunhofer.de/bin/receive…`,
