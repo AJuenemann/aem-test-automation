@@ -351,25 +351,25 @@ Ohne Eingriff hilft ein anderer Port: `COCKPIT_PORT=4322 npm run cockpit`. Die O
 ausführen → Start); Tests erscheinen mit lesbarem Namen, der Dateipfad steht
 dezent daneben. Funktionen:
 
-- **Auswahl**: nach Kategorie gruppiert, jede Kategorie ein **einklappbarer
+- **Auswahl**: nach Bereich gruppiert, jeder Bereich ein **einklappbarer
   Block** (standardmäßig zu; die Kopfzeile zeigt die Trefferzahl). Darunter die
   einzelnen Tests — **ein Haken = ein Test**, mit dezenter Herkunft (Suite).
-  Kategorie-Checkbox wählt alle Tests der Kategorie; „Alle/Keine" wirken auf den
+  Bereichs-Checkbox wählt alle Tests des Bereichs; „Alle/Keine" wirken auf den
   gesamten Katalog (nicht nur das Gefilterte). `chromium`-Tests ziehen das
   `setup`-Projekt (Login) automatisch mit; `setup` ist kein wählbarer Testfall.
   Live-Log und Ergebnistabelle zeigen den Login nur, wenn er fehlschlägt.
   Gestartet werden genau die ausgewählten Tests. Der Smoketest läuft nur, wenn
   er ausgewählt ist oder „Smoketest vorab ausführen" an ist (Gate: schlägt er
   fehl, laufen die übrigen Tests nicht).
-  - **Suchfeld**: filtert live nach Testname, Kategorie, Tag oder Datei; passende
+  - **Suchfeld**: filtert live nach Testname, Bereich, Tag oder Datei; passende
     Blöcke klappen automatisch auf. Die Auswahl bleibt über das Filtern erhalten.
-  - **Chips**: die aktive Auswahl erscheint als Chips (pro Kategorie mit Anzahl);
-    ein Klick auf das × wählt diese Kategorie ab, „Alle abwählen" leert alles.
-  - **Ausgeblendete Kategorien**: Einträge mit `"hidden": true` in
+  - **Chips**: die aktive Auswahl erscheint als Chips (pro Bereich mit Anzahl);
+    ein Klick auf das × wählt diesen Bereich ab, „Alle abwählen" leert alles.
+  - **Ausgeblendete Bereiche**: Einträge mit `"hidden": true` in
     `cockpit/categories.json` erscheinen NICHT in der Auswahl (laufen weiter über
     CLI/CI). So ausgeblendet: **Unit** (fachlich irrelevant für den Tester) und
     **Werkzeuge** (`@tooling`, z.B. der Dialog-Capture-Lauf).
-  - Die Kategorien kommen aus Playwright-Tags (z.B. `@smoke`, `@level1`) und sind
+  - Die Bereiche kommen aus Playwright-Tags (z.B. `@smoke`, `@level1`) und sind
     in `cockpit/categories.json` auf lesbare Namen gemappt — neue Stufe = neuer
     Eintrag dort plus Tag an den Tests.
 - **Umgebung**: DEV/TEST aus `cockpit/environments.json`. Nach jedem Start von `npm run cockpit`
@@ -412,12 +412,12 @@ dezent daneben. Funktionen:
   andere Umgebung. Es wird nie geschrieben (`--update-snapshots=none`), „Baselines aktualisieren" ist dann gesperrt.
   Auf der Kommandozeile: `BASELINE_FROM=test AEM_ENV=dev … npx playwright test …`; mit Update-Flag bricht der Start ab.
   Nur ein Hilfsvergleich: Der echte Vorher-Stand einer Umgebung bleibt ihr eigener.
-- **Kategorie „Firefox (zweiter Browser)"** (ab 30.11.2026): Smoketest und Bildvergleiche im Projekt `firefox` (MAN-03), als
-  eigene Gruppe am Ende der Liste. Dieselben Tests stehen auch unter ihrer Kategorie, laufen dort aber nur in Chrome.
+- **Bereich „Firefox"** (ab 30.11.2026): Smoketest und Bildvergleiche im Projekt `firefox` (MAN-03), als
+  eigene Gruppe am Ende der Liste. Dieselben Tests stehen auch unter ihrem Bereich, laufen dort aber nur in Chrome.
   Firefox-Tests lassen sich nicht mit anderen mischen (der Start ist dann gesperrt) und fehlen bei „Alle auswählen".
   Das Cockpit aus Terminal.app starten, nicht aus Kiro: Dort startet Firefox nicht. Die Bildvergleiche brauchen
   Firefox-Baselines (`npm run baseline:firefox` oder „Baselines aktualisieren" im Lauf der Firefox-Tests).
-- **Testliste**: Der Server lädt sie neu, sobald sich Testdateien, die Config oder die Kategorien ändern. Ein länger
+- **Testliste**: Der Server lädt sie neu, sobald sich Testdateien, die Config oder die Bereiche ändern. Ein länger
   laufendes Cockpit zeigte vorher die alte Liste (30.11.2026: 109 statt 135 Tests).
 - **Kommandovorschau**: zeigt den exakten `playwright`-Aufruf vor dem Start.
 - **Live-Log** während des Laufs (SSE) + grün/rot. Ein eigener Reporter
@@ -500,7 +500,7 @@ cockpit/
   cleanup.ts         Testseiten-Erkennung + Pfad-Guard des Aufräum-Tasks
   live-reporter.ts   Playwright-Reporter fürs Live-Log (Start + Ergebnis/Dauer je Test)
   environments.json  Umgebungs-Presets (DEV/TEST)
-  categories.json    Tag -> Kategorie-Mapping (erweiterbar)
+  categories.json    Tag -> Bereich-Mapping (erweiterbar)
   public/            Frontend (HTML/CSS/JS, kein Build-Step)
 ```
 

@@ -11,7 +11,7 @@ import { startRunRequest, cancelRun } from './results.js';
 
 let running = false;
 const closedInAllMode = new Set();
-/** Aufgeklappte Kategorien: überleben das Neuzeichnen (z. B. nach Umgebungswechsel). */
+/** Aufgeklappte Bereiche: überleben das Neuzeichnen (z. B. nach Umgebungswechsel). */
 const openGroups = new Set();
 /**
  * Schritte, die der Nutzer geöffnet hat. Das grüne Häkchen heißt „gesehen und
@@ -43,11 +43,11 @@ export async function loadCatalog(refresh = false) {
   emit('catalog-loaded');
 }
 
-/** Testdatei -> Kategorie-Label (für die Historie). */
+/** Testdatei -> Bereichs-Label (für die Historie). */
 export function fileToGroupMap() {
   const map = new Map();
   for (const group of state.catalog.groups || []) {
-    // Erste Kategorie gewinnt: Dieselbe Datei steht auch unter „Firefox", das ist nur der zweite Browser.
+    // Erster Bereich gewinnt: Dieselbe Datei steht auch unter „Firefox", das ist nur der zweite Browser.
     for (const file of group.files) if (!map.has(file.file)) map.set(file.file, groupLabel(group));
   }
   return map;
@@ -274,7 +274,7 @@ function renderChips() {
   el.appendChild(clear);
 }
 
-/** Auswahl, Suchfeld und aufgeklappte Kategorien zurücksetzen. */
+/** Auswahl, Suchfeld und aufgeklappte Bereiche zurücksetzen. */
 function resetSelection() {
   state.selectedKeys.clear();
   state.searchTerm = '';

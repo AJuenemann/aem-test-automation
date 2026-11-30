@@ -4,7 +4,7 @@ import {
 } from './core.js';
 import { t, tn, hasKey, locale, getLang } from './i18n.js';
 import {
-  groupRows, statusKind, headline, fmtDuration, fmtClock, runSettingsLabel,
+  groupRows, statusKind, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects,
 } from './logic.js';
 
 const view = {
@@ -64,7 +64,7 @@ function beginView(id, { envLabel = '', startedAt = null, settings = null } = {}
   active.startedAt = startedAt ? new Date(startedAt).getTime() : Date.now();
   active.envLabel = envLabel;
   active.settings = settings
-    ? { headed: !!settings.headed, slowMo: settings.slowMo, repeatEach: settings.repeatEach, smokeGate: !!settings.smokeGate, updateSnapshots: !!settings.updateSnapshots, baselineFrom: settings.baselineFrom }
+    ? { headed: !!settings.headed, slowMo: settings.slowMo, repeatEach: settings.repeatEach, smokeGate: !!settings.smokeGate, updateSnapshots: !!settings.updateSnapshots, baselineFrom: settings.baselineFrom, browser: browserFromProjects(settings.projects) }
     : null;
   state.activeRunId = id;
   $('#log').textContent = '';
@@ -196,7 +196,7 @@ async function showPastRun(run) {
   view.status = run.status === 'running' ? 'running' : run.status || 'idle';
   view.startedAt = new Date(run.startedAt).getTime();
   view.envLabel = shortEnv(run.environment);
-  view.settings = run.settings || null;
+  view.settings = run.settings ? { ...run.settings, browser: browserFromProjects(run.originalRequest?.projects) } : null;
   view.live = false;
   view.filter = 'all';
   view.noticeKey = '';

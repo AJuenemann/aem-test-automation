@@ -232,17 +232,20 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   Zahlen folgen der Sprache (`oneDecimal` in `logic.js`). `cockpit-ui.spec.ts` nagelt `locale: 'de-DE'` fest, `cockpit-i18n.spec.ts`
   prüft Vollständigkeit und Umschalten.
 - **Firefox im Cockpit (30.11.2026)**: `catalog.ts` teilt jeden Test mit Projekt `firefox` in zwei Einträge: den bisherigen
-  (ohne Firefox) und einen in der Kategorie `firefox` (Tag, `categories.json`, order 60). Beide haben Datei, Zeile und
+  (ohne Firefox) und einen im Bereich `firefox` (Tag, `categories.json`, order 60). Beide haben Datei, Zeile und
   Titel gemeinsam; der Auswahl-Schlüssel trägt bei Firefox `#firefox` (`selectionKey` in `logic.js`). Der Server listet
   mit `FIREFOX=1`/`FIREFOX_BASELINES=1`, `buildRun` setzt beides für Läufe mit Projekt `firefox`. Gemischte Auswahl ist
   gesperrt, „Alle auswählen" lässt Firefox aus. In der CLI läuft das Projekt nur mit `FIREFOX=1` oder `--project=firefox`.
+- **Browser in Historie und Ergebnisansicht**: Läufe mit Projekt `firefox` zeigen in der Historie als Bereich „Firefox"
+  (`runAreaLabel`; sonst gewänne der erste Bereich der Datei). In der Ergebnisansicht steht der Browser vor den
+  Einstellungen („DEV · Firefox, Headless"; `browserFromProjects` in `logic.js`). Chromium (Standard) steht nirgends dabei.
 - **Baselines einer anderen Umgebung (30.11.2026)**: `BASELINE_FROM=<dev|test|legacy>` ersetzt `AEM_ENV` nur im
   `snapshotPathTemplate` (`playwright.config.ts`). Die Config bricht mit Update-Flag ab, `buildRun` erzwingt
   `--update-snapshots=none`. Cockpit-Option `baselineOther` (Checkbox), Feld `baselineFrom` in Lauf und Historie.
   Referenzen (`fixtures/references/<env>`) bleiben die der eigenen Umgebung.
 - **Projektwahl in Workern**: Die Config setzt `FIREFOX`/`FIREFOX_BASELINES` in `process.env`, weil Worker die
   Kommandozeile nicht sehen („Project firefox not found in the worker process", 30.11.2026).
-- **Testliste im Cockpit** wird bei geänderten Test-, Config- oder Kategoriedateien neu geladen (`newestCatalogSource`).
+- **Testliste im Cockpit** wird bei geänderten Test-, Config- oder Bereichsdateien (`categories.json`) neu geladen (`newestCatalogSource`).
 - Tests: `tests/unit/cockpit-ui-logic.spec.ts` (Logik, Token-Kontrast) und
   `tests/unit/cockpit-ui.spec.ts` (Browser gegen gemockte API). Neue Farben in
   `tokens.css` müssen den Kontrast-Test bestehen.
@@ -479,9 +482,9 @@ Diese Eigenheiten haben viel Zeit gekostet; künftige Agenten sollen sie nicht n
   Regressionstest der Migration, dieser Bereich nur die Einzelrisiken.
 - **Visuell**: Screenshotvergleich, Baselines pro `AEM_ENV` getrennt.
 
-### Tags (Kategorisierung für Auswahl/Filter)
+### Tags (Bereiche für Auswahl/Filter)
 
-Jeder Test trägt einen Playwright-Tag, der ihn einer Kategorie zuordnet (von der
+Jeder Test trägt einen Playwright-Tag, der ihn einem Bereich zuordnet (von der
 Cockpit zur Gruppierung genutzt). Tag am `test.describe(...)` setzen, damit er für
 alle Tests der Datei gilt:
 
@@ -503,11 +506,11 @@ test.describe('AEM-Basis: Seiten-CRUD', { tag: '@level1' }, () => { /* ... */ })
   `test.skip` im Code, der die harte Laufzeit-Absicherung bleibt. Aktuell:
   LDAP-Import `@env:test`.
 
-Kategorien mit `"hidden": true` in `cockpit/categories.json` erscheinen nicht in
+Bereiche mit `"hidden": true` in `cockpit/categories.json` erscheinen nicht in
 der Auswahl-Oberfläche, laufen aber weiter über CLI/CI (`@unit`, `@tooling`).
 
 Neue Stufe = neuer Tag plus Eintrag in `cockpit/categories.json` (Tag → lesbarer
-Name + `order`). Ohne bekannten Kategorie-Tag landet eine Datei unter "Sonstige".
+Name + `order`). Ohne bekannten Bereichs-Tag landet eine Datei unter "Sonstige".
 
 ## Priorisierte Testobjekte
 
@@ -574,6 +577,10 @@ Name + `order`). Ohne bekannten Kategorie-Tag landet eine Datei unter "Sonstige"
 - Läuft ein schreibender Test gegen unerwartete Inhalte, sofort stoppen, den
   User informieren und den Stand per Audit-Log prüfen.
 - Keine Secrets committen.
+- Version (`package.json`, seit 30.11.2026 bei 0.2.0): Jeder `feat`-Commit hebt die Minor-Version an
+  (`npm version minor --no-git-tag-version`), jeder `fix`-Commit die Patch-Version (`npm version patch --no-git-tag-version`).
+  Das geschieht im selben Commit, ändert `package.json` und `package-lock.json` und legt keinen Tag an. `docs`, `test`,
+  `chore` und `refactor` lassen die Version stehen. Die Version wird nirgends angezeigt oder gelesen.
 - Klare Abbruchkriterien: Login scheitert oder Umgebung nicht erreichbar -> Test
   als Blocker melden, nicht mit Workarounds überdecken.
 - Bestehende Patterns (Page Objects, Fixtures) wiederverwenden statt duplizieren.

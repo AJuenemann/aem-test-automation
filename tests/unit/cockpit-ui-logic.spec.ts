@@ -128,6 +128,8 @@ test.describe('Cockpit-Logik (logic.js)', { tag: '@unit' }, () => {
     // Nicht zuordenbar (ältere Läufe, ausgeblendete Kategorien): leer, die Oberfläche nimmt dann die Dateinamen.
     expect(L.runAreaLabel(tests('unit/x.spec.ts'), map)).toBe('');
     expect(L.runAreaLabel({ originalRequest: { projects: ['unit'] } }, map)).toBe('');
+    // Firefox-Lauf: Bereich ist „Firefox", nicht die Kategorie, in der die Datei zuerst steht.
+    expect(L.runAreaLabel({ originalRequest: { projects: ['setup', 'firefox'], tests: [{ file: 'b.spec.ts' }] } }, map)).toBe('Firefox');
     expect(L.runHeadline({ status: 'passed', summary: { passed: 24, failed: 0, total: 24 } })).toBe('Alle 24 Tests bestanden');
     expect(L.runHeadline({ status: 'failed', summary: { passed: 3, failed: 1, total: 4 } })).toBe('1 von 4 Tests fehlgeschlagen');
     expect(L.runHeadline({ status: 'cancelled' })).toBe('Lauf abgebrochen');
@@ -138,6 +140,11 @@ test.describe('Cockpit-Logik (logic.js)', { tag: '@unit' }, () => {
     expect(L.runSettingsLabel({ headed: true, slowMo: 1500, repeatEach: 3, smokeGate: true }))
       .toBe('Sichtbar, Langsam, 3×, Smoketest vorab');
     expect(L.runSettingsLabel(undefined)).toBe('');
+    // Browser steht vorn, nur wenn er vom Standard abweicht.
+    expect(L.runSettingsLabel({ headed: false, browser: 'Firefox' })).toBe('Firefox, Headless');
+    expect(L.browserFromProjects(['setup', 'firefox'])).toBe('Firefox');
+    expect(L.browserFromProjects(['chromium'])).toBe('');
+    expect(L.browserFromProjects(undefined)).toBe('');
   });
 
   test('Historie: gruppiert nach Monat und Tag, aktueller Monat offen, Reihenfolge bleibt', () => {

@@ -37,7 +37,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 | Browser | Chromium (headless) |
 | Wiederholungen | lokal 1, CI 2 |
 | Nachweis | HTML-Report + Trace/Screenshot/Video bei Fehlern |
-| Kategorie-Tags | `@smoke` (Smoketest), `@level1` (Basisfunktionen), `@level2-components` (Komponenten), `@integration` (Integrationstest), `@regression` (Regressionstest), `@unit`, `@tooling`; Facette `@visual`; Einschränkung `@env:<id>` |
+| Bereichs-Tags | `@smoke` (Smoketest), `@level1` (Basisfunktionen), `@level2-components` (Komponenten), `@integration` (Integrationstest), `@regression` (Regressionstest), `@unit`, `@tooling`; Facette `@visual`; Einschränkung `@env:<id>` |
 | Testnamen | beginnen immer mit einem Großbuchstaben; jeder Test trägt zusätzlich einen englischen Namen (`titleEn(...)`, jede Suite `describeEn(...)`, `fixtures/titles.ts`), den das Cockpit in der Sprache EN zeigt |
 
 ---
@@ -760,7 +760,7 @@ Sprachversionen.
 ### FF-1, FF-2 — Zweiter Browser: Firefox (Projekt `firefox`, MAN-03, ab 27.11.2026)
 - **Zweck**: Firefox hat eine eigene Engine (Gecko), Edge nutzt dieselbe wie Chrome. Marktanteil Desktop Deutschland
   10/2026: Chrome rund 42 %, Edge rund 19 %, Firefox rund 17 % (Statista).
-- **Im Cockpit**: eigene Kategorie „Firefox (zweiter Browser)" (57 Tests mit Baselines, 12 ohne). Aus Terminal.app starten.
+- **Im Cockpit**: eigener Bereich „Firefox" (57 Tests mit Baselines, 12 ohne). Aus Terminal.app starten.
 - **FF-1**: der Smoketest (12 lesende Prüfungen, Redaktionsoberfläche und Publish) in Firefox.
 - **FF-2**: die Bildvergleiche der Komponentenseiten (COMP-VIS), der echten Seiten (REAL-1..9) und der Fehlerseite
   (OVL-5) in Firefox. Eigene Baselines unter `tests/__snapshots__/<env>/firefox/`, die Chrome-Baselines bleiben
@@ -918,7 +918,7 @@ Sprachversionen.
 - **Fälle** (16):
   - **Theme** (`resolveTheme`): gespeicherte Wahl schlägt die Systemeinstellung, sonst gilt das System.
   - **Auswahl**: Testschlüssel trennt Geschwister mit gleicher Datei und Zeile; `env:`-Tag schränkt
-    die Umgebung ein; Unit-only erzwingt Headless; Suche über Titel, Suite, Kategorie, Tags.
+    die Umgebung ein; Unit-only erzwingt Headless; Suche über Titel, Suite, Bereich, Tags.
   - **Ergebnisse**: Statusart (instabil = bestanden mit Wiederholung, Timeout = Fehlschlag);
     Gruppierung mit Fehlschlägen zuerst und stabiler Reihenfolge; Kernaussage („2 von 6 Tests
     fehlgeschlagen", „Alle 4 Tests bestanden", abgebrochen, leer); Formate für Dauer und Größe.
@@ -934,17 +934,17 @@ Sprachversionen.
   ausliefert und `/api/*` mit festen Daten beantwortet. Kein AEM, kein Login, kein echter Lauf;
   gelöscht oder gestartet wird nichts.
 - **Fälle** (22):
-  - **Firefox und fremde Baselines** (30.11.2026): Die Kategorie „Firefox" steht eigen am Ende, Firefox-Tests lassen sich
+  - **Firefox und fremde Baselines** (30.11.2026): Der Bereich „Firefox" steht eigen am Ende, Firefox-Tests lassen sich
     nicht mit anderen mischen und fehlen bei „Alle auswählen", der Lauf geht nur ins Projekt `firefox`. „Bildvergleiche
     gegen die Baselines von TEST" folgt der gewählten Umgebung, sperrt „Baselines aktualisieren", die Anforderung trägt
     `baselineFrom`, die Wahl bleibt nach dem Neuladen.
   - **Testlauf**: Start braucht mindestens einen Test und eine Umgebung; die Start-Leiste nennt,
-    was fehlt. Hinter „Tests auswählen" steht die Zahl der gewählten Tests. „Zurücksetzen" leert Auswahl und Suchfeld und klappt die Kategorien zu; der Button
+    was fehlt. Hinter „Tests auswählen" steht die Zahl der gewählten Tests. „Zurücksetzen" leert Auswahl und Suchfeld und klappt die Bereiche zu; der Button
     erscheint nur, wenn es etwas zurückzusetzen gibt.
   - **Umgebung**: Nach dem Start des Dienstes ist keine Umgebung vorgewählt. Ein Reload behält die
     Wahl, ein Neustart des Dienstes (neue Start-Kennung) nicht; nach der ersten Wahl gilt wieder
     „zuletzt verwendet". Ein Test mit `@env:test` wird beim Wechsel nach DEV aus der Auswahl
-    entfernt und gemeldet. Aufgeklappte Kategorien bleiben beim Neuzeichnen offen.
+    entfernt und gemeldet. Aufgeklappte Bereiche bleiben beim Neuzeichnen offen.
   - **Assistent**: Ohne Test geht es nicht zu Schritt 2, ohne Umgebung nicht zu Schritt 3 (Knopf und
     Kopfzeile gesperrt, Hinweis sichtbar). Wird die Auswahl geleert, springt der Assistent auf
     Schritt 1. „Alle Schritte" sperrt nichts; dort bleibt nur die Start-Leiste gesperrt.
@@ -974,7 +974,7 @@ Sprachversionen.
   - **Sprachwahl** (`resolveLang`): Systemsprache `de*` → DE, sonst EN, die gespeicherte Wahl gewinnt.
   - **Kern**: Platzhalter, Fallback (DE, dann Schlüssel), Plural, Locale; Formatierer
     (Kernaussage, Einstellungen, Bereiche, „Heute"/„Gestern", Monat) auch auf Englisch;
-    Suche findet Kategorien über den deutschen und den englischen Namen.
+    Suche findet Bereiche über den deutschen und den englischen Namen.
   - **Zahlen und Auswahl**: Dezimalzeichen folgt der Sprache (`1,5 s` / `1.5 s`, `2,0 KB` / `2.0 KB`);
     der vom Server gespeicherte Auswahl-Text („3 Test(s)“, „2 Datei(en)“, „alle“) und die
     Datei-Auswahl erscheinen in der aktiven Sprache.

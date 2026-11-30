@@ -31,13 +31,13 @@ export function testKey(file, line, title) {
   return `${file}:${line}:${title}`;
 }
 
-/** Gehört der Katalogeintrag zur Kategorie „Firefox" (läuft nur im Projekt firefox)? */
+/** Gehört der Katalogeintrag zum Bereich „Firefox" (läuft nur im Projekt firefox)? */
 export function isFirefoxEntry(test) {
   return (test.projects || []).length === 1 && test.projects[0] === 'firefox';
 }
 /**
  * Auswahl-Schlüssel eines Katalogeintrags. Ein Test, der auch in Firefox läuft, steht zweimal im Katalog (unter seiner
- * Kategorie und unter „Firefox"); beide haben dieselbe Datei, Zeile und denselben Titel, werden aber getrennt gewählt.
+ * Bereich und unter „Firefox"); beide haben dieselbe Datei, Zeile und denselben Titel, werden aber getrennt gewählt.
  */
 export function selectionKey(test) {
   return testKey(test.file, test.line, test.title) + (isFirefoxEntry(test) ? '#firefox' : '');
@@ -66,7 +66,7 @@ export function isUnitOnly(testCount, projects) {
   return testCount > 0 && projects.length > 0 && projects.every((p) => p === 'unit');
 }
 
-/** Passt der Test zum Suchbegriff (Name, Suite, Datei, Kategorie, Tags)? */
+/** Passt der Test zum Suchbegriff (Name, Suite, Datei, Bereich, Tags)? */
 export function testMatches(test, file, group, term) {
   if (!term) return true;
   const haystack = [test.title, test.titleEn, file.label, file.labelEn, file.file, group.label, group.labelEn, ...(test.tags || [])]
@@ -156,10 +156,13 @@ export function fmtSize(bytes) {
 
 export const slowmoLabel = (ms) => (hasKey(`slowmo.${ms}`) ? t(`slowmo.${ms}`) : `${ms} ms`);
 
+/** Name des Browsers, wenn er vom Standard (Chromium) abweicht. Sonst leer. */
+export const browserFromProjects = (projects) => (projects?.includes('firefox') ? 'Firefox' : '');
 /** Kurztext der Lauf-Einstellungen. Leer bei älteren Läufen ohne Einstellungen. */
 export function runSettingsLabel(s) {
   if (!s) return '';
-  const parts = [s.headed ? t('settings.headed', { tempo: slowmoLabel(s.slowMo) }) : t('settings.headless')];
+  const parts = s.browser ? [s.browser] : [];
+  parts.push(s.headed ? t('settings.headed', { tempo: slowmoLabel(s.slowMo) }) : t('settings.headless'));
   if (s.repeatEach > 1) parts.push(t('sum.repeat', { n: s.repeatEach }));
   if (s.smokeGate) parts.push(t('settings.smokeGate'));
   if (s.updateSnapshots) parts.push(t('settings.snapshots'));
@@ -202,13 +205,16 @@ export function runSelectionLabel(run) {
 }
 
 /**
- * Bereiche (Kategorien) der Tests eines Laufs, z. B. „Komponenten (L2)". `fileToGroup` bildet
- * Testdatei auf Kategorie-Label ab (aus dem Katalog). Leer, wenn sich nichts zuordnen lässt
- * (ältere Läufe, ausgeblendete Kategorien wie Unit): dann gilt `runSelectionLabel`.
+ * Bereiche der Tests eines Laufs, z. B. „Komponenten (L2)". `fileToGroup` bildet
+ * Testdatei auf Bereichs-Label ab (aus dem Katalog). Leer, wenn sich nichts zuordnen lässt
+ * (ältere Läufe, ausgeblendete Bereiche wie Unit): dann gilt `runSelectionLabel`.
  */
 export function runAreaLabel(run, fileToGroup) {
   const tests = run.originalRequest?.tests;
   if (!tests?.length) return '';
+  // Firefox-Läufe: Die Dateien stehen auch im Bereich ihres Chrome-Tests, gewählt wurde aber „Firefox".
+  const browser = browserFromProjects(run.originalRequest?.projects);
+  if (browser) return browser;
   const labels = [...new Set(tests.map((t) => fileToGroup.get(t.file)).filter(Boolean))];
   if (!labels.length) return '';
   const shown = labels.slice(0, 2).join(', ');

@@ -65,7 +65,7 @@ let posts: string[] = [];
 let runBodies: Array<Record<string, unknown>> = [];
 let ffOn = false;
 const FF_GROUP = {
-  tag: 'firefox', label: 'Firefox (zweiter Browser)', description: 'Zweite Browser-Engine',
+  tag: 'firefox', label: 'Firefox', description: 'Zweite Browser-Engine',
   files: [{ label: 'Smoke', file: 'smoke.spec.ts', tests: [mkTest('Login geht', { file: 'smoke.spec.ts', line: 3, projects: ['firefox'], tags: ['firefox'] })] }],
 };
 const catalogNow = () => (ffOn ? { groups: [...CATALOG.groups, FF_GROUP] } : CATALOG);

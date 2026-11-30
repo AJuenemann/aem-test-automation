@@ -161,7 +161,7 @@ test.describe('Cockpit: parseCatalog', { tag: '@unit' }, () => {
   test('Firefox-Fassung bildet eine eigene Kategorie, die Chrome-Fassung bleibt in ihrer', () => {
     const cats: CategoryDef[] = [
       { tag: 'smoke', label: 'Smoketest', order: 10 },
-      { tag: 'firefox', label: 'Firefox (zweiter Browser)', order: 60 },
+      { tag: 'firefox', label: 'Firefox', order: 60 },
     ];
     const raw = {
       suites: [
