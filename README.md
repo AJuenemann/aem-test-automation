@@ -295,8 +295,7 @@ Laufs („2 von 6 Tests fehlgeschlagen"), Fehlschläge zuerst, Statusfilter, Det
 und Artefakte je Test sowie rechts die früheren Läufe. **Werkzeuge** enthält Aufräumen,
 Referenzbilder vergleichen und den Playwright UI-Mode. Die Oberfläche ist hell oder
 dunkel (Umschalter oben, Standard = Systemeinstellung). Links davon wechselt der Sprachschalter zwischen Deutsch und Englisch (US); angezeigt wird die aktive Sprache (`DE`/`EN`). Startsprache ist die Systemsprache (Deutsch → DE, sonst EN). Die Wahl gilt bis zum nächsten Start von `npm run cockpit` (ein Reload behält sie). Testtitel und Playwright-Texte bleiben unübersetzt. Die Farbpalette steht zentral
-in `cockpit/public/tokens.css`. Die bisherige Oberfläche läuft vorerst unverändert unter
-`/legacy/` weiter (Link „Alte Oberfläche"), bis die neue abgenommen ist.
+in `cockpit/public/tokens.css`.
 
 Der Standardbrowser öffnet sich automatisch (abschaltbar via `COCKPIT_NO_OPEN=1`).
 

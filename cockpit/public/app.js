@@ -1,6 +1,5 @@
 // Einstieg des Cockpits: Sprache, Reiter-Routing, Theme, Lauf-Anzeige im Kopf, Beenden.
-// Vanilla-JS mit ES-Modulen, kein Build-Schritt. Die bisherige Oberfläche liegt
-// unverändert unter /legacy/ (Fallback bis zur Abnahme).
+// Vanilla-JS mit ES-Modulen, kein Build-Schritt.
 import { $, $$, on, emit, state, loadPrefs, api, confirmDialog } from './js/core.js';
 import { resolveTheme, resolveLang } from './js/logic.js';
 import { t, setLang, getLang, LANG_KEY, LANG_SERVER_KEY } from './js/i18n.js';

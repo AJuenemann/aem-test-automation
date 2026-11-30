@@ -24,8 +24,6 @@ export default {
   'lang.name.de': 'German',
   'lang.name.en': 'English',
   'lang.toggle': 'Change language (current: {name})',
-  'legacy.link': 'Classic UI',
-  'legacy.title': 'Open the previous UI',
   'shutdown.aria': 'Quit application',
   'shutdown.title': 'Quit the application and release the port',
   'shutdown.dialog.title': 'Quit application?',

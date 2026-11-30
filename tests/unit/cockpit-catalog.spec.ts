@@ -277,7 +277,7 @@ test.describe('Cockpit: parseCatalog', { tag: '@unit' }, () => {
     expect(groups[0]).toMatchObject({ tag: 'smoke', label: 'Smoketest', labelEn: 'Smoke test', descriptionEn: 'Ready?' });
     // Unkategorisiert: deutscher Name bleibt, englischer kommt dazu.
     expect(groups[1]).toMatchObject({ label: 'Sonstige', labelEn: 'Other' });
-    // Ohne englische Texte entstehen keine leeren Felder (alte Oberfläche und Tests bleiben unberührt).
+    // Ohne englische Texte entstehen keine leeren Felder.
     const plain = parseCatalog(tagged, [{ tag: 'smoke', label: 'Smoketest', order: 10 }]).groups[0];
     expect('labelEn' in plain).toBe(false);
     expect('descriptionEn' in plain).toBe(false);

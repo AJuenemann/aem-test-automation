@@ -31,8 +31,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SUITE_ROOT = path.resolve(__dirname, '..');
 const RUNS_DIR = path.join(__dirname, 'runs');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-/** Alte Oberfläche als Fallback unter /legacy/ (Entfernung nach Abnahme der neuen UI). */
-const LEGACY_DIR = path.join(__dirname, 'public-legacy');
 /**
  * Neu pro Start des Dienstes. Die Oberfläche merkt sich damit, ob ihre gespeicherte
  * Umgebung aus diesem oder einem früheren Start stammt (nach einem Neustart ist
@@ -64,7 +62,7 @@ interface AemAccess {
 
 /**
  * Fehler mit maschinenlesbarem Code. Die API liefert zusätzlich zum deutschen `error`-Text
- * `code` und `params` (additiv, die alte Oberfläche ignoriert sie). Das neue Cockpit
+ * `code` und `params` (additiv). Das Cockpit
  * übersetzt über den Code (Wörterbuch-Schlüssel `err.<code>`).
  */
 class CodedError extends Error {
@@ -707,7 +705,6 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (pathname === '/api/environments' && req.method === 'GET') {
     try {
       const raw = await fs.readFile(path.join(__dirname, 'environments.json'), 'utf-8');
-      // serverStartId ist additiv: die alte Oberfläche ignoriert das Feld.
       return sendJson(res, 200, { ...JSON.parse(raw), serverStartId: SERVER_START_ID });
     } catch (err) {
       return sendJson(res, 500, {
@@ -1057,23 +1054,6 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return sendText(res, 404, 'Baseline nicht gefunden.');
     }
     return;
-  }
-
-  // Fallback: alte Oberfläche unter /legacy/ (bis zur Abnahme der neuen UI).
-  if (pathname === '/legacy') {
-    res.writeHead(302, { location: '/legacy/' });
-    res.end();
-    return;
-  }
-  if (pathname.startsWith('/legacy/')) {
-    let rel: string;
-    try {
-      rel = decodeURIComponent(pathname.slice('/legacy/'.length)) || 'index.html';
-    } catch {
-      return sendText(res, 400, 'Ungültiger Pfad.');
-    }
-    if (serveFileWithin(res, LEGACY_DIR, rel)) return;
-    return sendText(res, 404, 'Not found.');
   }
 
   // Frontend

@@ -179,7 +179,7 @@ sein (am 25.11.2026 führte das zu falschen Angaben zu „heute" und „morgen")
    dann `query` mit 504 Gateway Timeout und `suggest` mit 200). Auf TEST antworten beide in unter 1 s. SEARCH-1 läuft
    deshalb nur auf TEST; die globale Suche wird auf DEV nicht geprüft.
 
-## Cockpit: Aufbau und Fallback
+## Cockpit: Aufbau
 
 Bis 19.11.2026 hieß das Cockpit „Web-UI" (Ordner `webui`, `npm run webui`, `WEBUI_*`,
 localStorage `aem-webui-*`). Alte Läufe in `cockpit/runs/` wurden migriert (Pfade in `report.json`).
@@ -207,12 +207,7 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   `results.js`, `history.js`, `tools.js`). Vanilla-ES-Module, kein Build.
 - Die Module sprechen über Ereignisse (`emit`/`on` in `core.js`), nicht über
   zyklische Importe. Reine Logik gehört nach `logic.js`: nur dort ist sie unter Node testbar.
-- Fallback: die bisherige Oberfläche liegt unverändert in `cockpit/public-legacy/` und
-  wird unter `/legacy/` ausgeliefert (`server.ts`). Beide nutzen dieselben `/api/*`-
-  Endpunkte. **API-Änderungen nur additiv**, sonst bricht die jeweils andere UI.
-  Eigene localStorage-Schlüssel: `aem-cockpit-prefs-v2`, `aem-cockpit-theme` und `aem-cockpit-lang` (neu),
-  `aem-cockpit-prefs-v1` (alt). Entfernen von `public-legacy/` und der Weiche erst nach
-  ausdrücklicher Abnahme durch den User.
+- localStorage-Schlüssel: `aem-cockpit-prefs-v2`, `aem-cockpit-theme` und `aem-cockpit-lang`.
 - **Zweisprachig (DE/EN-US, ab 19.11.2026)**: Texte stehen in `js/i18n/de.js` und `js/i18n/en.js`
   (flache Schlüssel, Platzhalter `{name}`, Plural `.one`/`.other`), Kern in `js/i18n.js`
   (`t`, `tn`, `locale`, DOM-frei, Default `de`). Statisches HTML nutzt `data-i18n`,

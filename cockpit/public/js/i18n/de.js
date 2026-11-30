@@ -17,8 +17,6 @@ export default {
   'lang.name.de': 'Deutsch',
   'lang.name.en': 'Englisch',
   'lang.toggle': 'Sprache wechseln (aktuell: {name})',
-  'legacy.link': 'Alte Oberfläche',
-  'legacy.title': 'Bisherige Oberfläche öffnen',
   'shutdown.aria': 'Anwendung beenden',
   'shutdown.title': 'Anwendung beenden und Port freigeben',
   'shutdown.dialog.title': 'Anwendung beenden?',
