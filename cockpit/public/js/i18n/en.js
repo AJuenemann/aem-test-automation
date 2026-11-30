@@ -188,6 +188,7 @@ export default {
   'blocker.network': 'Network/reachability problem: The AEM instance{hostPart} was not reachable. Most likely cause: VPN not connected. Check the VPN connection; otherwise DNS/firewall or whether the instance is running.',
   'blocker.env': 'Configuration blocker: Required environment variables are missing (AEM_BASE_URL/AEM_USER/AEM_PASSWORD). Check the .env file.',
   'blocker.login': 'Login blocker: Signing in to AEM failed. Check the credentials in the .env file; if the environment enforces SSO, auth.setup.ts must be adapted (see README).',
+  'blocker.browser': 'Browser blocker: The browser ({browser}) could not be started, so the tests did not run. Firefox does not start from within Kiro: start the cockpit in Terminal.app (npm run cockpit). Otherwise install the browsers (npx playwright install).',
   'blocker.smoke': 'Environment blocker: Smoke test failed ({tests}). The remaining AEM tests were therefore not run. Check the cause in the smoke test row.',
 
   // --- Previous runs ------------------------------------------------------------

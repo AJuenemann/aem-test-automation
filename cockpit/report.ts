@@ -284,8 +284,8 @@ export function detectBlocker(view: ReportView): string | undefined {
 
 /** Maschinenlesbarer Blocker: Das Cockpit übersetzt ihn je Sprache (Schlüssel `blocker.<code>`). */
 export interface BlockerInfo {
-  code: 'network' | 'env' | 'login' | 'smoke';
-  /** network: host (optional); smoke: tests (Titel, mit „; “ getrennt). */
+  code: 'network' | 'env' | 'login' | 'smoke' | 'browser';
+  /** network: host (optional); smoke: tests (Titel, mit „; “ getrennt); browser: Projekt (z. B. firefox). */
   params: Record<string, string>;
 }
 
@@ -311,6 +311,12 @@ export function blockerText(info: BlockerInfo): string {
         'der .env prüfen; erzwingt die Umgebung SSO, muss auth.setup.ts angepasst ' +
         'werden (siehe README).'
       );
+    case 'browser':
+      return (
+        `Browser-Blocker: Der Browser (${info.params.browser}) ließ sich nicht starten, die Tests sind nicht gelaufen. ` +
+        'Firefox startet nicht aus Kiro heraus: Das Cockpit in Terminal.app starten (npm run cockpit). ' +
+        'Sonst die Browser installieren (npx playwright install).'
+      );
     case 'smoke':
       return (
         `Umgebungs-Blocker: Smoketest fehlgeschlagen (${info.params.tests}). ` +
@@ -329,6 +335,12 @@ export function detectBlockerInfo(view: ReportView): BlockerInfo | undefined {
 
   const haystack = (r: (typeof failed)[number]) =>
     `${r.errorSummary ?? ''} ${r.errorDetail ?? ''}`;
+
+  // 0) Browser lässt sich nicht starten: alle Tests dieses Projekts scheitern gleich, das ist kein Testfehler.
+  const launchHit = failed.find((r) => /browserType\.launch: Failed to launch/i.test(haystack(r)));
+  if (launchHit) {
+    return { code: 'browser', params: { browser: launchHit.project || 'Browser' } };
+  }
 
   // 1) Netz-/Erreichbarkeit: die häufigste Ursache bei internen AEM-Hosts.
   const netPattern =

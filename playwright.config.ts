@@ -45,8 +45,13 @@ const smokeGate = process.env.SMOKE_GATE !== '0';
 // Das Projekt läuft nur auf Wunsch (FIREFOX=1 oder --project=firefox): Firefox startet aus Kiro nicht (27.11.2026),
 // ein Gesamtlauf würde sonst wegen des Browsers rot.
 const withFirefox = process.env.FIREFOX === '1' || process.argv.some((a) => a.includes('firefox'));
+// Die Worker-Prozesse laden die Config erneut, aber ohne die Kommandozeile des Hauptprozesses. Ohne diese Zeile fehlt
+// ihnen das Projekt („Project firefox not found in the worker process", 30.11.2026). Sie erben die Umgebung.
+if (withFirefox) process.env.FIREFOX = '1';
 const firefoxBaselines =
-  process.env.FIREFOX_BASELINES === '1' || fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'tests', '__snapshots__', envName, 'firefox'));
+  process.env.FIREFOX_BASELINES === '1' || fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'tests', '__snapshots__', baselineEnv, 'firefox'));
+// Wie oben: Der Worker soll dieselbe Testliste sehen, auch wenn der Lauf den Ordner erst anlegt.
+if (firefoxBaselines) process.env.FIREFOX_BASELINES = '1';
 
 export default defineConfig({
   testDir: './tests',

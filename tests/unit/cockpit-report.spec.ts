@@ -189,6 +189,12 @@ test.describe('Cockpit: buildReportView', { tag: '@unit' }, () => {
     expect(detectBlocker(buildReportView(failWith('x.spec.ts', 'X', 'Nicht aktive Bundles.', 'chromium')))).toBeUndefined();
   });
 
+  test('Blocker-Erkennung (detectBlocker): Browser startet nicht -> Hinweis auf Terminal.app, kein Testfehler', () => {
+    const msg = 'Error: browserType.launch: Failed to launch the browser process.\n[pid=1][err] Could not find profile folder.';
+    const info = detectBlockerInfo(buildReportView(failWith('smoke.spec.ts', 'Seite lädt', msg, 'firefox')));
+    expect(info).toEqual({ code: 'browser', params: { browser: 'firefox' } });
+    expect(detectBlocker(buildReportView(failWith('smoke.spec.ts', 'Seite lädt', msg, 'firefox')))).toMatch(/Terminal\.app/);
+  });
   test('Blocker-Erkennung (detectBlocker): Login-Fehler ohne Netzfehler -> Login-Hinweis', () => {
     const blocker = detectBlocker(buildReportView(failWith('auth.setup.ts', 'authenticate', 'Login abgelehnt (Fehlermeldung auf der Login-Seite)')));
     expect(blocker).toMatch(/Login-Blocker/);

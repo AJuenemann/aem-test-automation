@@ -156,8 +156,10 @@ sein (am 25.11.2026 führte das zu falschen Angaben zu „heute" und „morgen")
      dem Produktionsinhalt arbeiten und als Vorschlag kennzeichnen.
    - **27.11.2026 umgesetzt (Vorschläge, nur TEST):** MAN-02 (16 weitere Komponenten, Dialog und Bildvergleich),
      MAN-07 (12 Suchfälle mit Filtern und Wartezeit, SEARCH-1), MAN-03 (Projekt `firefox`: FF-1, FF-2).
-     **Offen MAN-03:** Firefox startet nicht aus Kiro („Could not find profile folder"). Baselines im eigenen Terminal:
-     `npm run baseline:firefox` mit TEST-Variablen (siehe `docs/TESTFAELLE.md`, FF-1/FF-2), vor dem TEST-Upgrade.
+     **MAN-03 erledigt 30.11.2026:** 45 Firefox-Baselines für TEST (aus Terminal.app erzeugt, Tag `vorher-stand-test-20261130`).
+     Firefox startet nicht aus Kiro (auch nicht aus einem Cockpit, das in Kiros Terminal läuft: „Could not find profile
+     folder"). Agenten starten Firefox-Läufe über eine `.command`-Datei mit `open -a Terminal`. DEV hat keine
+     Firefox-Baselines (beim Erfassen schon aktualisiert).
    - Stufe 3: MAN-04 (Formular), MAN-05 und MAN-06 zusammenlegen (Mailversand, Double
      Opt-in).
    - Ziel: manuell bleiben etwa MAN-01 (Redaktionsarbeit) und ein Mailtest. Social Media Wall: kein manueller Test (Entscheidung
@@ -236,6 +238,8 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   `snapshotPathTemplate` (`playwright.config.ts`). Die Config bricht mit Update-Flag ab, `buildRun` erzwingt
   `--update-snapshots=none`. Cockpit-Option `baselineOther` (Checkbox), Feld `baselineFrom` in Lauf und Historie.
   Referenzen (`fixtures/references/<env>`) bleiben die der eigenen Umgebung.
+- **Projektwahl in Workern**: Die Config setzt `FIREFOX`/`FIREFOX_BASELINES` in `process.env`, weil Worker die
+  Kommandozeile nicht sehen („Project firefox not found in the worker process", 30.11.2026).
 - **Testliste im Cockpit** wird bei geänderten Test-, Config- oder Kategoriedateien neu geladen (`newestCatalogSource`).
 - Tests: `tests/unit/cockpit-ui-logic.spec.ts` (Logik, Token-Kontrast) und
   `tests/unit/cockpit-ui.spec.ts` (Browser gegen gemockte API). Neue Farben in

@@ -22,8 +22,9 @@ const LOGIN_URL = /\/libs\/granite\/core\/content\/login/;
  * 16.11.2026). Sie sind kein Upgrade-Befund und werden ignoriert.
  */
 const KNOWN_JS_ERRORS: { path: string; message: RegExp; reason: string }[] = [
-  { path: '/miscadmin', message: /reading 'Tracker'/, reason: 'Tools-Konsole, Vorher-Stand' },
-  { path: '/editor.html/', message: /reading 'toLowerCase'/, reason: 'Page-Editor, Vorher-Stand (zv + samples)' },
+  // Chrome meldet „reading 'X'", Firefox „can't access property "X"" (TEST 30.11.2026): gleicher Fehler, beide Schreibweisen.
+  { path: '/miscadmin', message: /reading 'Tracker'|access property "Tracker"/, reason: 'Tools-Konsole, Vorher-Stand' },
+  { path: '/editor.html/', message: /reading 'toLowerCase'|access property "toLowerCase"/, reason: 'Page-Editor, Vorher-Stand (zv + samples)' },
 ];
 
 /** Sammelt unbehandelte JS-Fehler (pageerror) der Seite. */

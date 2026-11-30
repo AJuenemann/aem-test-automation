@@ -75,8 +75,8 @@ grünem Lauf.
 | COMP-DLG-1..43 | Dialog "<Komponente>": Reiter & Feldinhalte wie Referenz | Komponenten (L2) | `components/dialog.spec.ts` | DEV (23.11.2026), TEST; Nr. 28..43 nur TEST (27.11.2026) |
 | COMP-AUTH-1 | FAQ mit Textblock befüllen, im Editor und auf Publish prüfen | Komponenten (L2) | `components/component-authoring.spec.ts` | DEV, TEST |
 | COMP-VIS-1..35 | Gerenderte Seite "<Komponente>" entspricht Baseline | Komponenten (L2) | `components/visual-publish.spec.ts` | DEV (24.11.2026), TEST; Nr. 26..35 nur TEST (27.11.2026) |
-| FF-1 | Smoketest in Firefox (Redaktionsoberfläche und Publish laden) | Smoketest | `smoke.spec.ts` (Projekt `firefox`) | offen: Firefox startet nicht aus Kiro, im eigenen Terminal ausführen |
-| FF-2 | Bildvergleiche in Firefox (Komponentenseiten, echte Seiten, Fehlerseite) | Komponenten (L2), Regressionstest | Projekt `firefox` | offen: Baselines nur auf TEST, `npm run baseline:firefox` |
+| FF-1 | Smoketest in Firefox (Redaktionsoberfläche und Publish laden) | Smoketest | `smoke.spec.ts` (Projekt `firefox`) | TEST (30.11.2026, aus Terminal.app) |
+| FF-2 | Bildvergleiche in Firefox (Komponentenseiten, echte Seiten, Fehlerseite) | Komponenten (L2), Regressionstest | Projekt `firefox` | TEST (30.11.2026); Vorher-Stand nur TEST |
 | VIS-1 | Gerenderte Seite entspricht Baseline (Testseite) | Komponenten (L2) | `basics/visual-regression.spec.ts` | DEV, TEST |
 | ACL-1 | AC-Tool-Konsole ist erreichbar | Integrationstest | `integration/acl-tool.spec.ts` | DEV, TEST |
 | ACL-2 | AC-Tool-Bundles sind aktiv | Integrationstest | `integration/acl-tool.spec.ts` | DEV, TEST |
@@ -770,6 +770,11 @@ Sprachversionen.
   (`--update-snapshots=missing`, überschreibt nichts).
 - **Läuft nur auf Wunsch** (seit 30.11.2026): `FIREFOX=1` oder `--project=firefox`, sonst färbt der nicht startende
   Firefox jeden Gesamtlauf rot (11 Tests im Lauf vom 30.11.).
+- **Stand 30.11.2026 (TEST, AEM 6.5.25.0)**: 45 Firefox-Baselines angelegt (`--update-snapshots=missing`), danach
+  Vergleich ohne Schreiben grün; Smoketest zweimal grün. Die bekannten JS-Fehler (Tools-Konsole, Page-Editor) meldet
+  Firefox anders („can't access property "X"" statt „reading 'X'"), `KNOWN_JS_ERRORS` deckt beide Schreibweisen ab.
+  Startet das Cockpit aus Kiro, scheitern alle Firefox-Tests beim Browserstart: Das Cockpit zeigt dann den
+  Browser-Blocker (`blocker.browser`) statt 57 Testfehlern. Aus Terminal.app läuft Firefox.
 - **Stand 27.11.2026**: Firefox startet aus Kiro heraus nicht („Could not find profile folder", auch direkt und mit
   leerer Umgebung; Chromium läuft). Vermutlich erbt Firefox als Unterprozess von Kiro dessen macOS-Einschränkungen.
   Lauf im eigenen Terminal steht aus.

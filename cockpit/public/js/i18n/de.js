@@ -181,6 +181,7 @@ export default {
   'blocker.network': 'Netz-/Erreichbarkeitsproblem: Die AEM-Instanz{hostPart} war nicht erreichbar. Wahrscheinlichste Ursache: VPN nicht verbunden. Prüfe die VPN-Verbindung; sonst DNS/Firewall oder ob die Instanz läuft.',
   'blocker.env': 'Konfigurations-Blocker: Pflicht-Umgebungsvariablen fehlen (AEM_BASE_URL/AEM_USER/AEM_PASSWORD). .env prüfen.',
   'blocker.login': 'Login-Blocker: Die Anmeldung an AEM ist fehlgeschlagen. Credentials in der .env prüfen; erzwingt die Umgebung SSO, muss auth.setup.ts angepasst werden (siehe README).',
+  'blocker.browser': 'Browser-Blocker: Der Browser ({browser}) ließ sich nicht starten, die Tests sind nicht gelaufen. Firefox startet nicht aus Kiro heraus: Das Cockpit in Terminal.app starten (npm run cockpit). Sonst die Browser installieren (npx playwright install).',
   'blocker.smoke': 'Umgebungs-Blocker: Smoketest fehlgeschlagen ({tests}). Die übrigen AEM-Tests wurden deshalb nicht ausgeführt. Ursache in der Smoketest-Zeile prüfen.',
 
   // --- Frühere Läufe ----------------------------------------------------------
