@@ -762,6 +762,8 @@ Sprachversionen.
 - **Vorher-Stand**: nur auf TEST möglich (DEV im Upgrade). Erzeugen vor dem TEST-Upgrade, im eigenen Terminal:
   `AEM_ENV=test AEM_BASE_URL=https://aem-author-test.ws.fraunhofer.de AEM_PUBLISH_URL=https://aem-publish1-test.ws.fraunhofer.de npm run baseline:firefox`
   (`--update-snapshots=missing`, überschreibt nichts).
+- **Läuft nur auf Wunsch** (seit 30.11.2026): `FIREFOX=1` oder `--project=firefox`, sonst färbt der nicht startende
+  Firefox jeden Gesamtlauf rot (11 Tests im Lauf vom 30.11.).
 - **Stand 27.11.2026**: Firefox startet aus Kiro heraus nicht („Could not find profile folder", auch direkt und mit
   leerer Umgebung; Chromium läuft). Vermutlich erbt Firefox als Unterprozess von Kiro dessen macOS-Einschränkungen.
   Lauf im eigenen Terminal steht aus.
