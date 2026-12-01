@@ -92,7 +92,7 @@ export function baseRunFields() {
 }
 
 // --- Einstellungen (localStorage) ---------------------------------------------
-// Eigener Schlüssel (v2): die alte Oberfläche unter /legacy/ nutzt v1 weiter.
+// Schlüssel v2: nicht umbenennen, sonst gehen gespeicherte Einstellungen verloren.
 // Bewusst ohne Testauswahl: die wechselt je Vorhaben.
 const PREFS_KEY = 'aem-cockpit-prefs-v2';
 

@@ -95,7 +95,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 164 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 166 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -179,7 +179,7 @@ sein (am 25.11.2026 führte das zu falschen Angaben zu „heute" und „morgen")
    dann `query` mit 504 Gateway Timeout und `suggest` mit 200). Auf TEST antworten beide in unter 1 s. SEARCH-1 läuft
    deshalb nur auf TEST; die globale Suche wird auf DEV nicht geprüft.
 
-## Cockpit: Aufbau und Fallback
+## Cockpit: Aufbau
 
 Bis 19.11.2026 hieß das Cockpit „Web-UI" (Ordner `webui`, `npm run webui`, `WEBUI_*`,
 localStorage `aem-webui-*`). Alte Läufe in `cockpit/runs/` wurden migriert (Pfade in `report.json`).
@@ -207,12 +207,7 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   `results.js`, `history.js`, `tools.js`). Vanilla-ES-Module, kein Build.
 - Die Module sprechen über Ereignisse (`emit`/`on` in `core.js`), nicht über
   zyklische Importe. Reine Logik gehört nach `logic.js`: nur dort ist sie unter Node testbar.
-- Fallback: die bisherige Oberfläche liegt unverändert in `cockpit/public-legacy/` und
-  wird unter `/legacy/` ausgeliefert (`server.ts`). Beide nutzen dieselben `/api/*`-
-  Endpunkte. **API-Änderungen nur additiv**, sonst bricht die jeweils andere UI.
-  Eigene localStorage-Schlüssel: `aem-cockpit-prefs-v2`, `aem-cockpit-theme` und `aem-cockpit-lang` (neu),
-  `aem-cockpit-prefs-v1` (alt). Entfernen von `public-legacy/` und der Weiche erst nach
-  ausdrücklicher Abnahme durch den User.
+- localStorage-Schlüssel: `aem-cockpit-prefs-v2`, `aem-cockpit-theme` und `aem-cockpit-lang`.
 - **Zweisprachig (DE/EN-US, ab 19.11.2026)**: Texte stehen in `js/i18n/de.js` und `js/i18n/en.js`
   (flache Schlüssel, Platzhalter `{name}`, Plural `.one`/`.other`), Kern in `js/i18n.js`
   (`t`, `tn`, `locale`, DOM-frei, Default `de`). Statisches HTML nutzt `data-i18n`,
@@ -245,6 +240,10 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   Referenzen (`fixtures/references/<env>`) bleiben die der eigenen Umgebung.
 - **Projektwahl in Workern**: Die Config setzt `FIREFOX`/`FIREFOX_BASELINES` in `process.env`, weil Worker die
   Kommandozeile nicht sehen („Project firefox not found in the worker process", 30.11.2026).
+- **UI-Mode (30.11.2026)**: Playwright ignoriert `--project` für den Projektfilter des UI-Mode. Ohne gespeicherte Wahl
+  (Browser-Speicher des UI-Mode) hakt er nur das erste Projekt der Config an; das war `unit` bzw. `setup` (nur der
+  Login). Mit `--ui` setzt die Config `PW_UI_MODE=1` und stellt `chromium` an den Anfang. Die Umgebung wählt das
+  Cockpit dafür über eigene Radio-Buttons in „Werkzeuge", unabhängig vom Testlauf.
 - **Testliste im Cockpit** wird bei geänderten Test-, Config- oder Bereichsdateien (`categories.json`) neu geladen (`newestCatalogSource`).
 - Tests: `tests/unit/cockpit-ui-logic.spec.ts` (Logik, Token-Kontrast) und
   `tests/unit/cockpit-ui.spec.ts` (Browser gegen gemockte API). Neue Farben in

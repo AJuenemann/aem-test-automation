@@ -140,7 +140,9 @@ export function buildRun(req: RunRequest): BuiltRun {
   ];
 
   // 2) Projekte. chromium zieht setup nach.
-  const projects = withSetupDependency([...(req.projects ?? [])]);
+  //    Ohne Auswahl zeigt der UI-Mode sonst alle Projekte, auch die Unit-Tests (im Cockpit ausgeblendet).
+  const requested = req.uiMode && !req.projects?.length ? ['smoke', 'chromium'] : [...(req.projects ?? [])];
+  const projects = withSetupDependency(requested);
   for (const p of projects) {
     args.push(`--project=${p}`);
   }

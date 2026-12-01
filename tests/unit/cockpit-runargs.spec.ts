@@ -60,6 +60,12 @@ test.describe('Cockpit: buildRun', { tag: '@unit' }, () => {
     expect(ui.args).not.toContain('--');
   });
 
+  test('UI-Mode ohne Auswahl: AEM-Projekte, keine Unit-Tests', () => {
+    const ui = buildRun({ uiMode: true });
+    expect(ui.args).toEqual(expect.arrayContaining(['--project=setup', '--project=smoke', '--project=chromium']));
+    expect(ui.args).not.toContain('--project=unit');
+  });
+
   test('UI-Mode ignoriert positionale datei:zeile-Filter', () => {
     const ui = buildRun({
       uiMode: true,

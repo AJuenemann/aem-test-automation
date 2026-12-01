@@ -1,6 +1,6 @@
 // Reiter „Werkzeuge": Testseiten aufräumen, Referenzbilder vergleichen, UI-Mode.
 import {
-  $, $$, state, esc, api, on, toast, confirmDialog, currentEnvironment, apiError, envLabel,
+  $, $$, state, esc, api, on, toast, confirmDialog, apiError, envLabel, envShort,
 } from './core.js';
 import { t, tn } from './i18n.js';
 import { collectSelection } from './testrun.js';
@@ -155,7 +155,10 @@ function renderBaselines(envA, envB) {
         img.addEventListener('click', () => openLightbox(url, `${entry.key} · ${env}`));
         fig.appendChild(img);
       } else {
-        fig.insertAdjacentHTML('beforeend', `<div class="missing">${esc(t('base.missing'))}</div>`);
+        // Gibt es sie nur in der anderen Umgebung, sagen wir das, statt „keine Baseline" zu zeigen.
+        const other = [envA, envB].find((e) => e !== env && entry.perEnv[e]);
+        const text = other ? t('base.onlyIn', { env: other.toUpperCase() }) : t('base.missing');
+        fig.insertAdjacentHTML('beforeend', `<div class="missing">${esc(text)}</div>`);
       }
       imgs.appendChild(fig);
     }
@@ -175,7 +178,7 @@ function openLightbox(url, caption) {
 // ---------------------------------------------------------------------------
 // Playwright UI-Mode
 // ---------------------------------------------------------------------------
-// Übernimmt Umgebung, Projekte und grep-Filter. Die Datei/Zeile-Testauswahl kann
+// Übernimmt Projekte und grep-Filter (Umgebung über eigene Radio-Buttons). Die Datei/Zeile-Testauswahl kann
 // --ui nicht vorfiltern und wird bewusst nicht übergeben.
 /** Anzeige des UI-Mode-Starts (wird bei Sprachwechsel neu gezeichnet): null | { kind, ... }. */
 let uiMode = null;
@@ -193,35 +196,45 @@ function renderUiMode() {
   }
 }
 
+/** Eigene Umgebungswahl des UI-Mode: nie aus dem Cockpit übernommen, nie gespeichert. */
+let uiEnvId = '';
+
+function renderUiEnvOptions() {
+  $('#uimode-env-options').innerHTML = state.environments.map((env) =>
+    `<label class="check"><input type="radio" name="uimode-env" value="${esc(env.id)}"${env.id === uiEnvId ? ' checked' : ''} />` +
+    `<span>${esc(envShort(envLabel(env)))}</span></label>`).join('');
+  $('#open-uimode').disabled = !uiEnvId;
+}
+
 async function openUiMode() {
+  const environment = state.environments.find((e) => e.id === uiEnvId);
+  if (!environment) return;
   const { projects } = collectSelection();
   const grep = state.options.grep || undefined;
   uiMode = { kind: 'starting' };
   renderUiMode();
-  const r = await api('/api/run', { uiMode: true, environment: currentEnvironment(), projects, grep });
+  const r = await api('/api/run', { uiMode: true, environment, projects, grep });
   uiMode = r.ok ? { kind: 'started', projects, grep } : { kind: 'failed', data: r.data };
   renderUiMode();
 }
 
-/** UI-Mode braucht eine Umgebung (die Aufräum-Suche nicht: sie durchsucht alle). */
-function updateUiModeAvailability() {
-  const btn = $('#open-uimode');
-  btn.disabled = !currentEnvironment();
-  btn.title = btn.disabled ? t('uimode.needEnv') : '';
-}
-
 export function init() {
-  on('env-change', updateUiModeAvailability);
+  // env-change kommt auch nach dem Laden der Umgebungen; die eigene Wahl bleibt dabei erhalten.
+  on('env-change', renderUiEnvOptions);
   on('lang-change', () => {
-    updateUiModeAvailability();
+    renderUiEnvOptions();
     renderCleanup();
     renderUiMode();
     if (baselinesReady) renderBaselines($('#base-a').value, $('#base-b').value);
   });
-  updateUiModeAvailability();
   $('#cleanup-scan').addEventListener('click', cleanupScan);
   $('#cleanup-delete').addEventListener('click', cleanupDelete);
   $('#open-uimode').addEventListener('click', openUiMode);
+  $('#uimode-env-options').addEventListener('change', (e) => {
+    uiEnvId = e.target.value;
+    $('#open-uimode').disabled = !uiEnvId;
+  });
+  renderUiEnvOptions();
 }
 
 /** Beim Öffnen des Reiters aufrufen: lädt die (schwere) Baseline-Liste erst dann. */

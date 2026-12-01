@@ -53,6 +53,11 @@ const firefoxBaselines =
 // Wie oben: Der Worker soll dieselbe Testliste sehen, auch wenn der Lauf den Ordner erst anlegt.
 if (firefoxBaselines) process.env.FIREFOX_BASELINES = '1';
 
+// Der UI-Mode hakt ohne gespeicherte Wahl nur das erste Projekt der Config an (Playwright 1.65), hier also `unit`
+// oder `setup` mit nur einem Test (30.11.2026). Im UI-Mode steht `chromium` deshalb vorn. Worker wie oben über die Umgebung.
+const uiMode = process.env.PW_UI_MODE === '1' || process.argv.includes('--ui');
+if (uiMode) process.env.PW_UI_MODE = '1';
+
 export default defineConfig({
   testDir: './tests',
   forbidOnly: !!process.env.CI,
@@ -161,5 +166,5 @@ export default defineConfig({
         ],
       },
     ] : []),
-  ],
+  ].sort((a, b) => Number(uiMode && b.name === 'chromium') - Number(uiMode && a.name === 'chromium')),
 });

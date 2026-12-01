@@ -489,15 +489,28 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@uni
     expect(posts).not.toContain('/api/runs/delete');
   });
 
-  test('Werkzeuge: UI-Mode ist ohne gewählte Umgebung gesperrt, danach frei', async ({ page }) => {
-    await open(page, '#/werkzeuge');
-    await expect(page.locator('#open-uimode')).toBeDisabled();
-    await page.goto(`${base}/#/testlauf`);
+  test('Werkzeuge: UI-Mode hat eine eigene Umgebungswahl, das Cockpit übernimmt sie nicht', async ({ page }) => {
+    await open(page, '#/testlauf');
     await selectTest(page, 'Smoketest', /Login geht/);
     await page.getByRole('button', { name: 'Umgebung wählen' }).click();
     await chooseEnv(page, 'DEV');
     await page.getByRole('tab', { name: 'Werkzeuge' }).click();
+
+    // Trotz DEV im Cockpit ist nichts vorgewählt, der Button ist gesperrt.
+    await expect(page.getByRole('radio', { name: 'DEV' })).not.toBeChecked();
+    await expect(page.getByRole('radio', { name: 'TEST' })).not.toBeChecked();
+    await expect(page.locator('#open-uimode')).toBeDisabled();
+
+    // TEST geht nur an den UI-Mode.
+    await page.getByRole('radio', { name: 'TEST' }).check();
     await expect(page.locator('#open-uimode')).toBeEnabled();
+    await page.locator('#open-uimode').click();
+    await expect.poll(() => runBodies.length).toBe(1);
+    expect(runBodies[0]).toMatchObject({ uiMode: true, environment: { env: 'test' } });
+
+    // Im Testlauf bleibt DEV gewählt.
+    await page.getByRole('tab', { name: 'Testlauf' }).click();
+    await expect(page.locator('#env-cards .choice[aria-pressed="true"]')).toHaveText(/DEV/);
   });
 
   test('Werkzeuge: Aufräum-Suche listet Testseiten, Löschen fragt erst nach', async ({ page }) => {

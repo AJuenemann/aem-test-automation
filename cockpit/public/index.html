@@ -95,7 +95,6 @@
           <svg class="icon theme-moon" aria-hidden="true"><use href="#i-moon"/></svg>
           <svg class="icon theme-sun" aria-hidden="true"><use href="#i-sun"/></svg>
         </button>
-        <a class="btn btn-ghost btn-sm" href="/legacy/" title="Bisherige Oberfläche öffnen" data-i18n="legacy.link" data-i18n-title="legacy.title">Alte Oberfläche</a>
         <button type="button" id="shutdown" class="icon-btn" aria-label="Anwendung beenden" title="Anwendung beenden und Port freigeben" data-i18n-aria-label="shutdown.aria" data-i18n-title="shutdown.title">
           <svg class="icon" aria-hidden="true"><use href="#i-power"/></svg>
         </button>
@@ -327,9 +326,13 @@
 
           <article class="card tool" aria-labelledby="tool-ui-title">
             <h3 id="tool-ui-title"><svg class="icon" aria-hidden="true"><use href="#i-window"/></svg><span data-i18n="uimode.title">Playwright UI-Mode</span></h3>
-            <p data-i18n="uimode.text">Öffnet Playwrights eigene Oberfläche in einem separaten Fenster. Übernommen werden Umgebung, Projekte und Filter. Die Testauswahl nach Datei und Zeile übernimmt Playwright nicht: Dort das Suchfeld nutzen.</p>
+            <p data-i18n="uimode.text">Öffnet Playwrights eigene Oberfläche in einem separaten Fenster. Die Umgebung wählst du hier. Übernommen werden Projekte und Filter. Die Testauswahl nach Datei und Zeile übernimmt Playwright nicht: Dort das Suchfeld nutzen.</p>
+            <fieldset class="uimode-env">
+              <legend data-i18n="uimode.env.legend">Umgebung (nur für den UI-Mode, der Testlauf bleibt unverändert)</legend>
+              <div id="uimode-env-options" class="tool-actions"></div>
+            </fieldset>
             <div class="tool-actions">
-              <button type="button" id="open-uimode" class="btn" data-i18n="uimode.open">UI-Mode öffnen</button>
+              <button type="button" id="open-uimode" class="btn" data-i18n="uimode.open" disabled>UI-Mode öffnen</button>
             </div>
             <p id="uimode-result" class="hint" role="status"></p>
           </article>
