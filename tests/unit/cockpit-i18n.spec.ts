@@ -280,8 +280,10 @@ const CATALOG = {
   ],
 };
 const RUN_ID = '11111111-1111-4111-8111-111111111111';
+const RUN_START = (() => { const d = new Date(); d.setHours(14, 30, 0, 0); return d; })();
 const RUN = {
-  id: RUN_ID, status: 'failed', startedAt: new Date(2026, 10, 19, 14, 30).toISOString(),
+  // Heute 14:30: Die Historie klappt nur den laufenden Monat auf. Ein festes Datum (19.11.) war ab 01.12.2026 unsichtbar.
+  id: RUN_ID, status: 'failed', startedAt: RUN_START.toISOString(),
   environment: 'DEV (Entwicklung)', sizeBytes: 2048, summary: { passed: 2, failed: 1, skipped: 0, flaky: 0, total: 3 },
   settings: { headed: false, slowMo: 0, repeatEach: 1, workers: 1, smokeGate: false, updateSnapshots: false },
   originalRequest: { tests: [{ file: 'smoke.spec.ts', line: 3, title: 'Login ok' }] },
@@ -553,12 +555,12 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page.getByRole('button', { name: /^Failed/ })).toBeVisible();
     await expect(page.locator('.run-entry .run-sub')).toContainText('1 of 3 tests failed');
     await expect(page.locator('.runs-total')).toHaveText('1 run · 2.0 KB total');
-    await expect(page.locator('#res-meta')).toContainText('Nov 19, 2026');
+    await expect(page.locator('#res-meta')).toContainText(RUN_START.toLocaleDateString('en-US', { dateStyle: 'medium' }));
     await expect(page.locator('.rgroup-head h3')).toHaveText('Smoke test');
 
     await page.locator('#lang-toggle').click();
     await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
-    await expect(page.locator('#res-meta')).toContainText('19.11.2026');
+    await expect(page.locator('#res-meta')).toContainText(RUN_START.toLocaleDateString('de-DE', { dateStyle: 'medium' }));
   });
 
   test('Ergebnisse: Auswahl in der Historie bleibt beim Umschalten', async ({ page }) => {
