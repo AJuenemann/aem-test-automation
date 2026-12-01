@@ -326,9 +326,13 @@
 
           <article class="card tool" aria-labelledby="tool-ui-title">
             <h3 id="tool-ui-title"><svg class="icon" aria-hidden="true"><use href="#i-window"/></svg><span data-i18n="uimode.title">Playwright UI-Mode</span></h3>
-            <p data-i18n="uimode.text">Öffnet Playwrights eigene Oberfläche in einem separaten Fenster. Übernommen werden Umgebung, Projekte und Filter. Die Testauswahl nach Datei und Zeile übernimmt Playwright nicht: Dort das Suchfeld nutzen.</p>
+            <p data-i18n="uimode.text">Öffnet Playwrights eigene Oberfläche in einem separaten Fenster. Die Umgebung wählst du hier. Übernommen werden Projekte und Filter. Die Testauswahl nach Datei und Zeile übernimmt Playwright nicht: Dort das Suchfeld nutzen.</p>
+            <fieldset class="uimode-env">
+              <legend data-i18n="uimode.env.legend">Umgebung (nur für den UI-Mode, der Testlauf bleibt unverändert)</legend>
+              <div id="uimode-env-options" class="tool-actions"></div>
+            </fieldset>
             <div class="tool-actions">
-              <button type="button" id="open-uimode" class="btn" data-i18n="uimode.open">UI-Mode öffnen</button>
+              <button type="button" id="open-uimode" class="btn" data-i18n="uimode.open" disabled>UI-Mode öffnen</button>
             </div>
             <p id="uimode-result" class="hint" role="status"></p>
           </article>

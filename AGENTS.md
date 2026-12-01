@@ -95,7 +95,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 164 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 166 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -240,6 +240,10 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   Referenzen (`fixtures/references/<env>`) bleiben die der eigenen Umgebung.
 - **Projektwahl in Workern**: Die Config setzt `FIREFOX`/`FIREFOX_BASELINES` in `process.env`, weil Worker die
   Kommandozeile nicht sehen („Project firefox not found in the worker process", 30.11.2026).
+- **UI-Mode (30.11.2026)**: Playwright ignoriert `--project` für den Projektfilter des UI-Mode. Ohne gespeicherte Wahl
+  (Browser-Speicher des UI-Mode) hakt er nur das erste Projekt der Config an; das war `unit` bzw. `setup` (nur der
+  Login). Mit `--ui` setzt die Config `PW_UI_MODE=1` und stellt `chromium` an den Anfang. Die Umgebung wählt das
+  Cockpit dafür über eigene Radio-Buttons in „Werkzeuge", unabhängig vom Testlauf.
 - **Testliste im Cockpit** wird bei geänderten Test-, Config- oder Bereichsdateien (`categories.json`) neu geladen (`newestCatalogSource`).
 - Tests: `tests/unit/cockpit-ui-logic.spec.ts` (Logik, Token-Kontrast) und
   `tests/unit/cockpit-ui.spec.ts` (Browser gegen gemockte API). Neue Farben in

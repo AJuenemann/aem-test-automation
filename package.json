@@ -1,6 +1,6 @@
 {
   "name": "aem-test-automation",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Testautomatisierung MVP (AEM-Basisfunktionen) für die Fraunhofer AEM 6.5 LTS Migration",
   "type": "module",

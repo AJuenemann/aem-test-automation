@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 23.11.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 164 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 166 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -464,6 +464,11 @@ Newsroom. Rein lesend — der Schreib-Guard ist nicht berührt.
   Test sauber. Baselines pro `AEM_ENV` getrennt (Vorher-/Nachher). Bekannte
   Unterschiede zwischen TEST und DEV (z.B. Tags, Newsroom-Sortierung) stehen in
   AGENTS.md. Nach Veröffentlichungen Baselines neu erzeugen.
+- **Newsroom beim Vergleich mit Baselines einer anderen Umgebung (30.11.2026)**: Firefox auf DEV gegen die
+  TEST-Baselines (`BASELINE_FROM=test`): 55 von 57 Tests grün. „Newsroom" weicht ab, weil nur die Liste der
+  Pressemitteilungen (Auswahl und Reihenfolge nach Veröffentlichungsdatum) auf DEV und TEST verschieden ist. Kopf,
+  Navigation, Filter und Fußzeile sind gleich. Das ist erwartet und kein Befund: Newsroom ist nur beim Vergleich
+  derselben Umgebung vor und nach dem Upgrade aussagekräftig.
 
 ### COMP-AUTH-1 — FAQ mit Textblock befüllen, im Editor und auf Publish prüfen (`tests/components/component-authoring.spec.ts`)
 - **Vorbedingung**: Testseite in der Spielwiese; für den Publish-Teil
@@ -876,7 +881,8 @@ Sprachversionen.
     Playwright-Kommandozeile; `chromium` zieht `setup` nach; `--headed` vs.
     `--ui` (UI-Mode) schließen sich aus; der Datei/Zeile-Filter steht OHNE `--`
     (sonst ignoriert Playwright ihn und läuft das ganze Projekt); UI-Mode
-    übernimmt Projekte + `--grep`, aber keine positionalen Filter; Zusatzoptionen
+    übernimmt Projekte + `--grep`, aber keine positionalen Filter; ohne Auswahl öffnet er `setup`, `smoke` und
+    `chromium` (keine Unit-Tests); Zusatzoptionen
     (`--grep`, `--repeat-each`, `--workers`, `--update-snapshots`); leere
     Legacy-URL setzt `AEM_BASE_URL` nicht. Die Umgebungswahl setzt
     `AEM_BASE_URL`, `AEM_PUBLISH_URL` (aus `publishUrl` des Presets) und
@@ -962,7 +968,8 @@ Sprachversionen.
   - **Laufender Lauf** (ab 26.11.2026): Wer während eines Laufs einen früheren Lauf ansieht, behält Anzeige
     „läuft" und Hinweis mit „Zum aktiven Lauf" (zurück mit Log). Endet der Lauf dabei, bleibt die Ansicht,
     die Historie aktualisiert sich. Der laufende Lauf steht sofort in der Historie.
-  - **Werkzeuge**: UI-Mode ist ohne Umgebung gesperrt. Aufräum-Suche listet Testseiten; Löschen
+  - **Werkzeuge**: UI-Mode hat eigene Radio-Buttons für die Umgebung, nichts vorgewählt, der Button ist bis zur
+    Wahl gesperrt. Die Wahl geht nur an den UI-Mode, die Umgebung im Testlauf bleibt unverändert. Aufräum-Suche listet Testseiten; Löschen
     fragt erst nach.
 - **Erwartet**: alle Fälle grün.
 

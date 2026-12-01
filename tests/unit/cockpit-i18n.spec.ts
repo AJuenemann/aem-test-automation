@@ -583,8 +583,12 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page.locator('#cleanup-result')).toContainText('Searched under /content/fhgtest.');
     await expect(page.locator('.cleanup-cb')).not.toBeChecked();
     await expect(page.locator('#cleanup-scan')).toHaveText('Find test pages');
-    await expect(page.locator('#open-uimode')).toBeDisabled();
-    await expect(page.locator('#open-uimode')).toHaveAttribute('title', 'Choose an environment under "Test run" first.');
+    await expect(page.locator('.uimode-env legend')).toHaveText('Environment (UI Mode only, the test run stays unchanged)');
+    // Die Umgebungswahl des UI-Mode übersteht den Sprachwechsel.
+    await page.getByRole('radio', { name: 'TEST' }).check();
+    await page.locator('#lang-toggle').click();
+    await expect(page.getByRole('radio', { name: 'TEST' })).toBeChecked();
+    await expect(page.locator('#open-uimode')).toBeEnabled();
   });
 
   test('Testinhalte sind als Deutsch ausgezeichnet, solange die Oberfläche Englisch ist', async ({ page }) => {

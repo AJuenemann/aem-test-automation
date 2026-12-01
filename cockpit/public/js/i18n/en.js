@@ -224,7 +224,7 @@ export default {
   'cleanup.scan': 'Find test pages',
   'cleanup.delete': 'Delete selected',
   'uimode.title': 'Playwright UI Mode',
-  'uimode.text': "Opens Playwright's own interface in a separate window. Environment, projects and filter are carried over. Playwright does not carry over the test selection by file and line: use its search field there.",
+  'uimode.text': "Opens Playwright's own interface in a separate window. Choose the environment here. Projects and filter are carried over. Playwright does not carry over the test selection by file and line: use its search field there.",
   'uimode.open': 'Open UI Mode',
   'base.title': 'Compare reference images',
   'base.text': 'Two environments side by side, for example old versus new.',
@@ -252,6 +252,7 @@ export default {
   'cleanup.toast.doneFailed': '{n} deleted, {failed} failed.',
   'base.empty': 'No baselines found. Run "Update baselines" first.',
   'base.missing': 'no baseline',
+  'base.onlyIn': 'only available for {env}',
   'base.zoom': 'Click to enlarge',
   'base.alt': '{key} in {env}',
   'uimode.starting': 'Starting…',
@@ -260,7 +261,7 @@ export default {
   'uimode.started.hints': 'Started in its own window. Carried over: {hints}.',
   'uimode.hint.projects': 'Projects: {projects}',
   'uimode.hint.filter': 'Filter: {grep}',
-  'uimode.needEnv': 'Choose an environment under "Test run" first.',
+  'uimode.env.legend': 'Environment (UI Mode only, the test run stays unchanged)',
 
   // --- API errors and notes (code from the server, see CodedError) ---------------
   'err.run.busy': 'A test is already running. Please wait or cancel it.',

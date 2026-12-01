@@ -460,3 +460,6 @@ dialog h3 { font-size: var(--fs-lg); margin-bottom: var(--space-2); }
   main { padding: var(--space-4); }
   .step-summary { display: none; }
 }
+/* Eigene Umgebungswahl des UI-Mode (Werkzeuge) */
+.uimode-env { border: 0; padding: 0; margin: 0; }
+.uimode-env legend { font-size: var(--fs-sm); color: var(--text-muted); margin-bottom: var(--space-2); }

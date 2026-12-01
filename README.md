@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 164 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 166 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -398,10 +398,13 @@ dezent daneben. Funktionen:
   Unit-Tests ausgewählt (laufen ohne Browser), werden „Sichtbar" und die
   Tempo-Stufen ausgegraut.
 - **Button „Playwright UI-Mode öffnen"** (im Ergebnisbereich): startet Playwrights
-  eigene Oberfläche in einem separaten Fenster. Übernimmt Umgebung, Projekte und
+  eigene Oberfläche in einem separaten Fenster. Übernimmt Projekte und
   `--grep`-Filter; die Datei/Zeile-Testauswahl kann `--ui` technisch nicht
-  vorfiltern (dort das Suchfeld nutzen). Läuft unabhängig vom Cockpit und
-  blockiert keinen weiteren Lauf.
+  vorfiltern (dort das Suchfeld nutzen). Die Umgebung wählt man
+  dort per Radio-Button (DEV/TEST, ohne Wahl ist der Button gesperrt). Sie gilt
+  nur für den UI-Mode, die Umgebung im Testlauf bleibt.
+  Ohne Testauswahl zeigt er die AEM-Tests ohne Unit-Tests.
+  Läuft unabhängig vom Cockpit und blockiert keinen weiteren Lauf.
 - **Zusatzoptionen**: `--grep`, `--repeat-each`, `--workers` (Default 1 wegen der
   AEM-Instanz), `--update-snapshots`. **„Baselines aktualisieren"** ist der
   UI-Weg, um visuelle Vorher-Baselines zu erzeugen: betroffene visuelle Tests
