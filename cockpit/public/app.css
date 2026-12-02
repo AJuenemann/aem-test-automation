@@ -324,6 +324,8 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 .filter[data-kind="passed"] .n { color: var(--pass); }
 .filter[aria-pressed="true"] .n { color: inherit; }
 .filter:disabled { opacity: 0.45; cursor: default; }
+.rerun-filtered { display: flex; }
+.rerun-filtered:has(> [hidden]) { display: none; }
 
 .rgroup { display: grid; gap: var(--space-2); }
 .rgroup + .rgroup { margin-top: var(--space-3); }

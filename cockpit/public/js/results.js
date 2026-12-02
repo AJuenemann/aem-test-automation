@@ -4,7 +4,7 @@ import {
 } from './core.js';
 import { t, tn, hasKey, locale, getLang } from './i18n.js';
 import {
-  groupRows, statusKind, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects,
+  groupRows, statusKind, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects,
 } from './logic.js';
 
 const view = {
@@ -293,6 +293,7 @@ function render() {
   const rows = view.report?.rows || [];
   renderCapture(rows);
   renderFilters(rows);
+  renderRerun(rows);
   renderGroups(rows);
 
   // Während eines Laufs meldet der Ticker den Zustand, nicht der angezeigte Lauf.
@@ -317,6 +318,29 @@ function renderFilters(rows) {
   el.innerHTML = FILTERS.map((kind) =>
     `<button type="button" class="filter" data-kind="${kind}" aria-pressed="${view.filter === kind}"${kind !== 'all' && counts[kind] === 0 ? ' disabled' : ''}>` +
     `${esc(t(`res.filter.${kind}`))} <span class="n">${counts[kind]}</span></button>`).join('');
+}
+
+/** Gefilterte Zeilen der aktuellen Ansicht (gleiches Prädikat wie renderGroups). */
+const filteredRows = (rows) => (view.filter === 'all' ? [] : rows.filter((r) => statusKind(r) === view.filter));
+
+/** Button „N … Tests erneut starten": nur bei aktivem Filter. */
+function renderRerun(rows) {
+  const btn = $('#res-rerun-filtered');
+  const req = rerunRequestFromRows(filteredRows(rows));
+  btn.hidden = !req.tests.length;
+  if (btn.hidden) return;
+  const mixed = req.mixesFirefox;
+  const running = !!active.id;
+  btn.textContent = tn(`res.rerun.${view.filter}`, req.tests.length);
+  btn.disabled = mixed || running;
+  btn.title = running ? t('res.rerun.title.running') : mixed ? t('res.rerun.title.mixed') : '';
+}
+
+async function rerunFiltered() {
+  const { tests, projects, mixesFirefox } = rerunRequestFromRows(filteredRows(view.report?.rows || []));
+  if (!tests.length || mixesFirefox || active.id) return;
+  const res = await startRunRequest({ ...baseRunFields(), tests, projects });
+  if (!res.ok) toast(res.error, 'error');
 }
 
 function artifactInfo(name) {
@@ -421,8 +445,10 @@ export function init() {
     if (!btn || btn.disabled) return;
     view.filter = view.filter === btn.dataset.kind ? 'all' : btn.dataset.kind;
     renderFilters(view.report?.rows || []);
+    renderRerun(view.report?.rows || []);
     renderGroups(view.report?.rows || []);
   });
+  $('#res-rerun-filtered').addEventListener('click', rerunFiltered);
   $('#res-cancel').addEventListener('click', cancelRun);
   $('#res-notice').addEventListener('click', (e) => {
     if (!e.target.closest('#res-back-active') || !active.id) return;

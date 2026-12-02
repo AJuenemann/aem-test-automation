@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 23.11.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 166 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 170 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -921,13 +921,15 @@ Sprachversionen.
 ### UNIT-UI-LOGIK — Logik und Kontrast des neuen Cockpits (`tests/unit/cockpit-ui-logic.spec.ts`)
 - **Zweck**: sichert die DOM-freie Logik der neuen Oberfläche (`cockpit/public/js/logic.js`)
   und die Lesbarkeit der Farbpalette (`cockpit/public/tokens.css`) ab. Kein AEM, kein Browser.
-- **Fälle** (16):
+- **Fälle** (17):
   - **Theme** (`resolveTheme`): gespeicherte Wahl schlägt die Systemeinstellung, sonst gilt das System.
   - **Auswahl**: Testschlüssel trennt Geschwister mit gleicher Datei und Zeile; `env:`-Tag schränkt
     die Umgebung ein; Unit-only erzwingt Headless; Suche über Titel, Suite, Bereich, Tags.
   - **Ergebnisse**: Statusart (instabil = bestanden mit Wiederholung, Timeout = Fehlschlag);
     Gruppierung mit Fehlschlägen zuerst und stabiler Reihenfolge; Kernaussage („2 von 6 Tests
     fehlgeschlagen", „Alle 4 Tests bestanden", abgebrochen, leer); Formate für Dauer und Größe.
+  - **Gefilterte Tests erneut starten** (`rerunRequestFromRows`, 01.12.2026): Wiederholungen zählen einmal, Login (`setup`) und
+    Zeilen ohne Datei oder Zeile fallen weg, Firefox allein gibt `['firefox']`, Firefox mit anderem Projekt wird als gemischt erkannt.
   - **Historie**: Bereich statt Dateinamen (`runAreaLabel`, Dateinamen nur als Ersatz und Tooltip),
     Kernaussage wie in der Detailansicht (`runHeadline`), Lauf-Label (max. 3 Dateien), Einstellungs-Kurztext, Gruppierung nach Monat und
     Tag (aktueller Monat offen, „Heute"/„Gestern").
@@ -939,7 +941,7 @@ Sprachversionen.
 - **Zweck**: prüft die Oberfläche im Browser gegen einen lokalen Server, der `cockpit/public`
   ausliefert und `/api/*` mit festen Daten beantwortet. Kein AEM, kein Login, kein echter Lauf;
   gelöscht oder gestartet wird nichts.
-- **Fälle** (22):
+- **Fälle** (23):
   - **Firefox und fremde Baselines** (30.11.2026): Der Bereich „Firefox" steht eigen am Ende, Firefox-Tests lassen sich
     nicht mit anderen mischen und fehlen bei „Alle auswählen", der Lauf geht nur ins Projekt `firefox`. „Bildvergleiche
     gegen die Baselines von TEST" folgt der gewählten Umgebung, sperrt „Baselines aktualisieren", die Anforderung trägt
@@ -965,6 +967,9 @@ Sprachversionen.
     ohne Wahl folgt die UI dem System.
   - **Ergebnisse**: Die Historie nennt Bereich und Kernaussage. Früherer Lauf zeigt Kernaussage, Fehlschlag zuerst, Filter wirkt;
     Löschen verlangt Bestätigung und sendet bei „Abbrechen" nichts.
+  - **Gefilterte Tests erneut starten** (01.12.2026): Bei „Alle“ ist der Button verborgen, bei „Fehlgeschlagen“ nennt er die Anzahl
+    („1 fehlgeschlagenen Test erneut starten“); der Klick sendet nur diese Tests (Datei, Zeile, Titel), ihr Projekt und die
+    gewählte Umgebung.
   - **Laufender Lauf** (ab 26.11.2026): Wer während eines Laufs einen früheren Lauf ansieht, behält Anzeige
     „läuft" und Hinweis mit „Zum aktiven Lauf" (zurück mit Log). Endet der Lauf dabei, bleibt die Ansicht,
     die Historie aktualisiert sich. Der laufende Lauf steht sofort in der Historie.
@@ -1002,7 +1007,7 @@ Sprachversionen.
     Testnamen erscheinen in EN englisch (ohne `lang`-Attribut), ohne englischen Namen, Fehlertexte
     und Dateinamen deutsch mit `lang="de"`; die Suche findet Original und Übersetzung, das
     deutsche Original bleibt Schlüssel für Auswahl und `--grep`.
-- **Dazu erweitert**: `cockpit-report.spec.ts` (+4: `detectBlockerInfo`, `blockerText`,
+- **Dazu erweitert**: `cockpit-report.spec.ts` (+1 am 01.12.2026: `line` der Ergebniszeile; zuvor +4: `detectBlockerInfo`, `blockerText`,
   `repeatIndex`/`repeatTotal`), `cockpit-catalog.spec.ts` (+1: `labelEn`/`descriptionEn` additiv).
   `cockpit-ui.spec.ts` nagelt die Sprache auf `de-DE` fest.
 - **Erwartet**: alle Fälle grün.

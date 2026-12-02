@@ -54,6 +54,27 @@ test.describe('Cockpit-Logik (logic.js)', { tag: '@unit' }, () => {
     expect(L.mixesFirefox([ff, chrome])).toBe(true);
     expect(L.mixesFirefox([])).toBe(false);
   });
+  test('Gefilterte Tests erneut starten: Wiederholungen zählen einmal, Login fällt weg', () => {
+    const row = (o: object) => ({ file: 'a.spec.ts', line: 5, title: 'A', project: 'chromium', ...o });
+    const r = L.rerunRequestFromRows([
+      row({}), row({}), row({}), // 3× Wiederholung
+      row({ line: 9, title: 'B' }),
+      row({ file: 'auth.setup.ts', project: 'setup', line: 1, title: 'Login' }),
+      row({ line: undefined, title: 'ohne Zeile' }),
+    ]);
+    expect(r.tests).toEqual([
+      { file: 'a.spec.ts', line: 5, title: 'A' },
+      { file: 'a.spec.ts', line: 9, title: 'B' },
+    ]);
+    expect(r.projects).toEqual(['chromium']);
+    expect(r.mixesFirefox).toBe(false);
+  });
+  test('Gefilterte Tests erneut starten: Firefox allein oder gemischt, leere Eingabe', () => {
+    const row = (project: string, line: number) => ({ file: 'a.spec.ts', line, title: `T${line}`, project });
+    expect(L.rerunRequestFromRows([row('firefox', 1)])).toMatchObject({ projects: ['firefox'], mixesFirefox: false });
+    expect(L.rerunRequestFromRows([row('firefox', 1), row('chromium', 2)]).mixesFirefox).toBe(true);
+    expect(L.rerunRequestFromRows([])).toEqual({ tests: [], projects: [], mixesFirefox: false });
+  });
   test('Unit-only: nur wenn Tests gewählt sind und alle zum Projekt unit gehören', () => {
     expect(L.isUnitOnly(0, [])).toBe(false);
     expect(L.isUnitOnly(2, ['unit'])).toBe(true);

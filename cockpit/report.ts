@@ -24,6 +24,8 @@ export interface ReportRow {
   /** Englischer Anzeigename (Annotation `_title-en`, siehe fixtures/titles.ts) oder undefined. */
   titleEn?: string;
   file: string;
+  /** Zeile der `test(...)`-Definition (für den Neustart gefilterter Tests per Datei:Zeile). */
+  line?: number;
   project: string;
   /** Titel des describe-Blocks (Testsuite), z.B. „AEM-Basis: Seiten-CRUD". */
   suite: string;
@@ -93,6 +95,7 @@ interface RawTest {
 interface RawSpec {
   title?: string;
   file?: string;
+  line?: number;
   tags?: string[];
   tests?: RawTest[];
 }
@@ -220,6 +223,7 @@ export function buildReportView(raw: RawReport): ReportView {
           title: spec.title ?? '(ohne Titel)',
           ...(titleEn ? { titleEn } : {}),
           file: spec.file ?? '',
+          ...(typeof spec.line === 'number' ? { line: spec.line } : {}),
           project: test.projectName ?? '',
           suite: spec._suite,
           level: extractLevel(spec.tags ?? []) ?? '',

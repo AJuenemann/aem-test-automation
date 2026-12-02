@@ -47,6 +47,26 @@ export function mixesFirefox(tests) {
   const firefox = tests.filter(isFirefoxEntry).length;
   return firefox > 0 && firefox < tests.length;
 }
+/**
+ * Lauf-Anforderung aus Ergebniszeilen (gefilterte Tests erneut starten). Login (setup) und Zeilen ohne
+ * Datei oder Zeile fallen weg; Wiederholungen (--repeat-each, Retries) zählen einmal.
+ */
+export function rerunRequestFromRows(rows) {
+  const seen = new Set();
+  const tests = [];
+  const projects = new Set();
+  for (const r of rows) {
+    if (r.project === 'setup' || !r.file || typeof r.line !== 'number') continue;
+    if (r.project) projects.add(r.project);
+    const key = testKey(r.file, r.line, r.title);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tests.push({ file: r.file, line: r.line, title: r.title });
+  }
+  const list = [...projects];
+  return { tests, projects: list, mixesFirefox: list.includes('firefox') && list.length > 1 };
+}
+
 /** Erlaubte Umgebungen aus den Tags `env:<id>`. Leer = überall. */
 export function allowedEnvsOf(test) {
   return (test.tags || [])
