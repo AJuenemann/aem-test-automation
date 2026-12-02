@@ -28,7 +28,7 @@ import { analysisKey } from './analysis/rules.js';
 import { AiError, callAi } from './analysis/providers.js';
 import { appendSaved, readSaved } from './analysis/store.js';
 import { buildMarkdown, exportFileName, loadDict } from './analysis/export.js';
-import { SYSTEM_PROMPT, buildImages, buildPrompt, redact } from './analysis/prompt.js';
+import { SYSTEM_PROMPT, SYSTEM_PROMPT_FILES, buildImageFiles, buildImages, buildPrompt, redact } from './analysis/prompt.js';
 import {
   SettingsError, consentValid, isComplete, isLocalRequest, isTrackedRisk, mergeSettings, readSettings, removeSettingsFrom, resolveLocation, toPublic,
   validateLocationPath, writePointer, writeSettings,
@@ -693,6 +693,16 @@ async function presetLabelOf(presetId: string, provider: string): Promise<string
   }
 }
 
+/** Voreinstellung nach Id; fehlt die Datei oder die Id, gibt es keine (dann keine Bilddateien). */
+async function presetOf(presetId: string): Promise<{ imageFiles?: boolean } | undefined> {
+  try {
+    const list = (JSON.parse(await fs.readFile(PRESETS_FILE, 'utf-8')) as { presets?: { id: string; imageFiles?: boolean }[] }).presets ?? [];
+    return list.find((p) => p.id === presetId);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Höchstens eine KI-Anfrage zugleich: schützt vor versehentlich vielen, kostenpflichtigen Aufrufen. */
 let aiBusy = false;
 
@@ -1035,9 +1045,22 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs);
       if (analysis.failed === 0) return sendJson(res, 400, { error: 'Kein Test ist fehlgeschlagen.', code: 'analysis.ai.nothing' });
       const clean = (text: string) => redact(text, { projectRoot: SUITE_ROOT, home: homedir(), secrets: [settings.apiKey] });
-      const prompt = buildPrompt(analysis, { lang: body.lang === 'en' ? 'en' : 'de', redact: clean });
-      const images = settings.sendImages && settings.provider !== 'cli' ? await buildImages(analysis) : [];
-      const text = await callAi(settings, { system: SYSTEM_PROMPT, prompt, images });
+      const lang = body.lang === 'en' ? 'en' : 'de';
+      // API-Dienste bekommen Bildausschnitte als Anhang, ein Programm (CLI) ganze Screenshots als Dateien im
+      // Arbeitsordner, aber nur, wenn die Voreinstellung das vorsieht (`imageFiles`, im Spike geprüft).
+      const isCli = settings.provider === 'cli';
+      const cliFiles = settings.sendImages && isCli && (await presetOf(settings.preset))?.imageFiles === true
+        ? await buildImageFiles(analysis)
+        : { files: [], info: [] };
+      const images = settings.sendImages && !isCli ? await buildImages(analysis) : [];
+      const prompt = buildPrompt(analysis, { lang, redact: clean, files: cliFiles.info, inlineImages: images.length > 0 });
+      const text = await callAi(settings, {
+        system: cliFiles.files.length ? SYSTEM_PROMPT_FILES : SYSTEM_PROMPT,
+        prompt,
+        images,
+        files: cliFiles.files,
+      });
+      const imageCount = images.length || cliFiles.files.length;
       // Dauerhaft am Lauf speichern: Dienst, Modell, Zeitpunkt und der Stand der regelbasierten Auswertung.
       const { entry } = await appendSaved(path.join(RUNS_DIR, runId), {
         createdAt: new Date().toISOString(),
@@ -1046,7 +1069,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         preset: settings.preset,
         service: await presetLabelOf(settings.preset, settings.provider),
         model: settings.model,
-        images: images.length,
+        images: imageCount,
         failed: analysis.failed,
         groups: Object.fromEntries(analysis.groups.map((g) => [g.classId, g.items.length])),
         text,

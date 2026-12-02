@@ -1,5 +1,5 @@
 {
-  "_comment": "Voreinstellungen des Einrichtungsdialogs. Frei erweiterbar, wirkt ohne Neustart. type: anthropic | openai (OpenAI-kompatibel, POST <baseUrl>/chat/completions) | cli. Bei cli: Steht {prompt} in args, geht der Prompt als Argument (ohne Shell), sonst über stdin. authStyle: bearer (Authorization: Bearer) oder api-key (Header api-key, z. B. Azure). Modellnamen stehen bewusst nicht hier, sie ändern sich laufend.",
+  "_comment": "Voreinstellungen des Einrichtungsdialogs. Frei erweiterbar, wirkt ohne Neustart. type: anthropic | openai (OpenAI-kompatibel, POST <baseUrl>/chat/completions) | cli. imageFiles (nur cli): Das Programm liest Bilddateien aus seinem Arbeitsordner, ohne Schreib- oder Shell-Rechte. Nur setzen, wenn das belegt ist. Bei cli: Steht {prompt} in args, geht der Prompt als Argument (ohne Shell), sonst über stdin. authStyle: bearer (Authorization: Bearer) oder api-key (Header api-key, z. B. Azure). Modellnamen stehen bewusst nicht hier, sie ändern sich laufend.",
   "presets": [
     {
       "id": "anthropic",
@@ -88,8 +88,9 @@
       "labelEn": "Kiro CLI",
       "command": "kiro-cli",
       "args": ["chat", "--no-interactive"],
-      "hint": "Der Prompt geht über stdin. Ohne --trust-tools darf Kiro keine Werkzeuge nutzen. Anmeldung per kiro-cli login oder KIRO_API_KEY in der Umgebung, in der das Cockpit läuft.",
-      "hintEn": "The prompt goes through stdin. Without --trust-tools, Kiro may not use any tools. Sign in with kiro-cli login or set KIRO_API_KEY in the environment where the cockpit runs."
+      "imageFiles": true,
+      "hint": "Der Prompt geht über stdin. Ohne --trust-tools darf Kiro keine Werkzeuge nutzen, nur lesen (im Arbeitsordner). Mit Screenshots liegen Baseline, Aufnahme und Unterschiede dort als Dateien und Kiro sieht sie (Spike 02.12.2026). Anmeldung per kiro-cli login oder KIRO_API_KEY in der Umgebung, in der das Cockpit läuft.",
+      "hintEn": "The prompt goes through stdin. Without --trust-tools, Kiro may not use any tools except reading (in the working directory). With screenshots, baseline, capture and differences are placed there as files and Kiro sees them (spike 02 Dec 2026). Sign in with kiro-cli login or set KIRO_API_KEY in the environment where the cockpit runs."
     },
     {
       "id": "copilot-cli",
@@ -98,8 +99,8 @@
       "labelEn": "GitHub Copilot CLI",
       "command": "copilot",
       "args": ["-s", "--no-ask-user", "-p", "{prompt}"],
-      "hint": "Der Prompt geht als Argument (-p). Ohne --allow-*-Optionen sind Werkzeuge gesperrt. Vorher einmal mit copilot anmelden.",
-      "hintEn": "The prompt is passed as an argument (-p). Without --allow-* options, tools are denied. Sign in once with copilot first."
+      "hint": "Der Prompt geht als Argument (-p). Ohne --allow-*-Optionen sind Werkzeuge gesperrt. Screenshots gehen nicht mit: Berichte sagen, dass die Bilddaten des Lese-Werkzeugs das Modell nicht erreichen. Vorher einmal mit copilot anmelden.",
+      "hintEn": "The prompt is passed as an argument (-p). Without --allow-* options, tools are denied. Screenshots are not sent: reports say that the image data of the read tool does not reach the model. Sign in once with copilot first."
     },
     {
       "id": "cursor-agent",
@@ -108,8 +109,8 @@
       "labelEn": "Cursor Agent",
       "command": "cursor-agent",
       "args": ["-p", "{prompt}"],
-      "hint": "Der Prompt geht als Argument (-p). Ohne --force ändert der Agent keine Dateien. Der Befehl kann auf deinem Rechner auch agent heißen. Team-Admins können den Print-Modus sperren.",
-      "hintEn": "The prompt is passed as an argument (-p). Without --force the agent does not change files. The command may be called agent on your computer. Team admins can block print mode."
+      "hint": "Der Prompt geht als Argument (-p). Laut Cursor-Dokumentation (Stand 02.12.2026) darf der Print-Modus auch ohne --force Dateien im Arbeitsordner schreiben: nur mit Vorsicht nutzen. Screenshots gehen deshalb nicht mit. Der Befehl kann auf deinem Rechner auch agent heißen. Team-Admins können den Print-Modus sperren.",
+      "hintEn": "The prompt is passed as an argument (-p). According to the Cursor documentation (as of 02 Dec 2026), print mode may write files in the working directory even without --force: use with care. Screenshots are therefore not sent. The command may be called agent on your computer. Team admins can block print mode."
     },
     {
       "id": "claude-code",
@@ -118,8 +119,9 @@
       "labelEn": "Claude Code",
       "command": "claude",
       "args": ["-p", "{prompt}"],
-      "hint": "Der Prompt geht als Argument (-p). Werkzeuge, die eine Freigabe brauchen, bleiben gesperrt. Vorher einmal mit claude anmelden.",
-      "hintEn": "The prompt is passed as an argument (-p). Tools that need approval stay denied. Sign in once with claude first."
+      "imageFiles": true,
+      "hint": "Der Prompt geht als Argument (-p). Werkzeuge, die eine Freigabe brauchen, bleiben gesperrt, Lesen im Arbeitsordner ist erlaubt. Mit Screenshots liegen die Bilder dort als Dateien. Das Lesen von Bildern ist nach Dokumentation und Werkzeugbeschreibung vorgesehen, aber hier nicht getestet. Vorher einmal mit claude anmelden.",
+      "hintEn": "The prompt is passed as an argument (-p). Tools that need approval stay denied, reading in the working directory is allowed. With screenshots, the images are placed there as files. Reading images is intended according to the documentation and tool description, but was not tested here. Sign in once with claude first."
     },
     {
       "id": "custom-cli",

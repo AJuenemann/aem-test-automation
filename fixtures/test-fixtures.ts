@@ -1,6 +1,8 @@
 import { test as base, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { promises as fs } from 'node:fs';
 import { getAemConfig, assertWithinPlayground } from '../config/env.js';
+import { FAILED_REQUESTS_FILE, trackFailedImages } from './failed-requests.js';
 import { SitesConsolePage } from '../pageobjects/SitesConsolePage.js';
 import { PageEditor } from '../pageobjects/PageEditor.js';
 import { PublishPage } from '../pageobjects/PublishPage.js';
@@ -108,8 +110,16 @@ export const test = base.extend<Fixtures>({
     await use(new PageEditor(page));
   },
 
-  publishPage: async ({ page }, use) => {
+  publishPage: async ({ page }, use, testInfo) => {
+    // Fehlerhafte Bildabrufe festhalten: Die Fehleranalyse des Cockpits liest sie bei einem fehlgeschlagenen Test.
+    const failed = trackFailedImages(page);
     await use(new PublishPage(page));
+    const entries = failed.entries();
+    if (entries.length && testInfo.status !== 'passed' && testInfo.status !== 'skipped') {
+      const file = testInfo.outputPath(FAILED_REQUESTS_FILE);
+      await fs.writeFile(file, JSON.stringify(entries, null, 1));
+      await testInfo.attach(FAILED_REQUESTS_FILE, { path: file, contentType: 'application/json' });
+    }
   },
 
   samplesComponent: async ({ page }, use) => {

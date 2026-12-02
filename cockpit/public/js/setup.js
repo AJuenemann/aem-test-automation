@@ -28,6 +28,13 @@ export const aiSettings = () => store.data?.settings || null;
 /** KI ist vollständig eingerichtet und die Einwilligung gilt für das aktuelle Ziel. */
 export const aiReady = () => !!store.data?.settings?.ready;
 
+/** Der gewählte Dienst kann Screenshots bekommen (API-Dienste immer, Programme nur mit `imageFiles`). */
+export const imagesPossible = () => {
+  const s = store.data?.settings;
+  if (!s?.provider) return false;
+  return s.provider !== 'cli' || presetById(s.preset)?.imageFiles === true;
+};
+
 // ---------------------------------------------------------------------------
 // Laden und Status
 // ---------------------------------------------------------------------------
@@ -144,8 +151,11 @@ function applyPreset(id, { fill }) {
   $('#ai-cli-fields').hidden = !p || type !== 'cli';
   $('#ai-common-fields').hidden = !p;
   $('#ai-preset-hint').textContent = p ? presetHint(p) || '' : '';
-  $('#ai-images-row').hidden = !p || type === 'cli';
-  $('#ai-images-hint').hidden = !p || type === 'cli';
+  // Programme (CLI) bekommen Bilder nur, wenn ihre Voreinstellung das vorsieht (imageFiles).
+  const canImages = !!p && (type !== 'cli' || p.imageFiles === true);
+  $('#ai-images-row').hidden = !canImages;
+  $('#ai-images-hint').hidden = !canImages;
+  $('#ai-images-hint').textContent = t(type === 'cli' ? 'setup.images.hint.cli' : 'setup.images.hint');
   if (p && fill) {
     if (type === 'cli') {
       $('#ai-cli-command').value = sameAsStored ? s.cliCommand : p.command || '';
@@ -155,8 +165,8 @@ function applyPreset(id, { fill }) {
       $('#ai-model').value = sameAsStored ? s.model : '';
       $('#ai-api-key').value = '';
       $('#ai-key-clear').checked = false;
-      $('#ai-images').checked = sameAsStored ? s.sendImages : false;
     }
+    $('#ai-images').checked = canImages && sameAsStored ? s.sendImages : false;
     $('#ai-timeout').value = String(sameAsStored ? s.timeoutSec : s.timeoutSec || 120);
   }
   if (p && type !== 'cli') {
@@ -196,6 +206,7 @@ function readForm() {
     cliArgsText: val('#ai-cli-args'),
     timeoutSec: val('#ai-timeout'),
     sendImages: $('#ai-images').checked,
+    imageFiles: p?.imageFiles === true,
     consent: $('#ai-consent').checked,
     locationCustom: custom,
     locationPath: val('#ai-loc-path'),

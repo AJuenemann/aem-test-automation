@@ -28,10 +28,18 @@ export interface AiImage {
   base64: string;
 }
 
+/** Bilddatei für ein Programm (CLI): Es liest sie aus seinem Arbeitsordner. Der Name ist generiert, nie aus Testnamen. */
+export interface AiFile {
+  name: string;
+  data: Buffer;
+}
+
 export interface AiRequest {
   system: string;
   prompt: string;
   images?: AiImage[];
+  /** Nur für CLI: Dateien, die vor dem Start in den leeren Temp-Ordner geschrieben werden. */
+  files?: AiFile[];
 }
 
 const ANTHROPIC_DEFAULT_URL = 'https://api.anthropic.com';
@@ -172,6 +180,11 @@ async function callCli(s: AnalysisSettings, req: AiRequest): Promise<string> {
   const { args, viaArgs } = cliInvocation(s.cliArgs, fullPrompt);
   const cwd = await fs.mkdtemp(path.join(tmpdir(), 'cockpit-ai-'));
   try {
+    // Nur schlichte Dateinamen (kein Pfad): Das Programm darf nichts außerhalb des Ordners berühren.
+    for (const f of req.files ?? []) {
+      if (!/^[\w.-]+$/.test(f.name) || f.name.startsWith('.')) throw new AiError('cliFailed', `Ungültiger Dateiname: ${f.name}`, { code: '', message: f.name });
+      await fs.writeFile(path.join(cwd, f.name), f.data, { mode: 0o600 });
+    }
     return await new Promise<string>((resolve, reject) => {
       const child = spawn(s.cliCommand, args, { cwd, shell: false, stdio: ['pipe', 'pipe', 'pipe'], env: process.env });
       let out = '';

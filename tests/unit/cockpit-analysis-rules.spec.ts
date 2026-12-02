@@ -111,6 +111,15 @@ test.describe('Cockpit: regelbasierte Fehleranalyse', { tag: '@unit' }, () => {
     expect(g.sharedSignature?.count).toBe(2);
   });
 
+  test('Fehlerdetail: die volle Meldung eines Funktionsfehlers bleibt erhalten (gekürzt), ein Bildvergleich trägt keins', () => {
+    const detail = `Abweichungen (2).\n+ "/content/x: Wall-Dienst antwortet mit HTTP 500, vorher 200"\n${'z'.repeat(5000)}`;
+    const items = analyzeRows(rowsOf([failing('Wall', detail, [], 'regression/wall.spec.ts'), failing('Teaser entspricht Baseline', shot('0.2', 1))]), rules()).groups.flatMap((g) => g.items);
+    const wall = items.find((i) => i.title === 'Wall')!;
+    expect(wall.errorDetail).toContain('HTTP 500, vorher 200');
+    expect(wall.errorDetail!.length).toBe(2000);
+    expect(items.find((i) => i.title.startsWith('Teaser'))?.errorDetail).toBeUndefined();
+  });
+
   test('Anhänge werden nach Rolle zugeordnet', () => {
     const rows = rowsOf([failing('Teaser entspricht Baseline', shot('0.2', 1), [
       { name: 'teaser-expected.png', path: '/b/teaser.png' },

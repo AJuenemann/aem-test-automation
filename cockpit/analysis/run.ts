@@ -8,8 +8,9 @@ import type { ReportView } from '../report.js';
 import { imageStatsFor } from './image.js';
 import {
   analysisKey, analyzeRows, parseRules, pickAttachments,
-  type Analysis, type AnalysisAttachments, type ImageStats, type RulesConfig,
+  type Analysis, type AnalysisAttachments, type AnalysisItem, type ImageStats, type RulesConfig,
 } from './rules.js';
+import { FAILED_REQUESTS_FILE } from '../../fixtures/failed-requests.js';
 
 export async function loadRules(file: string): Promise<RulesConfig> {
   return parseRules(JSON.parse(await fs.readFile(file, 'utf-8')));
@@ -27,6 +28,14 @@ export async function analyzeRun(view: ReportView, cfg: RulesConfig, toUrl: UrlM
     const s = await imageStatsFor(att, cfg.stripFraction);
     if (s) stats.set(analysisKey(row), s);
   }
+  // Fehlerhafte Bildabrufe, die der Test mitgeschrieben hat (fixtures/failed-requests.ts).
+  const failedByKey = new Map<string, NonNullable<AnalysisItemFailed>>();
+  for (const row of view.rows) {
+    if (row.status !== 'failed' && row.status !== 'timedOut') continue;
+    const file = row.attachments.find((a) => a.name === FAILED_REQUESTS_FILE)?.path;
+    const list = file ? await readFailedRequests(file) : [];
+    if (list.length) failedByKey.set(analysisKey(row), list);
+  }
   const analysis = analyzeRows(view.rows, cfg, stats);
   const mapUrls = (att: AnalysisAttachments): AnalysisAttachments => {
     const out: AnalysisAttachments = {};
@@ -38,6 +47,29 @@ export async function analyzeRun(view: ReportView, cfg: RulesConfig, toUrl: UrlM
   };
   return {
     ...analysis,
-    groups: analysis.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, attachments: mapUrls(i.attachments) })) })),
+    groups: analysis.groups.map((g) => ({
+      ...g,
+      items: g.items.map((i) => ({
+        ...i,
+        attachments: mapUrls(i.attachments),
+        ...(failedByKey.has(i.key) ? { failedRequests: failedByKey.get(i.key) } : {}),
+      })),
+    })),
   };
+}
+
+type AnalysisItemFailed = NonNullable<AnalysisItem['failedRequests']>;
+
+/** Liest `failed-requests.json`; eine fehlende oder defekte Datei ergibt eine leere Liste. Die Form wird geprüft. */
+async function readFailedRequests(file: string): Promise<AnalysisItemFailed> {
+  try {
+    const raw = JSON.parse(await fs.readFile(file, 'utf-8')) as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((e): e is { path: string; status: number } => typeof e?.path === 'string' && Number.isInteger(e?.status))
+      .slice(0, 30)
+      .map((e) => ({ path: e.path.slice(0, 300), status: e.status }));
+  } catch {
+    return [];
+  }
 }
