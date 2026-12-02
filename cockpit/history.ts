@@ -22,6 +22,8 @@ export interface RunMeta {
   summary?: { total: number; passed: number; failed: number; flaky?: number };
   /** Größe des Lauf-Verzeichnisses in Bytes (meta + report + html + artifacts). */
   sizeBytes?: number;
+  /** Kurzfassung der gespeicherten KI-Auswertungen des Laufs (siehe analysis/store.ts). */
+  analysis?: { ai: number; lastAt: string; service: string; model: string };
   /**
    * Ursprüngliche Test-Auswahl — ermöglicht „Neu starten" aus der Historie.
    * Fehlt bei Läufen, die vor dieser Änderung erstellt wurden.

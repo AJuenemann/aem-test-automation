@@ -14,7 +14,7 @@
         } catch (e) { document.documentElement.dataset.theme = 'light'; }
       })();
     </script>
-    <!-- Sprache vor dem ersten Zeichnen setzen. Logik: js/logic.js resolveLang. -->
+    <!-- Sprache vor dem ersten Zeichnen setzen (Wahl aus den Einstellungen, sonst System). Logik: js/logic.js resolveLang. -->
     <script>
       (function () {
         try {
@@ -59,6 +59,7 @@
         <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
         <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
         <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+        <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
         <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
       </defs>
     </svg>
@@ -88,13 +89,9 @@
         <button type="button" id="run-pill" class="run-pill" hidden>
           <span class="spinner" aria-hidden="true"></span><span id="run-pill-text" data-i18n="top.runPill">Lauf aktiv</span>
         </button>
-        <button type="button" id="lang-toggle" class="lang-btn" aria-label="Sprache wechseln" title="Sprache wechseln">
-          <span id="lang-toggle-text" aria-hidden="true">DE</span>
-        </button>
-        <button type="button" id="theme-toggle" class="icon-btn" aria-label="Zum dunklen Theme wechseln" title="Hell / Dunkel" data-i18n-title="theme.title">
-          <svg class="icon theme-moon" aria-hidden="true"><use href="#i-moon"/></svg>
-          <svg class="icon theme-sun" aria-hidden="true"><use href="#i-sun"/></svg>
-        </button>
+        <a id="settings-link" class="icon-btn" href="#/einstellungen" aria-label="Einstellungen" title="Einstellungen" data-i18n-aria-label="prefs.title" data-i18n-title="prefs.title">
+          <svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>
+        </a>
         <button type="button" id="shutdown" class="icon-btn" aria-label="Anwendung beenden" title="Anwendung beenden und Port freigeben" data-i18n-aria-label="shutdown.aria" data-i18n-title="shutdown.title">
           <svg class="icon" aria-hidden="true"><use href="#i-power"/></svg>
         </button>
@@ -267,6 +264,9 @@
                 <p id="res-meta" class="muted"></p>
               </div>
               <div class="res-head-actions">
+                <a id="open-analysis" href="#/ergebnisse" class="btn" title="Fehlgeschlagene Tests nach Ursache auswerten" data-i18n-title="analysis.open.title" hidden>
+                  <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="analysis.open">Fehleranalyse</span>
+                </a>
                 <button type="button" id="res-cancel" class="btn btn-danger" hidden>
                   <svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg><span data-i18n="res.cancel">Abbrechen</span>
                 </button>
@@ -297,6 +297,46 @@
               <pre id="log" class="log"></pre>
             </details>
           </div>
+
+          <!-- Fehleranalyse (Route #/ergebnisse/analyse/<Lauf-ID>) -->
+          <section id="res-analysis" class="analysis" aria-labelledby="ana-title" hidden>
+            <div class="card ana-head">
+              <a id="ana-back" class="btn btn-sm" href="#/ergebnisse">
+                <svg class="icon icon-back" aria-hidden="true"><use href="#i-chevron"/></svg><span data-i18n="analysis.back">Zurück zu den Ergebnissen</span>
+              </a>
+              <h2 id="ana-title" tabindex="-1" data-i18n="analysis.title">Fehleranalyse</h2>
+              <div class="ana-tools">
+                <a id="ana-download" class="btn btn-sm" href="#" download hidden title="Bericht mit regelbasierter und gespeicherter KI-Auswertung als .md-Datei" data-i18n-title="analysis.download.title">
+                  <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="analysis.download">Als Markdown herunterladen</span>
+                </a>
+              </div>
+              <p id="ana-meta" class="muted"></p>
+            </div>
+            <div id="ana-status" role="status" aria-live="polite"></div>
+            <section id="ana-saved" class="card ana-saved" aria-labelledby="ana-saved-title" hidden>
+              <h3 id="ana-saved-title" data-i18n="analysis.saved.title">Gespeicherte KI-Auswertungen</h3>
+              <p class="hint" data-i18n="analysis.saved.hint">Dauerhaft am Testlauf gespeichert und im Bericht enthalten.</p>
+              <div id="ana-saved-list"></div>
+            </section>
+            <div id="ana-groups"></div>
+            <section id="ana-ai" class="card ana-ai" aria-labelledby="ana-ai-title" hidden>
+              <h3 id="ana-ai-title" data-i18n="analysis.ai.title">KI-Analyse</h3>
+              <p id="ana-ai-intro" data-i18n="analysis.ai.intro">Optional kann eine KI die Ergebnisse oben zusätzlich einordnen, etwa eine gemeinsame Ursache benennen oder die nächsten Prüfschritte vorschlagen.</p>
+              <p id="ana-ai-hint" class="hint"></p>
+              <div id="ana-ai-result" aria-live="polite"></div>
+              <div class="tool-actions"><button type="button" id="ana-ai-run" class="btn btn-primary" data-i18n="analysis.ai.run">KI-Analyse starten</button></div>
+            </section>
+          </section>
+
+          <!-- Einzelner Bildvergleich (eigenes Fenster, Route #/ergebnisse/vergleich/<Lauf-ID>?item=<Schlüssel>) -->
+          <section id="res-compare" class="analysis" aria-labelledby="cmpv-title" hidden>
+            <div class="card ana-head">
+              <h2 id="cmpv-title" tabindex="-1"></h2>
+              <p id="cmpv-meta" class="muted"></p>
+            </div>
+            <div id="cmpv-status" role="status" aria-live="polite"></div>
+            <div id="cmpv-body" class="card cmpv-body" hidden></div>
+          </section>
         </div>
 
         <aside class="res-side card" aria-labelledby="history-title">
@@ -350,6 +390,83 @@
           </article>
         </div>
       </section>
+      <!-- ===================== Einstellungen (Zahnrad im Kopf) ===================== -->
+      <section id="tab-einstellungen" class="panel" aria-labelledby="prefs-title" hidden>
+        <div class="panel-head">
+          <div>
+            <h2 id="prefs-title" tabindex="-1" data-i18n="prefs.title">Einstellungen</h2>
+            <p class="lede" data-i18n="prefs.lede">Angaben, die auf diesem Rechner gespeichert werden.</p>
+          </div>
+        </div>
+        <div class="prefs-grid">
+          <article class="card tool" aria-labelledby="prefs-look-title">
+            <h3 id="prefs-look-title"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span data-i18n="prefs.look.title">Darstellung und Sprache</span></h3>
+            <div id="pref-appearance" class="prefs-fields">
+              <fieldset class="prefs-choice">
+                <legend class="field-label" data-i18n="prefs.theme">Theme</legend>
+                <label class="check"><input type="radio" name="pref-theme" value="system" /><span data-i18n="prefs.theme.system">Wie das System</span></label>
+                <label class="check"><input type="radio" name="pref-theme" value="light" /><span data-i18n="prefs.theme.light">Hell</span></label>
+                <label class="check"><input type="radio" name="pref-theme" value="dark" /><span data-i18n="prefs.theme.dark">Dunkel</span></label>
+              </fieldset>
+              <fieldset class="prefs-choice">
+                <legend class="field-label" data-i18n="prefs.lang">Sprache</legend>
+                <label class="check"><input type="radio" name="pref-lang" value="system" /><span data-i18n="prefs.lang.system">Wie das System</span></label>
+                <label class="check"><input type="radio" name="pref-lang" value="de" /><span data-i18n="lang.name.de">Deutsch</span></label>
+                <label class="check"><input type="radio" name="pref-lang" value="en" /><span data-i18n="lang.name.en">Englisch</span></label>
+                <p id="pref-lang-hint" class="hint"></p>
+              </fieldset>
+            </div>
+          </article>
+
+          <article class="card tool" aria-labelledby="prefs-run-title">
+            <h3 id="prefs-run-title"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span data-i18n="prefs.run.title">Standardwerte für Testläufe</span></h3>
+            <p data-i18n="prefs.run.text">Mit welchen Werten der Schritt „Wie ausführen“ startet. Im Testlauf lässt sich alles weiterhin ändern.</p>
+            <form id="pref-run-form" class="prefs-fields" novalidate>
+              <fieldset class="prefs-choice">
+                <legend class="field-label" data-i18n="prefs.run.use">Beim Öffnen des Cockpits</legend>
+                <label class="check"><input type="radio" name="pref-run-use" id="pref-run-last" value="last" /><span data-i18n="prefs.run.use.last">Zuletzt verwendete Werte übernehmen</span></label>
+                <label class="check"><input type="radio" name="pref-run-use" id="pref-run-fixed" value="fixed" /><span data-i18n="prefs.run.use.fixed">Immer mit diesen Standardwerten starten</span></label>
+              </fieldset>
+              <fieldset id="pref-run-fields" class="prefs-choice prefs-run-fields">
+                <legend class="sr-only" data-i18n="prefs.run.values">Standardwerte</legend>
+                <div class="prefs-row">
+                  <span class="field-label" id="pref-run-mode-label" data-i18n="prefs.run.mode">Ausführung</span>
+                  <div role="radiogroup" aria-labelledby="pref-run-mode-label" class="prefs-inline">
+                    <label class="check"><input type="radio" name="pref-run-mode" value="headless" /><span data-i18n="mode.headless">Headless</span></label>
+                    <label class="check"><input type="radio" name="pref-run-mode" value="headed" /><span data-i18n="mode.headed">Sichtbar</span></label>
+                  </div>
+                </div>
+                <div class="field setup-narrow">
+                  <label class="field-label" for="pref-run-slowmo" data-i18n="slowmo.label">Tempo</label>
+                  <select id="pref-run-slowmo">
+                    <option value="0" data-i18n="slowmo.0">Normal</option>
+                    <option value="500" data-i18n="slowmo.500">Etwas langsamer</option>
+                    <option value="1500" data-i18n="slowmo.1500">Langsam</option>
+                    <option value="3000" data-i18n="slowmo.3000">Sehr langsam</option>
+                  </select>
+                </div>
+                <div class="field setup-narrow">
+                  <label class="field-label" for="pref-run-repeat" data-i18n="opt.repeat">Wiederholungen</label>
+                  <input type="number" id="pref-run-repeat" min="1" max="20" />
+                </div>
+                <label class="check"><input type="checkbox" id="pref-run-smoke" /><span data-i18n="prefs.run.smoke">Smoketest vorab ausführen</span></label>
+                <p class="hint" data-i18n="prefs.run.note">„Baselines aktualisieren“ und „Baselines einer anderen Umgebung“ starten bei festen Standardwerten immer aus. So wird der Vorher-Stand nie versehentlich überschrieben. Worker bleibt bei 1, weil AEM keinen parallelen Zugriff verträgt.</p>
+              </fieldset>
+              <div class="tool-actions"><button type="submit" id="pref-run-save" class="btn btn-primary" data-i18n="setup.save" disabled>Speichern</button></div>
+            </form>
+          </article>
+          <article class="card tool" aria-labelledby="prefs-ai-title">
+            <h3 id="prefs-ai-title"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="prefs.ai.title">KI-Analyse</span></h3>
+            <p data-i18n="setup.tool.text">Optional: Die Fehleranalyse kann zusätzlich eine KI befragen. Hier wählst du den Dienst, hinterlegst den Zugang und bestätigst, dass die Daten geteilt werden dürfen. Alles bleibt auf diesem Rechner.</p>
+            <p id="ai-status" class="hint" role="status"></p>
+            <dl id="ai-summary" class="akv prefs-summary" hidden></dl>
+            <div class="tool-actions">
+              <button type="button" id="ai-setup-open" class="btn btn-primary" data-i18n="prefs.ai.edit">Bearbeiten</button>
+              <button type="button" id="ai-consent-revoke" class="btn" data-i18n="prefs.ai.revoke" hidden>Einwilligung widerrufen</button>
+            </div>
+          </article>
+        </div>
+      </section>
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -363,6 +480,87 @@
         <div class="dialog-actions">
           <button type="submit" value="cancel" class="btn" data-i18n="dialog.cancel">Abbrechen</button>
           <button type="submit" value="ok" id="confirm-ok" class="btn btn-primary" data-i18n="dialog.confirm.ok">Bestätigen</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Einrichtung der KI-Analyse -->
+    <dialog id="ai-setup-dialog" aria-labelledby="ai-setup-title">
+      <form id="ai-setup-form" novalidate>
+        <h3 id="ai-setup-title" data-i18n="setup.dialog.title">KI-Analyse einrichten</h3>
+        <p class="dialog-detail" data-i18n="setup.dialog.lede">Die Fehleranalyse funktioniert auch ohne KI. Wenn du eine KI zuschalten willst, trage hier den Dienst ein. Die Angaben bleiben auf diesem Rechner.</p>
+
+        <div class="field">
+            <label class="field-label" for="ai-preset" data-i18n="setup.provider">Dienst</label>
+            <select id="ai-preset" name="preset"></select>
+          </div>
+        <p id="ai-preset-hint" class="hint"></p>
+
+        <div id="ai-api-fields" class="setup-group" hidden>
+          <div class="field">
+            <label class="field-label" for="ai-base-url" data-i18n="setup.baseUrl">Adresse</label>
+            <input type="text" id="ai-base-url" name="baseUrl" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="ai-api-key"><span data-i18n="setup.apiKey">Schlüssel</span><span id="ai-key-optional" class="muted" hidden></span></label>
+            <input type="password" id="ai-api-key" name="apiKey" autocomplete="off" spellcheck="false" />
+          </div>
+          <p id="ai-key-stored" class="hint" hidden></p>
+          <label id="ai-key-clear-row" class="check" hidden><input type="checkbox" id="ai-key-clear" /><span data-i18n="setup.apiKey.clear">Gespeicherten Schlüssel entfernen</span></label>
+          <div class="field">
+            <label class="field-label" for="ai-model" data-i18n="setup.model">Modell</label>
+            <input type="text" id="ai-model" name="model" autocomplete="off" spellcheck="false" />
+          </div>
+          <p class="hint" data-i18n="setup.model.hint">Name des Modells laut Anbieter, zum Beispiel aus dessen Modellliste.</p>
+        </div>
+
+        <div id="ai-cli-fields" class="setup-group" hidden>
+          <div class="field">
+            <label class="field-label" for="ai-cli-command" data-i18n="setup.cli.command">Befehl</label>
+            <input type="text" id="ai-cli-command" name="cliCommand" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="ai-cli-args" data-i18n="setup.cli.args">Argumente (eines pro Zeile)</label>
+            <textarea id="ai-cli-args" name="cliArgs" rows="4" spellcheck="false"></textarea>
+          </div>
+          <p class="hint" data-i18n="setup.cli.args.hint">Steht {prompt} in einer Zeile, geht der Prompt als Argument mit. Sonst wird er über stdin gesendet.</p>
+          <p class="banner banner-warn setup-warn"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span class="banner-text" data-i18n="setup.cli.warning">Ein Programm mit Schreib- oder Shell-Rechten könnte Anweisungen ausführen, die in Fehlermeldungen oder Seiteninhalten stehen. Nur Aufrufe verwenden, die keine Werkzeuge freigeben (keine Optionen wie --trust-all-tools, --allow-all oder --force).</span></p>
+        </div>
+
+        <div id="ai-common-fields" class="setup-group" hidden>
+          <div class="field setup-narrow">
+            <label class="field-label" for="ai-timeout" data-i18n="setup.timeout">Zeitlimit pro Analyse (Sekunden)</label>
+            <input type="number" id="ai-timeout" name="timeoutSec" min="5" max="900" step="5" />
+          </div>
+          <label id="ai-images-row" class="check"><input type="checkbox" id="ai-images" /><span data-i18n="setup.images">Screenshots mitsenden (Baseline, Aufnahme, Unterschiede)</span></label>
+          <p id="ai-images-hint" class="hint" data-i18n="setup.images.hint">Standardmäßig aus. Nur mit einem Modell, das Bilder versteht. Die Bilder zeigen Seiteninhalte der getesteten Website.</p>
+          <fieldset class="setup-consent">
+            <legend class="sr-only" data-i18n="setup.consent.legend">Einwilligung</legend>
+            <label class="check"><input type="checkbox" id="ai-consent" /><span class="field-label" data-i18n="setup.consent">Intern ist geklärt, dass diese Daten mit KI geteilt werden dürfen.</span></label>
+            <p class="hint" data-i18n="setup.consent.what">Übermittelt werden Testnamen, Fehlermeldungen, Dateipfade der Tests, Kennzahlen und das Ergebnis der regelbasierten Analyse. Lokale Pfade mit Benutzernamen und Zugangsdaten in Adressen werden vorher entfernt.</p>
+            <p id="ai-consent-changed" class="hint" data-i18n="setup.consent.changed" hidden>Dienst oder Adresse haben sich geändert. Bitte erneut bestätigen.</p>
+          </fieldset>
+        </div>
+
+        <fieldset class="setup-location">
+          <legend class="field-label" data-i18n="setup.location">Wo sollen die Angaben liegen?</legend>
+          <label class="check"><input type="radio" name="location" id="ai-loc-default" value="default" /><span id="ai-loc-default-text"></span></label>
+          <label class="check"><input type="radio" name="location" id="ai-loc-custom" value="custom" /><span data-i18n="setup.location.custom">Eigener Pfad</span></label>
+          <div class="field" id="ai-loc-path-row" hidden>
+            <label class="sr-only" for="ai-loc-path" data-i18n="setup.location.path">Pfad der Datei (absolut)</label>
+            <input type="text" id="ai-loc-path" autocomplete="off" spellcheck="false" placeholder="/Users/…/aem-cockpit.env" />
+          </div>
+          <p id="ai-loc-note" class="hint" hidden></p>
+        </fieldset>
+
+        <p id="ai-setup-result" class="setup-result" role="status" aria-live="polite" hidden></p>
+
+        <div class="dialog-actions">
+          <button type="button" id="ai-test" class="btn" data-i18n="setup.test">Verbindung testen</button>
+          <span class="spacer"></span>
+          <button type="button" id="ai-skip" class="btn btn-ghost" data-i18n="setup.skip">Später</button>
+          <button type="button" id="ai-cancel" class="btn" data-i18n="dialog.cancel">Abbrechen</button>
+          <button type="submit" id="ai-save" class="btn btn-primary" data-i18n="setup.save">Speichern</button>
         </div>
       </form>
     </dialog>

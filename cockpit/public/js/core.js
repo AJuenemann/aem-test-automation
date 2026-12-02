@@ -1,5 +1,5 @@
 // Gemeinsamer Kern des Cockpits: Zustand, Einstellungen, API-Helfer, Dialog, Toast.
-import { esc } from './logic.js';
+import { esc, parseRunDefaults, applyRunDefaults } from './logic.js';
 import { t, hasKey, getLang } from './i18n.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -126,11 +126,22 @@ export function loadPrefs() {
   state._prefServerId = p.serverStartId;
 }
 
+/** Standardwerte für Testläufe (Einstellungen). Mit `use: 'fixed'` gelten sie bei jedem Öffnen statt der letzten Wahl. */
+export const RUN_DEFAULTS_KEY = 'aem-cockpit-run-defaults';
+export function loadRunDefaults() {
+  try { return parseRunDefaults(JSON.parse(localStorage.getItem(RUN_DEFAULTS_KEY) || 'null')); } catch { return parseRunDefaults(null); }
+}
+export function saveRunDefaults(d) {
+  try { localStorage.setItem(RUN_DEFAULTS_KEY, JSON.stringify(parseRunDefaults(d))); } catch { /* privater Modus */ }
+}
+/** Nach `loadPrefs` aufrufen: Feste Standardwerte überschreiben die zuletzt verwendeten Werte. */
+export const applyStoredRunDefaults = () => applyRunDefaults(state, loadRunDefaults());
+
 // --- API ---------------------------------------------------------------------
 /** JSON-Anfrage. Gibt { ok, status, data } zurück und wirft nie bei HTTP-Fehlern. */
-export async function api(url, body) {
+export async function api(url, body, method = 'POST') {
   const init = body === undefined ? {} : {
-    method: 'POST',
+    method,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   };

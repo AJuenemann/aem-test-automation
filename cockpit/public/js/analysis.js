@@ -1,0 +1,468 @@
+// Fehleranalyse: eigene Ansicht unter #/ergebnisse/analyse/<Lauf-ID>.
+// Zeigt die fehlgeschlagenen Tests nach Ursache gruppiert, mit Kennzahlen und Bildvergleich.
+import { $, $$, esc, icon, api, apiError, emit, on, testTitle, contentLangAttr, toast } from './core.js';
+import { t, tn, locale, getLang } from './i18n.js';
+import * as setup from './setup.js';
+import {
+  analysisRunFromHash, compareFromHash, compareHash, compareModes, dominantBand, fmtPercent, renderMarkdown, sharedSource, stepZoom,
+} from './logic.js';
+
+const view = {
+  runId: '',
+  /** idle | loading | ready | error */
+  status: 'idle',
+  data: null,
+  error: '',
+  /** Am Lauf gespeicherte KI-Auswertungen, neueste zuerst. */
+  saved: [],
+  /** Laufende Anfrage an die KI: idle | running | error. */
+  ai: { status: 'idle', error: '' },
+  /** Id der gerade neu hinzugekommenen Auswertung (wird aufgeklappt). */
+  freshId: '',
+};
+
+/** Einzelner Bildvergleich (eigenes Fenster): { runId, key, status: loading | ready | error, item, error }. */
+const cmpView = { runId: '', key: '', status: 'idle', item: null, error: '' };
+
+const num = (n) => new Intl.NumberFormat(locale()).format(n);
+const dims = (d) => (d ? `${d.width} × ${d.height}` : '—');
+
+// ---------------------------------------------------------------------------
+// Route
+// ---------------------------------------------------------------------------
+/** Wird bei jedem Hash-Wechsel aufgerufen. Die regelbasierte Auswertung läuft sofort, die KI nur auf Klick. */
+export async function onRoute() {
+  const single = compareFromHash(location.hash);
+  const id = analysisRunFromHash(location.hash);
+  $('.res-main').dataset.mode = single ? 'compare' : id ? 'analysis' : '';
+  $('#res-compare').hidden = !single;
+  $('#res-analysis').hidden = !id;
+  if (single) {
+    view.runId = '';
+    await loadCompare(single);
+    return;
+  }
+  cmpView.runId = '';
+  if (!id) {
+    view.runId = '';
+    return;
+  }
+  if (view.runId !== id) {
+    view.runId = id;
+    view.status = 'idle';
+    view.data = null;
+    view.ai = { status: 'idle', error: '' };
+    view.saved = [];
+    view.freshId = '';
+    render();
+    $('#ana-title').focus({ preventScroll: true });
+    if (!setup.aiSettings()) setup.load().then(() => view.runId === id && renderAi());
+    // Gespeicherte KI-Auswertungen früherer Aufrufe sofort zeigen, während die regelbasierte Auswertung läuft.
+    const r = await api(`/api/run/${id}/analysis/saved`);
+    if (view.runId === id && r.ok) {
+      view.saved = r.data.saved || [];
+      renderSaved();
+    }
+    await loadRules();
+    return;
+  }
+  render();
+}
+
+/** Regelbasierte Auswertung laden (beim Öffnen der Ansicht, ohne KI). */
+async function loadRules() {
+  const id = view.runId;
+  if (!id || view.status === 'loading') return;
+  view.status = 'loading';
+  render();
+  const r = await api(`/api/run/${id}/analysis`);
+  if (view.runId !== id) return; // inzwischen eine andere Ansicht
+  if (r.ok) {
+    view.data = r.data;
+    view.saved = r.data.saved || view.saved;
+    view.status = 'ready';
+  } else {
+    view.status = 'error';
+    view.error = apiError(r.data, t('net.error', { message: String(r.status) }));
+  }
+  render();
+}
+
+/** Öffnet den Bildvergleich eines Tests in einem eigenen Fenster, dessen Größe der Nutzer ändern kann. */
+function openCompareWindow(key) {
+  const url = new URL(location.href);
+  url.hash = compareHash(view.runId, key);
+  // Gleicher Test, gleiches Fenster: Ein zweiter Klick holt es nach vorn, statt ein weiteres zu öffnen.
+  const name = `cockpit-compare-${view.runId.slice(0, 8)}-${[...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`;
+  const win = window.open(url.toString(), name, 'popup=yes,width=1400,height=950,resizable=yes,scrollbars=yes');
+  if (!win) toast(t('analysis.popout.blocked'), 'error');
+  else win.focus();
+}
+
+/** Lädt genau einen Test (ohne die übrigen Bilder zu berechnen) und zeigt seinen Bildvergleich. */
+async function loadCompare({ runId, itemKey }) {
+  if (cmpView.runId === runId && cmpView.key === itemKey && cmpView.status !== 'error') {
+    renderCompare();
+    return;
+  }
+  Object.assign(cmpView, { runId, key: itemKey, status: 'loading', item: null, error: '' });
+  renderCompare();
+  const r = await api(`/api/run/${runId}/analysis?item=${encodeURIComponent(itemKey)}`);
+  if (cmpView.runId !== runId || cmpView.key !== itemKey) return;
+  const item = r.ok ? r.data.groups?.flatMap((g) => g.items)?.[0] : null;
+  if (item) Object.assign(cmpView, { status: 'ready', item });
+  else Object.assign(cmpView, { status: 'error', error: r.ok ? t('analysis.compare.notFound') : apiError(r.data, t('net.error', { message: String(r.status) })) });
+  renderCompare();
+  $('#cmpv-title').focus({ preventScroll: true });
+}
+
+function renderCompare() {
+  if (!cmpView.runId) return;
+  const status = $('#cmpv-status');
+  const body = $('#cmpv-body');
+  const item = cmpView.item;
+  const title = item ? testTitle(item) : '';
+  $('#cmpv-title').textContent = item ? title.charAt(0).toUpperCase() + title.slice(1) : t('analysis.compare.title');
+  $('#cmpv-title').lang = '';
+  $('#cmpv-meta').textContent = item ? (item.snapshot ? `${item.file} · ${item.snapshot}` : item.file) : '';
+  body.hidden = cmpView.status !== 'ready';
+  if (cmpView.status === 'loading') {
+    status.innerHTML = `<p class="muted">${esc(t('analysis.loading'))}</p>`;
+  } else if (cmpView.status === 'error') {
+    status.innerHTML = `<div class="banner banner-fail" role="alert">${icon('alert')}<div class="banner-text">${esc(cmpView.error)}</div></div>`;
+  } else {
+    status.innerHTML = '';
+    const snap = cmpSnapshot(body);
+    body.innerHTML = factsHtml(item) + compareHtml(item, item.key);
+    cmpRestore(body, snap);
+    document.title = `${t('analysis.compare.title')}: ${title} · ${t('app.title')}`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Darstellung
+// ---------------------------------------------------------------------------
+function compareHtml(item, key) {
+  const att = item.attachments;
+  const modes = compareModes(att);
+  if (!modes.length) return `<p class="muted">${esc(t('analysis.noImages'))}</p>`;
+  const first = modes[0];
+  const title = testTitle(item);
+  const note = item.visual && !att.expected ? `<p class="hint">${esc(t('analysis.noBaseline'))}</p>` : '';
+  const buttons = modes.map((m) =>
+    `<button type="button" class="filter" data-cmp-mode="${m}" aria-pressed="${m === first}">${esc(t(`analysis.cmp.mode.${m}`))}</button>`).join('');
+  const img = (src, cls, role) => (src ? `<img class="${cls}" src="${esc(src)}" alt="${esc(t(`analysis.img.${role}`, { title }))}" loading="lazy" />` : '');
+  const rangeLabel = t('analysis.cmp.range.slider');
+  const dim = (d) => (d ? ` · ${d.width} × ${d.height}` : '');
+  const pane = (src, role, caption) => (src
+    ? `<figure class="cmp-pane cmp-pane-${role}"><figcaption>${esc(caption)}</figcaption>` +
+      `<div class="cmp-scroll" tabindex="0" role="region" aria-label="${esc(caption)}">${img(src, `cmp-img-${role}`, role)}</div></figure>`
+    : '');
+  const side = att.expected && att.actual
+    ? `<div class="cmp-side">${pane(att.expected, 'expected', t('analysis.side.expected') + dim(item.image?.expected))}` +
+      `${pane(att.actual, 'actual', t('analysis.side.actual') + dim(item.image?.actual))}` +
+      `${pane(att.diff, 'diff', t('analysis.side.diff'))}</div>`
+    : '';
+  const withDiff = att.expected && att.actual && att.diff
+    ? `<label class="check cmp-withdiff"><input type="checkbox" class="cmp-with-diff" /><span>${esc(t('analysis.side.withDiff'))}</span></label>`
+    : '';
+  const zoom = `<div class="cmp-zoom" role="group" aria-label="${esc(t('analysis.zoom.group'))}">` +
+    `<button type="button" class="btn btn-sm" data-zoom="out" aria-label="${esc(t('analysis.zoom.out'))}">−</button>` +
+    `<output class="cmp-zoom-value" aria-live="polite">${esc(t('analysis.zoom.fit'))}</output>` +
+    `<button type="button" class="btn btn-sm" data-zoom="in" aria-label="${esc(t('analysis.zoom.in'))}">+</button>` +
+    `<button type="button" class="btn btn-sm" data-zoom="fit">${esc(t('analysis.zoom.fit'))}</button>` +
+    `<button type="button" class="btn btn-sm" data-zoom="actual">${esc(t('analysis.zoom.actual'))}</button></div>`;
+  const usesRange = first === 'slider' || first === 'fade';
+  return `${note}<div class="cmp" data-mode="${first}" data-has-expected="${att.expected ? 1 : 0}" data-zoom-level="100" data-key="${esc(key)}" role="group" aria-label="${esc(t('analysis.cmp.aria'))}" style="--pos:50%;--fade:0.5;--zoom:100%">` +
+    `<div class="cmp-bar"><div class="cmp-modes">${buttons}</div>` +
+    `<label class="cmp-range-label"><span class="sr-only cmp-range-text">${esc(rangeLabel)}</span>` +
+    `<input type="range" class="cmp-range" min="0" max="100" value="50" aria-label="${esc(rangeLabel)}"${usesRange ? '' : ' disabled'} /></label>` +
+    `${zoom}${withDiff}</div>` +
+    `${side}<div class="cmp-stage">${img(att.expected, 'cmp-expected', 'expected')}${img(att.actual, 'cmp-actual', 'actual')}${img(att.diff, 'cmp-diff', 'diff')}</div></div>`;
+}
+
+function factsHtml(item) {
+  const rows = [];
+  const ev = item.evidence || {};
+  if (ev.ratio !== undefined) {
+    const main = ev.tolerance !== undefined
+      ? t('analysis.deviation', { ratio: fmtPercent(ev.ratio), tolerance: fmtPercent(ev.tolerance) })
+      : t('analysis.deviation.plain', { ratio: fmtPercent(ev.ratio) });
+    const text = ev.pixels !== undefined ? `${main} · ${t('analysis.pixels', { pixels: num(ev.pixels) })}` : main;
+    rows.push([t('analysis.fact.deviation'), text]);
+  }
+  const img = item.image;
+  const dom = dominantBand(img?.bands);
+  if (dom && !img.sizeMismatch) {
+    rows.push([t('analysis.fact.location'), t('analysis.location', { band: t(`analysis.band.${dom.band}`), share: fmtPercent(dom.share) })]);
+  }
+  if (img?.bbox && !img.sizeMismatch) rows.push([t('analysis.fact.area'), t('analysis.area', { y: num(img.bbox.y), height: num(img.bbox.height) })]);
+  if (img?.expected || img?.actual) {
+    const key = img.sizeMismatch ? 'analysis.size.mismatch' : 'analysis.size';
+    rows.push([t('analysis.fact.size'), t(key, { expected: dims(img.expected), actual: dims(img.actual) })]);
+  }
+  return rows.length
+    ? `<dl class="akv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`
+    : '';
+}
+
+function itemHtml(item, open) {
+  const shown = testTitle(item);
+  const title = shown.charAt(0).toUpperCase() + shown.slice(1);
+  const ratio = item.evidence?.ratio;
+  // Ohne Prozentwert ein leerer Platzhalter, damit die Fenster-Schaltflächen aller Tests bündig stehen.
+  const badge = ratio !== undefined ? `<span class="badge badge-fail">${esc(fmtPercent(ratio))}</span>` : '<span class="badge badge-empty" aria-hidden="true"></span>';
+  const sub = item.snapshot ? `${item.file} · ${item.snapshot}` : item.file;
+  // In der Kopfzeile des Tests, damit der Vergleich auch zugeklappt direkt im eigenen Fenster aufgeht.
+  const popout = compareModes(item.attachments).length
+    ? `<button type="button" class="btn btn-sm cmp-popout" data-popout-compare="${esc(item.key)}" title="${esc(t('analysis.popout.title'))}">${icon('window')}${esc(t('analysis.popout'))}</button>`
+    : '';
+  let body = factsHtml(item);
+  if (item.errorSummary && !item.visual) body += `<p class="err-summary"${contentLangAttr()}>${esc(item.errorSummary)}</p>`;
+  if (item.visual || item.attachments.expected || item.attachments.actual || item.attachments.diff) body += compareHtml(item, item.key);
+  if (item.attachments.trace) {
+    const href = `https://trace.playwright.dev/?trace=${window.location.origin}${item.attachments.trace}`;
+    body += `<div class="artifacts"><a class="artifact" href="${esc(href)}" target="_blank" rel="noopener">${icon('activity')}${esc(t('artifact.trace'))}</a></div>`;
+  }
+  return `<details class="trow st-failed" data-key="${esc(item.key)}"${open ? ' open' : ''}>` +
+    `<summary><span class="st-ico">${icon('x')}</span>` +
+    `<span class="trow-title"><span${contentLangAttr(!!item.titleEn)}>${esc(title)}</span><small>${esc(sub)}</small></span>` +
+    `${popout}${badge}${icon('chevron', 'chev')}</summary><div class="trow-body">${body}</div></details>`;
+}
+
+function groupHtml(g, openKeys, single) {
+  const id = g.classId;
+  const shared = g.sharedSignature
+    ? `<p class="agroup-shared muted">${esc(t(g.sharedSignature.signature.startsWith('visual:') ? 'analysis.shared.visual' : 'analysis.shared.message', { n: g.sharedSignature.count, source: sharedSource(g.sharedSignature.signature) }))}</p>`
+    : '';
+  return `<section class="rgroup agroup" data-class="${id}" aria-labelledby="ana-g-${id}">` +
+    `<div class="rgroup-head"><h3 id="ana-g-${id}">${esc(t(`analysis.class.${id}.name`))}</h3><span class="muted">${esc(tn('count.tests', g.items.length))}</span></div>` +
+    `<p class="agroup-desc">${esc(t(`analysis.class.${id}.desc`))}</p>` +
+    `<p class="agroup-rec"><strong>${esc(t('analysis.recommendation'))}:</strong> ${esc(t(`analysis.class.${id}.rec`))}</p>${shared}` +
+    g.items.map((i) => itemHtml(i, openKeys.has(i.key) || (single && g.items.length === 1))).join('') + '</section>';
+}
+
+function render() {
+  renderCore();
+  renderAi();
+}
+
+function renderCore() {
+  if (!view.runId) return;
+  const status = $('#ana-status');
+  const groupsEl = $('#ana-groups');
+  const openKeys = new Set($$('#ana-groups details[open]').map((d) => d.dataset.key));
+  $('#ana-back').setAttribute('href', '#/ergebnisse');
+  if (view.status === 'loading' || view.status === 'idle') {
+    status.innerHTML = `<p class="muted">${esc(t('analysis.loading'))}</p>`;
+    groupsEl.innerHTML = '';
+    $('#ana-meta').textContent = '';
+    return;
+  }
+  if (view.status === 'error') {
+    status.innerHTML = `<div class="banner banner-fail" role="alert">${icon('alert')}<div class="banner-text">${esc(view.error)}</div></div>`;
+    groupsEl.innerHTML = '';
+    $('#ana-meta').textContent = '';
+    return;
+  }
+  status.innerHTML = '';
+  const { failed, groups } = view.data;
+  if (!failed) {
+    status.innerHTML = `<p class="muted">${esc(t('analysis.none'))}</p>`;
+    groupsEl.innerHTML = '';
+    $('#ana-meta').textContent = '';
+    return;
+  }
+  $('#ana-meta').textContent = tn('analysis.summary', failed, { groups: tn('analysis.groups', groups.length) });
+  const snap = cmpSnapshot(groupsEl);
+  groupsEl.innerHTML = groups.map((g) => groupHtml(g, openKeys, failed <= 3)).join('');
+  cmpRestore(groupsEl, snap);
+}
+
+// ---------------------------------------------------------------------------
+// KI-Einschätzung (optional, nur auf Klick)
+// ---------------------------------------------------------------------------
+/** KI-Karte: erscheint erst, wenn das regelbasierte Ergebnis steht und mindestens ein Test fehlgeschlagen ist. */
+function renderAi() {
+  if (!view.runId) return;
+  const done = view.status === 'ready' && view.data?.failed > 0;
+  const download = $('#ana-download');
+  download.hidden = !done;
+  if (done) download.setAttribute('href', `/api/run/${view.runId}/analysis/export?lang=${getLang()}`);
+  renderSaved();
+  const card = $('#ana-ai');
+  card.hidden = !done;
+  if (!done) return;
+  const ready = setup.aiReady();
+  const s = setup.aiSettings();
+  const running = view.ai.status === 'running';
+  // Vorab sagen, was an wen geht, oder dass der Klick erst die Einrichtung öffnet.
+  $('#ana-ai-hint').textContent = ready
+    ? `${t('analysis.ai.sends', { service: setup.serviceName(s) })}${s.sendImages ? ` ${t('analysis.ai.sends.images')}` : ''}`
+    : t('analysis.ai.notReady');
+  const button = $('#ana-ai-run');
+  button.disabled = running;
+  button.setAttribute('aria-busy', String(running));
+  button.textContent = t(running ? 'analysis.ai.running' : 'analysis.ai.run');
+  $('#ana-ai-result').innerHTML = view.ai.status === 'error'
+    ? `<div class="banner banner-fail" role="alert">${icon('alert')}<div class="banner-text">${esc(view.ai.error)}</div></div>`
+    : '';
+}
+
+/** Am Lauf gespeicherte KI-Auswertungen: neueste zuerst, die neueste aufgeklappt. Sichtbar in jedem Modus. */
+function renderSaved() {
+  const card = $('#ana-saved');
+  const list = view.saved || [];
+  card.hidden = !(view.runId && list.length > 0);
+  if (card.hidden) return;
+  const openIds = new Set($$('#ana-saved-list details[open]').map((d) => d.dataset.id));
+  $('#ana-saved-list').innerHTML = list.map((e, i) => {
+    const when = new Date(e.createdAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+    const service = setup.presetName(e.preset) || e.service || e.provider;
+    const bits = [when, service, e.model, e.images ? tn('analysis.ai.images', e.images) : ''].filter(Boolean).join(' · ');
+    const open = openIds.has(e.id) || e.id === view.freshId || (i === 0 && !openIds.size && !view.freshId);
+    return `<details class="trow ai-entry" data-id="${esc(e.id)}"${open ? ' open' : ''}>` +
+      `<summary><span class="st-ico">${icon('activity')}</span><span class="trow-title"><span>${esc(bits)}</span></span>${icon('chevron', 'chev')}</summary>` +
+      `<div class="trow-body"><div class="ai-answer md">${renderMarkdown(e.text)}</div><p class="hint">${esc(t('analysis.ai.disclaimer'))}</p></div></details>`;
+  }).join('');
+}
+
+async function runAi() {
+  if (!setup.aiReady()) {
+    await setup.openSetup();
+    renderAi();
+    return;
+  }
+  const id = view.runId;
+  view.ai = { status: 'running', error: '' };
+  renderAi();
+  const r = await api(`/api/run/${id}/analysis/ai`, { lang: getLang() });
+  if (view.runId !== id) return;
+  if (r.ok) {
+    view.saved = [r.data.entry, ...view.saved];
+    view.freshId = r.data.entry.id;
+    view.ai = { status: 'idle', error: '' };
+    emit('analysis-saved', { id });
+  } else {
+    view.ai = { status: 'error', error: apiError(r.data, t('net.error', { message: String(r.status) })) };
+  }
+  renderAi();
+  if (r.ok) $('#ana-saved').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+// ---------------------------------------------------------------------------
+// Bildvergleich: Darstellung wechseln, Regler bewegen
+// ---------------------------------------------------------------------------
+/** Bedienzustand der Bildvergleiche (Darstellung, Zoom, Unterschiede, Regler) vor dem Neuzeichnen merken. */
+function cmpSnapshot(root) {
+  const snap = new Map();
+  for (const c of $$('.cmp', root)) {
+    snap.set(c.dataset.key, { mode: c.dataset.mode, zoom: c.dataset.zoomLevel, diff: c.classList.contains('with-diff'), pos: $('.cmp-range', c).value });
+  }
+  return snap;
+}
+
+/** ... und danach wiederherstellen: Ein Neuzeichnen (z. B. Sprachwechsel) setzt Zoom und Auswahl nicht zurück. */
+function cmpRestore(root, snap) {
+  for (const c of $$('.cmp', root)) {
+    const s = snap.get(c.dataset.key);
+    if (!s) continue;
+    if ($(`[data-cmp-mode="${s.mode}"]`, c)) setMode(c, s.mode);
+    setZoom(c, s.zoom === 'actual' ? 'actual' : Number(s.zoom));
+    const box = $('.cmp-with-diff', c);
+    if (box) { box.checked = s.diff; c.classList.toggle('with-diff', s.diff); }
+    $('.cmp-range', c).value = s.pos;
+    c.style.setProperty('--pos', `${s.pos}%`);
+    c.style.setProperty('--fade', String(s.pos / 100));
+  }
+}
+
+function setMode(cmp, mode) {
+  cmp.dataset.mode = mode;
+  $$('[data-cmp-mode]', cmp).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cmpMode === mode)));
+  const range = $('.cmp-range', cmp);
+  const usesRange = mode === 'slider' || mode === 'fade';
+  range.disabled = !usesRange;
+  const label = mode === 'fade' ? t('analysis.cmp.range.fade') : t('analysis.cmp.range.slider');
+  range.setAttribute('aria-label', label);
+  $('.cmp-range-text', cmp).textContent = label;
+}
+
+/** Zoom setzen: pct = Prozent der Feldbreite (100 = einpassen) oder 'actual' (Originalgröße). */
+function setZoom(cmp, pct) {
+  const actual = pct === 'actual';
+  cmp.dataset.zoomLevel = actual ? 'actual' : String(pct);
+  cmp.style.setProperty('--zoom', actual ? 'auto' : `${pct}%`);
+  cmp.classList.toggle('zoomed', actual || pct !== 100);
+  $('.cmp-zoom-value', cmp).textContent = actual ? t('analysis.zoom.actual') : pct === 100 ? t('analysis.zoom.fit') : `${pct} %`;
+  const now = actual ? 100 : pct;
+  $('[data-zoom="out"]', cmp).disabled = stepZoom(now, -1) === now;
+  $('[data-zoom="in"]', cmp).disabled = stepZoom(now, 1) === now;
+}
+
+/** Beide Felder des Vergleichs scrollen gemeinsam (anteilig, falls die Bilder verschieden groß sind). */
+let syncing = false;
+function syncScroll(source) {
+  if (syncing) return;
+  syncing = true;
+  const fx = source.scrollWidth > source.clientWidth ? source.scrollLeft / (source.scrollWidth - source.clientWidth) : 0;
+  const fy = source.scrollHeight > source.clientHeight ? source.scrollTop / (source.scrollHeight - source.clientHeight) : 0;
+  for (const other of $$('.cmp-scroll', source.closest('.cmp-side'))) {
+    if (other === source) continue;
+    other.scrollLeft = fx * Math.max(0, other.scrollWidth - other.clientWidth);
+    other.scrollTop = fy * Math.max(0, other.scrollHeight - other.clientHeight);
+  }
+  requestAnimationFrame(() => { syncing = false; });
+}
+
+/** Bedienung des Bildvergleichs (Darstellung, Zoom, Regler, gemeinsames Scrollen, Ladefehler) für eine Wurzel. */
+function bindCompare(root) {
+  root.addEventListener('click', (e) => {
+    // Nur die Zoom-Schaltflächen (der Container trägt die Stufe in data-zoom-level).
+    const z = e.target.closest('button[data-zoom]');
+    if (!z) return;
+    const cmp = z.closest('.cmp');
+    const cur = cmp.dataset.zoomLevel === 'actual' ? 100 : Number(cmp.dataset.zoomLevel);
+    if (z.dataset.zoom === 'fit') setZoom(cmp, 100);
+    else if (z.dataset.zoom === 'actual') setZoom(cmp, 'actual');
+    else setZoom(cmp, stepZoom(cur, z.dataset.zoom === 'in' ? 1 : -1));
+  });
+  root.addEventListener('change', (e) => {
+    if (e.target.matches('.cmp-with-diff')) e.target.closest('.cmp').classList.toggle('with-diff', e.target.checked);
+  });
+  // scroll und error bubbeln nicht: im Capture-Modus abfangen.
+  root.addEventListener('scroll', (e) => { if (e.target.matches?.('.cmp-scroll')) syncScroll(e.target); }, true);
+  root.addEventListener('error', (e) => {
+    const img = e.target;
+    if (!img.matches?.('.cmp img')) return;
+    const p = document.createElement('p');
+    p.className = 'cmp-missing';
+    p.textContent = t('analysis.img.missing', { label: img.alt });
+    img.replaceWith(p);
+  }, true);
+  root.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cmp-mode]');
+    if (btn) setMode(btn.closest('.cmp'), btn.dataset.cmpMode);
+  });
+  root.addEventListener('input', (e) => {
+    const range = e.target.closest('.cmp-range');
+    if (!range) return;
+    const cmp = range.closest('.cmp');
+    cmp.style.setProperty('--pos', `${range.value}%`);
+    cmp.style.setProperty('--fade', String(range.value / 100));
+  });
+}
+
+export function init() {
+  bindCompare($('#ana-groups'));
+  bindCompare($('#cmpv-body'));
+  $('#ana-groups').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-popout-compare]');
+    if (!b) return;
+    e.preventDefault(); // der Button sitzt im <summary>: nicht zusätzlich auf- oder zuklappen
+    openCompareWindow(b.dataset.popoutCompare);
+  });
+  $('#ana-ai-run').addEventListener('click', runAi);
+  on('ai-settings', renderAi);
+  on('lang-change', () => { render(); renderCompare(); });
+}

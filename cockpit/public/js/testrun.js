@@ -536,13 +536,17 @@ async function startRun() {
 // ---------------------------------------------------------------------------
 // Verdrahtung
 // ---------------------------------------------------------------------------
-export function init() {
-  // Gespeicherte Optionen in die Felder schreiben.
+/** Optionen aus dem Zustand in die Felder schreiben (beim Start und wenn die Einstellungen Standardwerte anwenden). */
+export function syncOptionsFromState() {
   $('#grep').value = state.options.grep;
   $('#repeat-each').value = String(state.options.repeatEach);
   $('#update-snapshots').checked = state.options.updateSnapshots;
   $('#smoke-gate').checked = state.options.smokeGate;
   $('#baseline-other').checked = state.options.baselineOther;
+}
+
+export function init() {
+  syncOptionsFromState();
 
   $$('#steps .step').forEach((li) => {
     const n = Number(li.dataset.step);
@@ -615,6 +619,11 @@ export function init() {
     updateStartbar();
   });
 
+  // Einstellungen haben Standardwerte angewendet: Felder und Modus neu zeigen.
+  on('run-defaults-applied', () => {
+    syncOptionsFromState();
+    afterSelectionChange();
+  });
   // Sprachwechsel: alles Dynamische neu zeichnen. Der Zustand (Auswahl, offene Gruppen) bleibt.
   on('lang-change', () => {
     renderCatalog();

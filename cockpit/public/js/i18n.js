@@ -7,7 +7,7 @@ import en from './i18n/en.js';
 export const LANGS = ['de', 'en'];
 export const DICTIONARIES = { de, en };
 export const LANG_KEY = 'aem-cockpit-lang';
-/** Start-Kennung des Dienstes, zu der die gespeicherte Sprachwahl gehört (neuer Start = Systemsprache). */
+/** Nicht mehr genutzt (früher: Sprachwahl galt nur bis zum Neustart). Wird beim Start entfernt. */
 export const LANG_SERVER_KEY = 'aem-cockpit-lang-server';
 
 let current = 'de';

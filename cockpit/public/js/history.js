@@ -126,7 +126,7 @@ function renderRun(run) {
     `<span class="run-ico ${kind}" title="${esc(flaky ? t('history.flakyTitle') : statusText(run.status))}">${icon(flaky ? 'alert' : RUN_ICON[run.status] || 'skip')}</span>` +
     `<span class="run-sel" title="${esc(`${sel} · ${files}`)}"><span class="run-time">${esc(time)}</span> · ${esc(sel)}</span>` +
     `<a class="run-link" href="/report/${esc(run.id)}/" target="_blank" rel="noopener" aria-label="${esc(t('history.report.aria'))}">${esc(t('history.report'))}</a>` +
-    `<span class="run-sub"><span class="run-head ${headKind}">${esc(headline)}</span> · ${esc(env)}${settings ? ' · ' + esc(settings) : ''} · ${fmtSize(run.sizeBytes).replace(' ', '\u00a0')}</span>`;
+    `<span class="run-sub"><span class="run-head ${headKind}">${esc(headline)}</span> · ${esc(env)}${settings ? ' · ' + esc(settings) : ''} · ${fmtSize(run.sizeBytes).replace(' ', '\u00a0')}${run.analysis?.ai ? ` · <span class="run-ai" title="${esc(`${run.analysis.service} · ${run.analysis.model}`)}">${esc(tn('history.aiAnalysis', run.analysis.ai))}</span>` : ''}</span>`;
 
   $('.run-cb', li).addEventListener('click', (e) => e.stopPropagation());
   $('.run-cb', li).addEventListener('change', () => { syncGroups(); updateActions(); });

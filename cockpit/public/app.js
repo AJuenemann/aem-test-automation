@@ -1,19 +1,22 @@
 // Einstieg des Cockpits: Sprache, Reiter-Routing, Theme, Lauf-Anzeige im Kopf, Beenden.
 // Vanilla-JS mit ES-Modulen, kein Build-Schritt.
-import { $, $$, on, emit, state, loadPrefs, api, confirmDialog } from './js/core.js';
-import { resolveTheme, resolveLang } from './js/logic.js';
-import { t, setLang, getLang, LANG_KEY, LANG_SERVER_KEY } from './js/i18n.js';
+import { $, $$, on, emit, loadPrefs, applyStoredRunDefaults, api, confirmDialog } from './js/core.js';
+import { resolveTheme, resolveLang, compareFromHash, fixedLang } from './js/logic.js';
+import { t, setLang, LANG_KEY, LANG_SERVER_KEY } from './js/i18n.js';
 import * as testrun from './js/testrun.js';
 import * as results from './js/results.js';
 import * as history from './js/history.js';
 import * as tools from './js/tools.js';
+import * as analysis from './js/analysis.js';
+import * as setup from './js/setup.js';
+import * as prefs from './js/prefs.js';
 
 // ---------------------------------------------------------------------------
-// Sprache: gespeicherte Wahl, sonst Systemsprache (de* -> Deutsch, sonst Englisch).
+// Sprache: dauerhafte Wahl aus den Einstellungen (de, en), sonst Systemsprache (de* -> Deutsch, sonst Englisch).
 // Das Setzen von <html lang> vor dem ersten Zeichnen passiert im <head> von index.html.
 // ---------------------------------------------------------------------------
 function storedLang() {
-  try { return localStorage.getItem(LANG_KEY); } catch { return null; }
+  try { return fixedLang(localStorage.getItem(LANG_KEY)); } catch { return null; }
 }
 
 /** Übersetzt alle Elemente mit data-i18n, data-i18n-title, -aria-label und -placeholder. */
@@ -30,48 +33,24 @@ function applyLang(lang) {
   setLang(lang);
   document.documentElement.lang = lang;
   applyStatic();
-  const btn = $('#lang-toggle');
-  $('#lang-toggle-text').textContent = lang.toUpperCase();
-  const label = t('lang.toggle', { name: t(`lang.name.${lang}`) });
-  btn.setAttribute('aria-label', label);
-  btn.title = label;
-  applyTheme(document.documentElement.dataset.theme);
   updateTitle();
   renderPill();
   emit('lang-change', { lang });
 }
 
 const systemLanguages = () => navigator.languages || [navigator.language];
-let langChosenInSession = false;
 
 function initLang() {
+  try { localStorage.removeItem(LANG_SERVER_KEY); } catch { /* Rest der früheren Neustart-Regel */ }
   applyLang(resolveLang(storedLang(), systemLanguages()));
-  $('#lang-toggle').addEventListener('click', () => {
-    const next = getLang() === 'de' ? 'en' : 'de';
-    langChosenInSession = true;
+  // Sprache aus den Einstellungen: 'system' | 'de' | 'en'. Gilt dauerhaft, auch nach einem Neustart.
+  on('pref-lang', ({ value }) => {
     try {
-      localStorage.setItem(LANG_KEY, next);
-      localStorage.setItem(LANG_SERVER_KEY, state.serverStartId || '');
+      if (fixedLang(value)) localStorage.setItem(LANG_KEY, value);
+      else localStorage.removeItem(LANG_KEY);
     } catch { /* privater Modus */ }
-    applyLang(next);
+    applyLang(resolveLang(storedLang(), systemLanguages()));
   });
-}
-
-/**
- * Wie bei der Umgebung gilt die gespeicherte Sprachwahl nur, solange derselbe Dienst läuft
- * (Reload). Nach einem Neustart von `npm run cockpit` gilt wieder die Systemsprache.
- * Aufruf, sobald die Start-Kennung des Dienstes bekannt ist.
- */
-function syncLangWithServer() {
-  const id = state.serverStartId;
-  if (!id) return;
-  try {
-    if (langChosenInSession) { localStorage.setItem(LANG_SERVER_KEY, id); return; }
-    if (!storedLang() || localStorage.getItem(LANG_SERVER_KEY) === id) return;
-    localStorage.removeItem(LANG_KEY);
-    localStorage.removeItem(LANG_SERVER_KEY);
-  } catch { return; }
-  applyLang(resolveLang(null, systemLanguages()));
 }
 
 // ---------------------------------------------------------------------------
@@ -87,16 +66,18 @@ function storedTheme() {
 
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  const toggle = $('#theme-toggle');
-  toggle.setAttribute('aria-label', theme === 'dark' ? t('theme.toLight') : t('theme.toDark'));
+  emit('theme-change', { theme, stored: storedTheme() });
 }
 
 function initTheme() {
   applyTheme(resolveTheme(storedTheme(), media.matches));
-  $('#theme-toggle').addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    try { localStorage.setItem(THEME_KEY, next); } catch { /* privater Modus */ }
-    applyTheme(next);
+  // Theme aus den Einstellungen: 'system' | 'light' | 'dark'.
+  on('pref-theme', ({ value }) => {
+    try {
+      if (value === 'light' || value === 'dark') localStorage.setItem(THEME_KEY, value);
+      else localStorage.removeItem(THEME_KEY);
+    } catch { /* privater Modus */ }
+    applyTheme(resolveTheme(storedTheme(), media.matches));
   });
   // Ohne eigene Wahl dem System folgen.
   media.addEventListener('change', () => {
@@ -114,22 +95,38 @@ function currentTab() {
   return m && TABS.includes(m[1]) ? m[1] : 'testlauf';
 }
 
+/** Einstellungen (Zahnrad im Kopf): eigene Seite, aber kein Reiter. */
+const isSettings = () => /^#\/einstellungen\/?$/.test(location.hash);
+
+/** Eigenes Fenster mit einem einzelnen Bildvergleich: ohne Kopfleiste und Historie. */
+const isPopup = () => compareFromHash(location.hash) !== null;
+
 function updateTitle() {
-  document.title = `${t(`tab.${currentTab()}`)} · ${t('app.title')}`;
+  const compareWindow = isPopup();
+  document.documentElement.classList.toggle('popup', compareWindow);
+  const name = compareWindow ? t('analysis.compare.title') : isSettings() ? t('prefs.title') : t(`tab.${currentTab()}`);
+  document.title = `${name} · ${t('app.title')}`;
 }
 
 function route() {
+  const settings = isSettings();
   const tab = currentTab();
+  $('#tab-einstellungen').hidden = !settings;
+  const gear = $('#settings-link');
+  if (settings) gear.setAttribute('aria-current', 'page'); else gear.removeAttribute('aria-current');
   for (const name of TABS) {
-    const selected = name === tab;
+    const selected = !settings && name === tab;
     $(`#tab-${name}`).hidden = !selected;
     const link = $(`#tab-btn-${name}`);
     link.setAttribute('aria-selected', String(selected));
-    link.tabIndex = selected ? 0 : -1;
+    // Auf der Einstellungsseite ist kein Reiter gewählt; der Testlauf bleibt per Tab erreichbar.
+    link.tabIndex = selected || (settings && name === TABS[0]) ? 0 : -1;
   }
   updateTitle();
+  if (settings) { setup.onShow(); prefs.onShow(); }
   if (tab === 'werkzeuge') tools.onShow();
   if (tab === 'testlauf') testrun.onShow();
+  analysis.onRoute();
 }
 
 function initTabs() {
@@ -199,8 +196,12 @@ async function main() {
   initLang();
   initTheme();
   loadPrefs();
+  applyStoredRunDefaults();
   testrun.init();
   results.init();
+  analysis.init();
+  setup.init();
+  prefs.init();
   history.init();
   tools.init();
   initTabs();
@@ -214,8 +215,10 @@ async function main() {
   }).catch(() => {});
 
   await testrun.loadEnvironments();
-  syncLangWithServer();
   await testrun.loadCatalog();
+  // Beim allerersten Start die optionale KI-Einrichtung anbieten (überspringbar).
+  // Im eigenen Bildvergleich-Fenster stört der Erststart-Dialog.
+  if (!isPopup()) await setup.maybeOpenOnStart();
 }
 
 main();

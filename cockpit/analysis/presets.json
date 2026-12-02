@@ -1,0 +1,135 @@
+{
+  "_comment": "Voreinstellungen des Einrichtungsdialogs. Frei erweiterbar, wirkt ohne Neustart. type: anthropic | openai (OpenAI-kompatibel, POST <baseUrl>/chat/completions) | cli. Bei cli: Steht {prompt} in args, geht der Prompt als Argument (ohne Shell), sonst über stdin. authStyle: bearer (Authorization: Bearer) oder api-key (Header api-key, z. B. Azure). Modellnamen stehen bewusst nicht hier, sie ändern sich laufend.",
+  "presets": [
+    {
+      "id": "anthropic",
+      "type": "anthropic",
+      "label": "Anthropic (Claude API)",
+      "labelEn": "Anthropic (Claude API)",
+      "baseUrl": "https://api.anthropic.com",
+      "keyRequired": true,
+      "images": true,
+      "hint": "Schlüssel aus der Anthropic Console. Das Modell trägst du selbst ein.",
+      "hintEn": "Key from the Anthropic Console. You enter the model yourself."
+    },
+    {
+      "id": "openai",
+      "type": "openai",
+      "label": "OpenAI",
+      "labelEn": "OpenAI",
+      "baseUrl": "https://api.openai.com/v1",
+      "keyRequired": true,
+      "images": true,
+      "hint": "API-Schlüssel von OpenAI. Das Modell trägst du selbst ein.",
+      "hintEn": "API key from OpenAI. You enter the model yourself."
+    },
+    {
+      "id": "azure-openai",
+      "type": "openai",
+      "label": "Azure OpenAI",
+      "labelEn": "Azure OpenAI",
+      "baseUrl": "",
+      "baseUrlPlaceholder": "https://<ressource>.openai.azure.com/openai/deployments/<deployment>?api-version=<version>",
+      "authStyle": "api-key",
+      "keyRequired": true,
+      "images": true,
+      "hint": "Adresse des Deployments samt api-version. Der Schlüssel geht im Header api-key mit. Als Modell den Namen des Deployments eintragen.",
+      "hintEn": "Address of the deployment including api-version. The key is sent in the api-key header. Enter the deployment name as the model."
+    },
+    {
+      "id": "github-models",
+      "type": "openai",
+      "label": "GitHub Models",
+      "labelEn": "GitHub Models",
+      "baseUrl": "https://models.github.ai/inference",
+      "keyRequired": true,
+      "images": true,
+      "hint": "Personal Access Token mit der Berechtigung models:read. Für GitHub Copilot im Terminal gibt es zusätzlich den Eintrag „GitHub Copilot CLI“.",
+      "hintEn": "Personal access token with the models:read permission. For GitHub Copilot in the terminal there is also the “GitHub Copilot CLI” entry."
+    },
+    {
+      "id": "ollama",
+      "type": "openai",
+      "label": "Ollama (lokal)",
+      "labelEn": "Ollama (local)",
+      "baseUrl": "http://localhost:11434/v1",
+      "keyRequired": false,
+      "images": false,
+      "hint": "Läuft auf diesem Rechner, die Daten bleiben hier. Das Modell muss mit ollama pull geladen sein. Bilder nur mit einem Modell, das sie versteht.",
+      "hintEn": "Runs on this computer, the data stays here. The model must be pulled with ollama pull. Images only with a model that understands them."
+    },
+    {
+      "id": "lmstudio",
+      "type": "openai",
+      "label": "LM Studio (lokal)",
+      "labelEn": "LM Studio (local)",
+      "baseUrl": "http://localhost:1234/v1",
+      "keyRequired": false,
+      "images": false,
+      "hint": "Lokaler Server von LM Studio. Die Daten bleiben auf diesem Rechner.",
+      "hintEn": "Local LM Studio server. The data stays on this computer."
+    },
+    {
+      "id": "openai-compatible",
+      "type": "openai",
+      "label": "Anderer OpenAI-kompatibler Dienst (LiteLLM, Gateway, …)",
+      "labelEn": "Other OpenAI-compatible service (LiteLLM, gateway, …)",
+      "baseUrl": "",
+      "baseUrlPlaceholder": "https://gateway.example.com/v1",
+      "keyRequired": true,
+      "images": true,
+      "hint": "Jeder Dienst, der POST <Adresse>/chat/completions im OpenAI-Format versteht.",
+      "hintEn": "Any service that understands POST <address>/chat/completions in the OpenAI format."
+    },
+    {
+      "id": "kiro-cli",
+      "type": "cli",
+      "label": "Kiro CLI",
+      "labelEn": "Kiro CLI",
+      "command": "kiro-cli",
+      "args": ["chat", "--no-interactive"],
+      "hint": "Der Prompt geht über stdin. Ohne --trust-tools darf Kiro keine Werkzeuge nutzen. Anmeldung per kiro-cli login oder KIRO_API_KEY in der Umgebung, in der das Cockpit läuft.",
+      "hintEn": "The prompt goes through stdin. Without --trust-tools, Kiro may not use any tools. Sign in with kiro-cli login or set KIRO_API_KEY in the environment where the cockpit runs."
+    },
+    {
+      "id": "copilot-cli",
+      "type": "cli",
+      "label": "GitHub Copilot CLI",
+      "labelEn": "GitHub Copilot CLI",
+      "command": "copilot",
+      "args": ["-s", "--no-ask-user", "-p", "{prompt}"],
+      "hint": "Der Prompt geht als Argument (-p). Ohne --allow-*-Optionen sind Werkzeuge gesperrt. Vorher einmal mit copilot anmelden.",
+      "hintEn": "The prompt is passed as an argument (-p). Without --allow-* options, tools are denied. Sign in once with copilot first."
+    },
+    {
+      "id": "cursor-agent",
+      "type": "cli",
+      "label": "Cursor Agent",
+      "labelEn": "Cursor Agent",
+      "command": "cursor-agent",
+      "args": ["-p", "{prompt}"],
+      "hint": "Der Prompt geht als Argument (-p). Ohne --force ändert der Agent keine Dateien. Der Befehl kann auf deinem Rechner auch agent heißen. Team-Admins können den Print-Modus sperren.",
+      "hintEn": "The prompt is passed as an argument (-p). Without --force the agent does not change files. The command may be called agent on your computer. Team admins can block print mode."
+    },
+    {
+      "id": "claude-code",
+      "type": "cli",
+      "label": "Claude Code",
+      "labelEn": "Claude Code",
+      "command": "claude",
+      "args": ["-p", "{prompt}"],
+      "hint": "Der Prompt geht als Argument (-p). Werkzeuge, die eine Freigabe brauchen, bleiben gesperrt. Vorher einmal mit claude anmelden.",
+      "hintEn": "The prompt is passed as an argument (-p). Tools that need approval stay denied. Sign in once with claude first."
+    },
+    {
+      "id": "custom-cli",
+      "type": "cli",
+      "label": "Eigener Befehl",
+      "labelEn": "Custom command",
+      "command": "",
+      "args": [],
+      "hint": "Beliebiges Programm, das einen Prompt liest und die Antwort ausgibt. Mit {prompt} als Argument übergeben, sonst über stdin.",
+      "hintEn": "Any program that reads a prompt and prints the answer. Pass it with {prompt} as an argument, otherwise through stdin."
+    }
+  ]
+}

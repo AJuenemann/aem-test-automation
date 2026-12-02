@@ -298,3 +298,256 @@ export function contrastRatio(hexA, hexB) {
   const [a, b] = [luminance(hexA), luminance(hexB)].sort((x, y) => y - x);
   return (a + 0.05) / (b + 0.05);
 }
+
+// --- Fehleranalyse -------------------------------------------------------------
+/** Adresse der Analyse-Ansicht eines Laufs. */
+export const analysisHash = (runId) => `#/ergebnisse/analyse/${runId}`;
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const ANALYSIS_HASH = new RegExp(`^#/ergebnisse/analyse/(${UUID})/?$`, 'i');
+const COMPARE_HASH = new RegExp(`^#/ergebnisse/vergleich/(${UUID})\\?item=(.+)$`, 'i');
+
+/** Lauf-ID aus `#/ergebnisse/analyse/<id>`; leer, wenn der Hash eine andere Ansicht meint. */
+export function analysisRunFromHash(hash) {
+  const m = ANALYSIS_HASH.exec(hash || '');
+  return m ? m[1].toLowerCase() : '';
+}
+
+/** Adresse des einzelnen Bildvergleichs eines Tests (für ein eigenes Fenster). `itemKey` ist der Schlüssel aus der Analyse. */
+export const compareHash = (runId, itemKey) => `#/ergebnisse/vergleich/${runId}?item=${encodeURIComponent(itemKey)}`;
+
+/** { runId, itemKey } aus `#/ergebnisse/vergleich/<id>?item=<Schlüssel>`; null bei anderen Hashes. */
+export function compareFromHash(hash) {
+  const m = COMPARE_HASH.exec(hash || '');
+  if (!m) return null;
+  try {
+    return { runId: m[1].toLowerCase(), itemKey: decodeURIComponent(m[2]) };
+  } catch {
+    return null; // ungültige Prozent-Kodierung
+  }
+}
+
+/** Anteil (0..1) als Prozent: 20 %, 6,5 %, unter 0,1 % als „<0,1 %“. */
+export function fmtPercent(ratio) {
+  const fmt = (v, digits) =>
+    new Intl.NumberFormat(locale(), { style: 'percent', minimumFractionDigits: 0, maximumFractionDigits: digits }).format(v);
+  if (ratio > 0 && ratio < 0.001) return `<${fmt(0.001, 1)}`;
+  return fmt(ratio, ratio >= 0.1 ? 0 : 1);
+}
+
+/** Streifen mit dem größten Anteil der Abweichung: { band, share } oder null. */
+export function dominantBand(bands) {
+  if (!bands) return null;
+  const [band, share] = Object.entries(bands).sort((a, b) => b[1] - a[1])[0] || [];
+  return share > 0 ? { band, share } : null;
+}
+
+/**
+ * Darstellungen des Bildvergleichs, die mit den vorhandenen Bildern möglich sind.
+ * Nebeneinander, Schieberegler und Überblenden brauchen Baseline und Aufnahme.
+ */
+/** Zoomstufen des Bildvergleichs in Prozent der Feldbreite; 100 = Einpassen. */
+export const ZOOM_STEPS = [25, 50, 75, 100, 150, 200, 300, 400];
+
+/** Nächste Zoomstufe: dir = +1 (größer) oder -1 (kleiner). Bleibt an den Enden stehen. `pct` darf zwischen den Stufen liegen. */
+export function stepZoom(pct, dir) {
+  const i = ZOOM_STEPS.findIndex((s) => s >= pct);
+  const at = i === -1 ? ZOOM_STEPS.length - 1 : i;
+  const exact = ZOOM_STEPS[at] === pct;
+  const next = dir > 0 ? (exact ? at + 1 : at) : at - 1;
+  return ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, next))];
+}
+
+export function compareModes(att) {
+  const modes = [];
+  if (att.expected && att.actual) modes.push('side', 'slider', 'fade');
+  if (att.diff) modes.push('diff');
+  if (att.expected) modes.push('expected');
+  if (att.actual) modes.push('actual');
+  return modes;
+}
+
+/** Quelle einer gemeinsamen Signatur ohne technisches Präfix. */
+export const sharedSource = (signature) => signature.replace(/^visual:\s*/, '');
+
+// --- Einrichtung der KI-Analyse --------------------------------------------------
+/** Standardadresse von Anthropic, wenn das Feld leer bleibt (wie im Dienst, siehe cockpit/settings.ts). */
+export const ANTHROPIC_DEFAULT_URL = 'https://api.anthropic.com';
+
+/** Läuft die Adresse auf dem eigenen Rechner? Dann bleiben die Daten hier. */
+export function isLoopbackUrl(value) {
+  try {
+    const h = new URL(value).hostname;
+    return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || h.endsWith('.localhost');
+  } catch { return false; }
+}
+
+/** Art einer Voreinstellung für die Gruppierung: api | local | cli. */
+export function presetKind(preset) {
+  if (preset.type === 'cli') return 'cli';
+  return isLoopbackUrl(preset.baseUrl || '') ? 'local' : 'api';
+}
+
+/** Ziel, an das Daten gehen. Muss mit `targetOf` in cockpit/settings.ts übereinstimmen (Test gleicht beide ab). */
+export function analysisTarget(provider, baseUrl, cliCommand) {
+  if (provider === 'cli') return `cli|${(cliCommand || '').trim()}`;
+  const url = ((baseUrl || '').trim() || (provider === 'anthropic' ? ANTHROPIC_DEFAULT_URL : '')).replace(/\/+$/, '').toLowerCase();
+  return `${provider}|${url}`;
+}
+
+/** Argumente: eines pro Zeile, Leerzeilen entfallen. */
+export const argsFromText = (text) => String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '');
+export const argsToText = (args) => (args || []).join('\n');
+
+/**
+ * Prüft die Eingaben des Einrichtungsdialogs. Gibt den Schlüssel der ersten Meldung zurück
+ * (`setup.validation.*`) oder '' bei gültigen Angaben. Der Dienst prüft zusätzlich selbst.
+ */
+export function validateSetup(f) {
+  if (f.type === '') return f.locationCustom && !String(f.locationPath || '').trim() ? 'setup.validation.path' : '';
+  if (f.type === 'cli') {
+    if (!String(f.cliCommand || '').trim()) return 'setup.validation.command';
+  } else {
+    if (!String(f.baseUrl || '').trim() && f.type === 'openai') return 'setup.validation.url';
+    if (f.keyRequired && !String(f.apiKey || '').trim() && !(f.hasStoredKey && !f.clearKey)) return 'setup.validation.key';
+    if (!String(f.model || '').trim()) return 'setup.validation.model';
+  }
+  if (!f.consent) return 'setup.validation.consent';
+  if (f.locationCustom && !String(f.locationPath || '').trim()) return 'setup.validation.path';
+  return '';
+}
+
+/** Änderung für `PUT /api/settings/analysis` aus den Eingaben des Dialogs. */
+export function buildSetupPatch(f) {
+  if (f.type === '') {
+    return { provider: '', preset: '', consent: false, setup: 'done', ...locationPatch(f) };
+  }
+  const patch = {
+    provider: f.type,
+    preset: f.preset,
+    timeoutSec: Number(f.timeoutSec) || undefined,
+    consent: !!f.consent,
+    setup: 'done',
+    ...locationPatch(f),
+  };
+  if (f.type === 'cli') {
+    return { ...patch, cliCommand: f.cliCommand.trim(), cliArgs: argsFromText(f.cliArgsText), sendImages: false };
+  }
+  return {
+    ...patch,
+    baseUrl: String(f.baseUrl || '').trim(),
+    authStyle: f.authStyle === 'api-key' ? 'api-key' : 'bearer',
+    model: String(f.model || '').trim(),
+    sendImages: !!f.sendImages,
+    ...(f.clearKey ? { clearApiKey: true } : {}),
+    ...(String(f.apiKey || '').trim() ? { apiKey: String(f.apiKey).trim() } : {}),
+  };
+}
+
+function locationPatch(f) {
+  if (!f.locationChanged) return {};
+  return { location: { path: f.locationCustom ? String(f.locationPath).trim() : null } };
+}
+
+// --- Markdown der KI-Antwort anzeigen ---------------------------------------------
+/** Inline-Auszeichnung auf bereits maskiertem Text: `code`, **fett**, *kursiv*. Kein HTML aus der Quelle. */
+function mdInline(escaped) {
+  return escaped.split('`').map((part, i, all) => {
+    // Ein Backtick ohne Gegenstück bleibt Text.
+    if (i % 2 === 1 && i < all.length - 1) return `<code>${part}</code>`;
+    const text = i % 2 === 1 ? `\`${part}` : part;
+    return text
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![*\w])/g, '$1<em>$2</em>');
+  }).join('');
+}
+
+/**
+ * Kleiner, sicherer Markdown-Renderer für die KI-Antwort: Überschriften, Absätze, verschachtelte Listen,
+ * **fett**, *kursiv*, `code`, Trennlinie. Der Text wird zuerst maskiert; Links, Bilder und HTML gibt es nicht.
+ */
+export function renderMarkdown(source) {
+  const lines = String(source || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+  const out = [];
+  const stack = []; // offene Listen: { indent, tag }
+  let para = [];
+  const flushPara = () => {
+    if (para.length) out.push(`<p>${para.map((l) => mdInline(esc(l))).join('<br>')}</p>`);
+    para = [];
+  };
+  const closeTo = (indent) => {
+    while (stack.length && stack[stack.length - 1].indent > indent) out.push(`</li></${stack.pop().tag}>`);
+  };
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim()) { flushPara(); continue; }
+    const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    const indent = line.length - line.trimStart().length;
+    if (item) {
+      flushPara();
+      const tag = /\d/.test(item[2]) ? 'ol' : 'ul';
+      closeTo(indent);
+      const top = stack[stack.length - 1];
+      if (top && top.indent === indent && top.tag === tag) out.push('</li><li>');
+      else {
+        if (top && top.indent === indent) out.push(`</li></${stack.pop().tag}>`); // Listenart wechselt
+        out.push(`<${tag}><li>`);
+        stack.push({ indent, tag });
+      }
+      out.push(mdInline(esc(item[3])));
+      continue;
+    }
+    if (stack.length && indent > 0) { out.push(`<br>${mdInline(esc(line.trim()))}`); continue; } // Folgezeile eines Punkts
+    closeTo(-1);
+    const h = /^(#{1,6})\s+(.*)$/.exec(line.trim());
+    if (h) { flushPara(); const lv = Math.min(h[1].length + 2, 6); out.push(`<h${lv}>${mdInline(esc(h[2]))}</h${lv}>`); continue; }
+    if (/^([-*_])\1{2,}$/.test(line.trim())) { flushPara(); out.push('<hr>'); continue; }
+    para.push(line.trim());
+  }
+  flushPara();
+  closeTo(-1);
+  return out.join('');
+}
+
+// --- Einstellungen: Sprache und Standardwerte der Testläufe -------------------------
+/** Feste Sprachwahl aus den Einstellungen: 'de' | 'en' gilt dauerhaft, sonst null (Systemsprache, Kopfschalter nur bis zum Neustart). */
+export const fixedLang = (pref) => (pref === 'de' || pref === 'en' ? pref : null);
+
+export const SLOWMO_STEPS = [0, 500, 1500, 3000];
+export const DEFAULT_RUN_DEFAULTS = { use: 'last', mode: 'headless', slowMo: 0, repeatEach: 1, smokeGate: false };
+
+/** Gespeicherte Standardwerte prüfen; Ungültiges fällt auf den Standard. */
+export function parseRunDefaults(raw) {
+  const d = raw && typeof raw === 'object' ? raw : {};
+  const repeat = Math.floor(Number(d.repeatEach));
+  return {
+    use: d.use === 'fixed' ? 'fixed' : 'last',
+    mode: d.mode === 'headed' ? 'headed' : 'headless',
+    slowMo: SLOWMO_STEPS.includes(Number(d.slowMo)) ? Number(d.slowMo) : 0,
+    repeatEach: repeat >= 1 && repeat <= 20 ? repeat : 1,
+    smokeGate: d.smokeGate === true,
+  };
+}
+
+/** Weicht das Formular vom gespeicherten Stand ab? Verglichen wird nach der Prüfung (ungültige Eingaben = Standard). */
+export function runDefaultsChanged(saved, form) {
+  const a = parseRunDefaults(saved);
+  const b = parseRunDefaults(form);
+  return Object.keys(a).some((k) => a[k] !== b[k]);
+}
+
+/**
+ * Standardwerte auf den Zustand anwenden, wenn sie gelten sollen (`use: 'fixed'`). „Baselines aktualisieren“
+ * und „Baselines anderer Umgebung“ starten dann immer aus: Sie schreiben bzw. vergleichen gegen etwas anderes
+ * und dürfen nie unbemerkt aus einem früheren Lauf übernommen werden. Gibt true zurück, wenn etwas angewendet wurde.
+ */
+export function applyRunDefaults(state, defaults) {
+  if (defaults.use !== 'fixed') return false;
+  state.mode = defaults.mode;
+  state.slowMo = defaults.mode === 'headed' ? defaults.slowMo : 0;
+  state.options.repeatEach = defaults.repeatEach;
+  state.options.smokeGate = defaults.smokeGate;
+  state.options.updateSnapshots = false;
+  state.options.baselineOther = false;
+  return true;
+}

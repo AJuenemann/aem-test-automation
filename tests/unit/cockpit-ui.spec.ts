@@ -354,11 +354,11 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@uni
     await expect(page.locator('#tab-testlauf')).toBeVisible();
   });
 
-  test('Theme: Umschalter wechselt und wird nach Reload wiederhergestellt', async ({ page }) => {
+  test('Theme: Wahl in den Einstellungen wechselt und wird nach Reload wiederhergestellt', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await open(page);
+    await open(page, '#/einstellungen');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await page.locator('#theme-toggle').click();
+    await page.locator('input[name="pref-theme"][value="dark"]').check();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
