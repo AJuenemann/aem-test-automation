@@ -95,7 +95,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 166 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 170 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet

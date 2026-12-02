@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 166 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 170 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -448,6 +448,12 @@ dezent daneben. Funktionen:
   - **Aufräumen**: Läufe per Checkbox wählen, „X Einträge löschen"-Button, Bestätigungs-Dialog.
   - **Neu starten**: markierte Läufe erneut ausführen — übernimmt die originale
     Test-Auswahl, startet gegen die aktuell gewählte Umgebung.
+- **Gefilterte Tests erneut starten**: Ist in der Ergebnisansicht ein Filter aktiv (Fehlgeschlagen, Instabil,
+  Übersprungen, Bestanden), erscheint unter den Filtern der Button „N fehlgeschlagene Tests erneut starten“.
+  Er startet genau diese Tests als neuen Lauf, mit den aktuellen Einstellungen der Oberfläche und der aktuell
+  gewählten Umgebung (nicht denen des angezeigten Laufs). Jeder Test läuft einmal, auch wenn der Lauf mit
+  „Wiederholungen“ > 1 lief; der Login zählt nicht mit. Firefox-Tests lassen sich nicht mit anderen mischen
+  (Button gesperrt, Hinweis im Tooltip). Während eines Laufs ist der Button gesperrt. Bei „Alle“ erscheint er nicht.
 - **Ergebnistabelle**: Spalten Bereich · Testsuite · Test · Status · Dauer · Artefakte.
   „Bereich“ zeigt den Testbereich mit Stufe, z.B. „Basisfunktionen (L1)“.
   Fehlermeldungen sind ausklappbar, Wiederholungen (Retries) werden markiert.

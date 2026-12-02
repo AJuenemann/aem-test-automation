@@ -68,6 +68,13 @@ test.describe('Cockpit: buildReportView', { tag: '@unit' }, () => {
     expect('titleEn' in buildReportView(run([])).rows[0]).toBe(false);
   });
 
+  test('Zeile trägt die Zeile der Testdefinition (line), fehlt sie, fehlt das Feld', () => {
+    const run = (line?: number) => ({
+      suites: [{ specs: [{ title: 'T', file: 'a.spec.ts', ...(line === undefined ? {} : { line }), tests: [{ projectName: 'chromium', results: [{ status: 'passed', duration: 1 }] }] }] }],
+    });
+    expect(buildReportView(run(42)).rows[0].line).toBe(42);
+    expect('line' in buildReportView(run()).rows[0]).toBe(false);
+  });
   test('Erzeugt Zeilen mit Status, Dauer, Fehler und Attachment', () => {
     const view = buildReportView(sampleReport);
     expect(view.rows).toHaveLength(2);

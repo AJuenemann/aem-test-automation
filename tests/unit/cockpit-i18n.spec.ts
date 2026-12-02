@@ -206,7 +206,7 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
       for (const m of text.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g)) literals.add(m[1]);
     }
     // Schlüsselfamilien, die zur Laufzeit zusammengesetzt werden (z. B. `level.${tag}`).
-    const dynamic = ['level.', 'slowmo.', 'artifact.', 'blocker.', 'err.', 'status.', 'res.filter.', 'step.block.', 'lang.name.', 'tab.'];
+    const dynamic = ['level.', 'slowmo.', 'artifact.', 'blocker.', 'err.', 'status.', 'res.filter.', 'res.rerun.', 'step.block.', 'lang.name.', 'tab.'];
     const unused = Object.keys(DE).filter((k) => {
       const base = k.replace(/\.(one|other)$/, '');
       return !literals.has(k) && !literals.has(base) && !dynamic.some((p) => k.startsWith(p));

@@ -48,10 +48,10 @@ const RUN = {
 const REPORT = {
   summary: { passed: 2, failed: 1, skipped: 0, flaky: 0, total: 3, durationMs: 4200 },
   rows: [
-    { level: 'smoke', title: 'login geht', file: 'smoke.spec.ts', status: 'passed', durationMs: 900, attachments: [] },
-    { level: 'smoke', title: 'seite laden', file: 'smoke.spec.ts', status: 'failed', durationMs: 3000, retryCount: 1,
+    { level: 'smoke', title: 'login geht', file: 'smoke.spec.ts', line: 3, project: 'smoke', status: 'passed', durationMs: 900, attachments: [] },
+    { level: 'smoke', title: 'seite laden', file: 'smoke.spec.ts', line: 7, project: 'smoke', status: 'failed', durationMs: 3000, retryCount: 1,
       errorSummary: 'Timeout beim Laden', errorDetail: 'Zeile 1\nZeile 2', attachments: [{ name: 'screenshot', url: '/files/x.png' }] },
-    { level: 'smoke', title: 'ende', file: 'smoke.spec.ts', status: 'passed', durationMs: 300, attachments: [] },
+    { level: 'smoke', title: 'ende', file: 'smoke.spec.ts', line: 11, project: 'smoke', status: 'passed', durationMs: 300, attachments: [] },
   ],
 };
 
@@ -388,6 +388,29 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@uni
     await expect(rows).toHaveCount(1);
     await page.getByRole('button', { name: /^Fehlgeschlagen/ }).click();
     await expect(rows).toHaveCount(3);
+  });
+
+  test('Ergebnisse: Button startet nur die gefilterten Tests, bei „Alle" ist er verborgen', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Alle Schritte' }).click();
+    await chooseEnv(page, 'DEV');
+    await page.getByRole('tab', { name: 'Ergebnisse' }).click();
+    await page.locator('.run-entry').first().click();
+    const btn = page.locator('#res-rerun-filtered');
+    await expect(page.locator('.trow')).toHaveCount(3);
+    await expect(btn).toBeHidden();
+    await page.getByRole('button', { name: /^Fehlgeschlagen/ }).click();
+    await expect(btn).toHaveText('1 fehlgeschlagenen Test erneut starten');
+    await page.getByRole('button', { name: /^Bestanden/ }).click();
+    await expect(btn).toHaveText('2 bestandene Tests erneut starten');
+    await page.getByRole('button', { name: /^Fehlgeschlagen/ }).click();
+    await btn.click();
+    await expect.poll(() => runBodies.length).toBe(1);
+    expect(runBodies[0]).toMatchObject({
+      tests: [{ file: 'smoke.spec.ts', line: 7, title: 'seite laden' }],
+      projects: ['smoke'],
+      environment: { env: 'dev' },
+    });
   });
 
   test('Ergebnisse: früheren Lauf ansehen, während ein Lauf läuft, der aktive Lauf bleibt sichtbar', async ({ page }) => {
