@@ -34,7 +34,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 | Umgebung | DEV oder TEST (`AEM_BASE_URL`), Publish über `AEM_PUBLISH_URL`; Umgebungs-Matrix in `AGENTS.md` |
 | Spielwiesen | `/content/fhgtest` (Seiten), `/content/businesscards/fhgtest` (Visitenkarten), `/content/dam/fhgtest` (Assets, nur eigener Testordner) |
 | Testdaten | `<level>-<testslug>-<zeitstempel>-<uuid>`, Auto-Cleanup nach jedem Test |
-| Browser | Chromium (headless) |
+| Browser | Chromium (headless). Firefox (Projekt `firefox`) nur auf Anforderung (`FIREFOX=1` oder `--project=firefox`), Vorher-Stand nur für TEST |
 | Wiederholungen | lokal 1, CI 2 |
 | Nachweis | HTML-Report + Trace/Screenshot/Video bei Fehlern |
 | Bereichs-Tags | `@smoke` (Smoketest), `@level1` (Basisfunktionen), `@level2-components` (Komponenten), `@integration` (Integrationstest), `@regression` (Regressionstest), `@unit`, `@tooling`; Facette `@visual`; Einschränkung `@env:<id>` |
@@ -42,7 +42,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 
 ---
 
-## Gesamtübersicht (Stand 23.11.2026)
+## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
 und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 170 Unit-Tests. Zusätzlich laufen Smoketest und
@@ -115,6 +115,10 @@ Baseline „Newsroom" danach neu erzeugt (Reihenfolge nach Veröffentlichungsdat
 0 rot, 1 instabil (PAGE-4: `waitForURL` beim ersten Versuch im Timeout, beim zweiten grün), 20 übersprungen
 (Capture-Läufe, LDAP nur TEST, SEARCH-1 nur TEST). Lauf `5605f00e-698c-475e-96b0-b23900c56784` in `cockpit/runs/`
 (lokal, nicht im Repo). Dieser Stand ist als Git-Tag `vorher-stand-dev-20261125` gesichert.
+**Stand DEV nach dem Upgrade (30.11.2026, AEM 6.5.3.LTS, Java 21):** Erster Gesamtlauf gegen den Vorher-Stand
+(`vorher-stand-dev-20261126`): 272 grün, 26 rot, 55 übersprungen, 1 instabil (Newsroom, einzeln grün). Rot vor allem wegen
+des deaktivierten Publish-Agents auf DEV (SMOKE-10, REP-1, COMP-AUTH-1, NAV-2), der Firefox-Tests (starten nicht aus Kiro)
+und 10 Bildvergleichen ohne DEV-Baseline. Siehe `docs/DEV-nach-upgrade-20261130.md`.
 **Stand TEST 27.11.2026 (AEM 6.5.25.0):** Veröffentlichung läuft wieder (Publisher-Adresse korrigiert), Samples mit Tags
 auf Publish veröffentlicht (`docs/TEST-samples-veroeffentlicht-20261127.md`), Smoketest 13/13 grün.
 
