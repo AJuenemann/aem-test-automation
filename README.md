@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 295 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 306 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -537,8 +537,25 @@ eine eigene Ansicht (`#/ergebnisse/analyse/<Lauf-ID>`, Zurück-Link oben) mit de
 | OpenAI-kompatible API | OpenAI, Azure OpenAI, GitHub Models, Ollama, LM Studio, LiteLLM, Gateways | Adresse, Schlüssel (lokal freiwillig), Modell |
 | Programm im Terminal (CLI) | Kiro CLI, GitHub Copilot CLI, Cursor Agent, Claude Code, eigener Befehl | Befehl, Argumente |
 
-Zusätzlich: Zeitlimit, optional Screenshots (nur bei API-Diensten, standardmäßig aus), **Pflicht-Haken „Intern ist
-geklärt, dass diese Daten mit KI geteilt werden dürfen“** und der Speicherort der Angaben.
+Zusätzlich: Zeitlimit, optional Screenshots (standardmäßig aus; bei API-Diensten, bei Kiro CLI und bei Claude Code),
+**Pflicht-Haken „Intern ist geklärt, dass diese Daten mit KI geteilt werden dürfen“** und der Speicherort der Angaben.
+
+- **Screenshots bei Programmen im Terminal:** Ohne Bilder urteilt die KI nur nach Zahlen und hält fehlende Bilder leicht für
+  ein CSS-Problem. Mit dem Haken legt das Cockpit die **ganzen** Screenshots (Baseline, Aufnahme, Unterschiede) der stärksten
+  Abweichungen als Dateien in den leeren Temp-Ordner des Programms (höchstens fünf Tests, zusammen höchstens 25 MB, Namen wie
+  `t1-baseline.png`). Das Programm liest sie mit seinem Lese-Werkzeug im Arbeitsordner; Schreiben und Shell bleiben gesperrt.
+  Danach wird der Ordner gelöscht. Die Bilder gehen an den Dienst hinter dem Programm. Geprüft ist das mit **Kiro CLI**
+  (02.12.2026, `kiro-cli` 3.8.1: Lauf vom 01.12. nennt die fehlenden Bilder). **Claude Code** ist nach Dokumentation vorgesehen,
+  aber nicht getestet. **Copilot CLI** und **Cursor Agent** bekommen keine Bilder (siehe Hinweis im jeweiligen Eintrag).
+- **Regeln für die KI-Antwort (ab 02.12.2026):** Die Antwort richtet sich an Redakteure und Führungskräfte ohne Technikwissen. Der
+  Prompt verlangt Alltagssprache, nur belegte Aussagen (kein Erfinden von Ursachen, Seiten oder Zahlen), die Herkunft jeder Aussage
+  („Zu sehen“ im Screenshot, „Gemessen“ aus den Zahlen, „Vermutung“ höchstens einmal je Test), keine allgemeinen Prüflisten und höchstens
+  drei konkrete nächste Schritte. Feste Gliederung: Das Wichtigste, Was wir gesehen haben, Einordnung (Sicher ein Problem, Unklar,
+  Vermutlich harmlos), Nächste Schritte. Ohne Screenshots sagt die Antwort das zu Beginn, und die Karte weist vorab darauf hin.
+  Bei Funktionstests geht die volle Fehlermeldung mit (z. B. „Wall-Dienst antwortet mit HTTP 500, vorher 200“).
+- **Fehlerhafte Bildabrufe:** Visuelle Publish-Tests halten fehlgeschlagene Bildabrufe (Status ab 400, abgebrochene Verbindung;
+  Pfad ohne Host und Abfrage) als `failed-requests.json` am fehlgeschlagenen Test fest. Die KI-Analyse nennt sie als Beleg für
+  fehlende Bilder. Sie wirken nur für Läufe ab dem 02.12.2026.
 
 - **Datenschutz:** Gesendet werden Testnamen, Fehlermeldungen, Dateipfade der Tests, Kennzahlen und die regelbasierte
   Einschätzung, nur auf Klick auf „Mit KI analysieren“. Lokale Pfade mit Benutzernamen, Zugangsdaten in Adressen und der

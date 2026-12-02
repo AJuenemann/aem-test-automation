@@ -308,8 +308,10 @@ export function mergeSettings(current: AnalysisSettings, patch: SettingsPatch, n
   const newKey = patch.apiKey !== undefined && patch.apiKey !== '';
   if (!newKey && targetOf(next) !== targetOf(current)) next.apiKey = '';
 
-  // Bilder gehen nur an Dienste, die sie annehmen. Ein CLI bekommt nur Text.
-  if (next.provider === '' || next.provider === 'cli') next.sendImages = false;
+  // Ohne Anbieter gibt es keine Bilder. Ein CLI bekommt sie nur, wenn seine Voreinstellung `imageFiles` hat:
+  // Das prüft der Server beim Aufruf (die Einstellung kennt die Voreinstellungen nicht).
+  // Ein Wechsel des Anbietertyps nimmt die Bilder-Einwilligung nicht mit.
+  if (next.provider === '' || (next.provider !== current.provider && patch.sendImages === undefined)) next.sendImages = false;
 
   if (patch.consent === true) {
     if (next.provider === '') throw new SettingsError('settings.consentNeedsProvider', 'Ohne Anbieter gibt es nichts, wofür man einwilligen könnte.', {});

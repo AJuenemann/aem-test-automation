@@ -84,10 +84,14 @@ export interface AnalysisItem {
   evidence: Evidence;
   image?: ImageStats;
   errorSummary?: string;
+  /** Volle Meldung eines nicht visuellen Fehlers (gekürzt): nennt bei Funktionstests die Einzelbefunde. */
+  errorDetail?: string;
   /** Normalisierte Meldung: gleiche Signatur = gleiche Ursache. */
   signature: string;
   /** Anhänge als Pfade (absolut) oder URLs, je nach Aufrufer. */
   attachments: AnalysisAttachments;
+  /** Fehlerhafte Bildabrufe während des Tests (Pfad ohne Host, Status 0 = Verbindung gescheitert). */
+  failedRequests?: { path: string; status: number }[];
 }
 
 export interface AnalysisGroup {
@@ -176,6 +180,9 @@ export function pickAttachments(row: ReportRow): AnalysisAttachments {
   return out;
 }
 
+/** Zeichen der vollen Meldung, die ein Test mitführt. */
+const MAX_DETAIL = 2000;
+
 const isFailed = (row: ReportRow) => row.status === 'failed' || row.status === 'timedOut';
 
 const itemKey = (row: ReportRow) =>
@@ -233,6 +240,7 @@ export function analyzeRows(rows: ReportRow[], cfg: RulesConfig, imageStats: Map
       },
       ...(image ? { image } : {}),
       ...(row.errorSummary ? { errorSummary: row.errorSummary } : {}),
+      ...(!visual && message ? { errorDetail: message.slice(0, MAX_DETAIL) } : {}),
       // Alle Screenshot-Fehler beginnen gleich: gleiche Datei gilt hier als gleiche Quelle.
       signature: visual ? `visual: ${row.file}` : signatureOf(message),
       attachments,

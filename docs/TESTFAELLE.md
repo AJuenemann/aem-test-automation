@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 295 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 306 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -1049,15 +1049,25 @@ Sprachversionen.
 ### UNIT-ANALYSE — Fehleranalyse und KI-Option (ab 02.12.2026)
 - **Zweck**: sichert die regelbasierte Fehleranalyse, die Bildkennzahlen, die Einrichtung der KI, den KI-Aufruf, die Speicherung und den
   Bericht ab. Kein AEM, keine echte KI (HTTP- und CLI-Aufrufe laufen gegen lokale Attrappen).
-- **Dateien** (126 Fälle): `cockpit-analysis-rules.spec.ts` (13), `cockpit-analysis-image.spec.ts` (5), `cockpit-analysis-ui.spec.ts` (15),
-  `cockpit-analysis-store.spec.ts` (8), `cockpit-settings.spec.ts` (21), `cockpit-setup-ui.spec.ts` (28), `cockpit-analysis-ai.spec.ts` (21),
-  dazu +15 in `cockpit-ui-logic.spec.ts`; `cockpit-i18n.spec.ts` prüft die neuen Texte mit.
+- **Dateien** (134 Fälle): `cockpit-analysis-rules.spec.ts` (14), `cockpit-analysis-image.spec.ts` (5), `cockpit-analysis-ui.spec.ts` (15),
+  `cockpit-analysis-store.spec.ts` (8), `cockpit-settings.spec.ts` (21), `cockpit-setup-ui.spec.ts` (29), `cockpit-analysis-ai.spec.ts` (27),
+  dazu +15 in `cockpit-ui-logic.spec.ts`; `cockpit-i18n.spec.ts` prüft die neuen Texte mit. Bildabrufe: eigener Abschnitt UNIT-BILDABRUFE.
+- **Bilddateien für Programme (ab 02.12.2026)**: Dateien liegen im Arbeitsordner des Programms und sind danach weg, Dateinamen mit Pfad oder
+  Punkt am Anfang werden abgelehnt; `buildImageFiles` nimmt die fünf stärksten visuellen Tests mit Baseline und Aufnahme (Diff, wenn
+  vorhanden), erzeugt Namen `t<n>-baseline|capture|diff.png` ohne Testnamen, überspringt fehlende Dateien und Tests ohne Paar; der Prompt
+  listet nur diese Dateien in `<data>` (Marke bleibt geschlossen), nennt das Lese-Werkzeug nur dann, und `SYSTEM_PROMPT_FILES` verbietet
+  Schreiben; ohne Bilder keine Bildhinweise; Voreinstellungen: `imageFiles` nur bei `kiro-cli` und `claude-code`; Dialog: Haken bei Kiro
+  (standardmäßig aus, Wert gespeichert), nicht bei „Eigener Befehl“; Wechsel des Anbietertyps setzt die Bilder-Wahl zurück.
 - **Regeln und Kennzahlen**: Pixelzahl und Anteil aus der Playwright-Meldung; Klassen Layout, Seitengröße, Kopf/Fuß, Funktion, Baseline fehlt,
   Umgebung, Rauschen; Retry zählt einmal; gemeinsame Quelle bzw. Meldung; Anhänge nach Rolle; fehlerhafte `rules.json` wird verständlich
   gemeldet; Diff-Bild liefert Anteil, Streifen und Rechteck, Größenabweichung aus dem PNG-Kopf, defekte Dateien ergeben keine Kennzahl.
 - **Ansicht**: Button nur bei Fehlern, eigene Route mit Zurück-Link, regelbasierte Auswertung läuft beim Öffnen sofort, danach erscheint unter dem Ergebnis die KI-Analyse mit Einleitung und Button, Bildvergleich im eigenen Fenster (Button in der Kopfzeile des Tests, auch zugeklappt, bündig, ohne Auf- oder Zuklappen per Maus und Tastatur, nicht bei Tests ohne Bilder, genau dieser Test mit denselben Optionen, ohne Kopfleiste und Historie, Bildfläche folgt der Fenstergröße, kein zweites Fenster beim erneuten Klick, unbekannter Test mit Hinweis), Zoom bleibt bei Klicks außerhalb der Zoom-Schaltflächen und beim Sprachwechsel erhalten, Gruppen mit Empfehlung und Kennzahlen, Bildvergleich (nebeneinander mit
   Bildgröße und zuschaltbaren Unterschieden, Zoom in Stufen, Einpassen und Originalgröße, gemeinsames Scrollen, Schieberegler, Überblenden,
   Unterschiede, Baseline), fehlendes erwartetes Bild mit Hinweis, nicht ladbares Bild mit Hinweis, direkter Aufruf, unbekannter Lauf, Englisch.
+- **Regeln für die KI (ab 02.12.2026)**: Systemanweisung nennt Leser (Redakteure, Manager), Alltagssprache, keine internen Ursachennamen, Belege mit
+  Herkunft (Zu sehen, Gemessen, Vermutung), nichts erfinden, keine allgemeinen Prüflisten, Vorsortierung nicht maßgeblich; die Gliederung
+  mit festen Überschriften gilt je Sprache (DE und EN); ohne Bilder sagt der Prompt, dass nur Zahlen vorliegen; die volle Meldung eines
+  Funktionsfehlers bleibt erhalten (gekürzt, geschwärzt), ein Bildvergleich trägt keine.
 - **Einstellungen**: dotenv lesen und schreiben ohne fremde Zeilen anzutasten (auch CRLF, Duplikate), Einwilligung nur für das aktuelle Ziel,
   https-Pflicht, keine Zeilenumbrüche, Schlüssel nie nach außen und an sein Ziel gebunden, Host-/Origin-Prüfung, Speicherort (Standard,
   Zeigerdatei, festgelegt, nicht in ausgelieferten Ordnern), Rechte 600, atomar.
@@ -1075,6 +1085,17 @@ Sprachversionen.
   Zugangsdaten und Schlüsseln, Bildausschnitte der stärksten Abweichungen.
 - **Erwartet**: alle Fälle grün.
 ---
+
+### UNIT-BILDABRUFE — Fehlerhafte Bildabrufe (`tests/unit/failed-requests.spec.ts`, ab 02.12.2026)
+- **Zweck**: Die Fixture `publishPage` hält fehlerhafte Bildabrufe fest (`fixtures/failed-requests.ts`), die Fehleranalyse liest sie und die
+  KI-Analyse nutzt sie als Beleg für fehlende Bilder. Kein AEM (gefälschte Seite mit den Ereignissen `response` und `requestfailed`).
+- **Fälle** (3): Pfad ohne Host, Abfrage und Zugangsdaten, Bildabruf am Ressourcentyp oder am Pfad (`.img.`, Bildendung) erkannt, Skripte und
+  Dokumente nicht; nur Antworten ab 400 und gescheiterte Abrufe, je Pfad und Status einmal, höchstens 30; die Analyse liest die Datei nur am
+  fehlgeschlagenen Test, eine fehlende oder defekte Datei und falsche Einträge ergeben nichts; der Prompt nennt Pfade, Status und den Hinweis,
+  ohne Treffer fehlt der Hinweis.
+- **Nicht abgedeckt**: der Anhang selbst in einem echten Lauf (die Fixture läuft nur in AEM-Tests). Prüfung bei Gelegenheit: ein visueller
+  Test gegen DEV, der fehlschlägt, muss `failed-requests.json` in den Artefakten haben.
+- **Erwartet**: alle Fälle grün.
 
 ## Pflege
 

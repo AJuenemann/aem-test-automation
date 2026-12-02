@@ -431,7 +431,7 @@ export function buildSetupPatch(f) {
     ...locationPatch(f),
   };
   if (f.type === 'cli') {
-    return { ...patch, cliCommand: f.cliCommand.trim(), cliArgs: argsFromText(f.cliArgsText), sendImages: false };
+    return { ...patch, cliCommand: f.cliCommand.trim(), cliArgs: argsFromText(f.cliArgsText), sendImages: !!f.imageFiles && !!f.sendImages };
   }
   return {
     ...patch,

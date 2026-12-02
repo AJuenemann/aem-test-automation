@@ -202,13 +202,13 @@ test.describe('Cockpit: Einrichtung der KI-Analyse', { tag: '@unit' }, () => {
     await expect(page.locator('#ai-status')).toHaveText('Eingerichtet: Anthropic (Claude API) · modell-y');
   });
 
-  test('Programm im Terminal: Befehl und Argumente aus der Voreinstellung, Warnhinweis, keine Bilder', async ({ page }) => {
+  test('Programm im Terminal: Befehl und Argumente aus der Voreinstellung, Warnhinweis, Bilder standardmäßig aus', async ({ page }) => {
     await openFromTools(page);
     await choose(page, 'Kiro CLI');
     await expect(dialog(page).getByLabel('Befehl')).toHaveValue('kiro-cli');
     await expect(dialog(page).getByLabel('Argumente (eines pro Zeile)')).toHaveValue('chat\n--no-interactive');
     await expect(dialog(page).getByText('Ein Programm mit Schreib- oder Shell-Rechten')).toBeVisible();
-    await expect(dialog(page).getByLabel('Screenshots mitsenden (Baseline, Aufnahme, Unterschiede)')).toBeHidden();
+    await expect(dialog(page).getByLabel('Screenshots mitsenden (Baseline, Aufnahme, Unterschiede)')).not.toBeChecked();
     await expect(dialog(page).getByLabel('Adresse')).toBeHidden();
     await dialog(page).getByLabel('Intern ist geklärt, dass diese Daten mit KI geteilt werden dürfen.').check();
     await save(page);
@@ -216,6 +216,22 @@ test.describe('Cockpit: Einrichtung der KI-Analyse', { tag: '@unit' }, () => {
     const put = bodies.filter((b) => b.method === 'PUT').at(-1)!.body;
     expect(put).toMatchObject({ provider: 'cli', cliCommand: 'kiro-cli', cliArgs: ['chat', '--no-interactive'], sendImages: false, consent: true });
     expect(put).not.toHaveProperty('model');
+  });
+
+  test('Programm im Terminal: Screenshots nur bei Voreinstellungen mit Bilddateien (Kiro ja, eigener Befehl nein)', async ({ page }) => {
+    await openFromTools(page);
+    const images = dialog(page).getByLabel('Screenshots mitsenden (Baseline, Aufnahme, Unterschiede)');
+    await choose(page, 'Kiro CLI');
+    await expect(page.locator('#ai-images-hint')).toContainText('ganzen Screenshots');
+    await images.check();
+    await dialog(page).getByLabel('Intern ist geklärt, dass diese Daten mit KI geteilt werden dürfen.').check();
+    await save(page);
+    await expect(dialog(page)).toBeHidden();
+    expect(bodies.filter((b) => b.method === 'PUT').at(-1)!.body).toMatchObject({ provider: 'cli', preset: 'kiro-cli', sendImages: true });
+
+    await openFromTools(page);
+    await choose(page, 'Eigener Befehl');
+    await expect(images).toBeHidden();
   });
 
   test('Lokaler Dienst: Schlüssel ist freiwillig; Bilder nur mit eigenem Haken', async ({ page }) => {

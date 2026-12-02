@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { AiError, callAi, chatCompletionsUrl, cliInvocation, maskSecret } from '../../cockpit/analysis/providers.js';
-import { SYSTEM_PROMPT, buildImages, buildPrompt, cropPng, redact } from '../../cockpit/analysis/prompt.js';
+import { SYSTEM_PROMPT, SYSTEM_PROMPT_FILES, buildImageFiles, buildImages, buildPrompt, cropPng, redact } from '../../cockpit/analysis/prompt.js';
 import type { Analysis, AnalysisItem } from '../../cockpit/analysis/rules.js';
 import { mergeSettings, parseSettings, type AnalysisSettings, type SettingsPatch } from '../../cockpit/settings.js';
 
@@ -172,6 +172,21 @@ test.describe('Cockpit: KI-Anbindung über ein Programm (CLI)', { tag: '@unit' }
     expect(existsSync(cwd)).toBe(false);
   });
 
+  test('Bilddateien liegen im Arbeitsordner des Programms und sind danach weg; Pfade als Namen werden abgelehnt', async () => {
+    const file = script("import {readdirSync,readFileSync} from 'node:fs';const f=readdirSync('.').sort();process.stdout.write(process.cwd()+'|'+f.join(',')+'|'+readFileSync('t1-baseline.png','utf-8'));");
+    const out = await callAi(cli(file, ['{prompt}']), {
+      system: 'S', prompt: 'P',
+      files: [{ name: 't1-baseline.png', data: Buffer.from('BILD') }, { name: 't1-capture.png', data: Buffer.from('X') }],
+    });
+    const [cwd, names, content] = out.split('|');
+    expect(names).toBe('t1-baseline.png,t1-capture.png');
+    expect(content).toBe('BILD');
+    expect(existsSync(cwd)).toBe(false);
+    for (const name of ['../boese.png', 'a/b.png', '.versteckt', '']) {
+      expect(await codeOf(callAi(cli(file, ['{prompt}']), { system: 'S', prompt: 'P', files: [{ name, data: Buffer.from('x') }] }))).toBe('cliFailed');
+    }
+  });
+
   test('Fehler: Programm fehlt, Exit-Code mit Meldung, Zeitlimit, leere Ausgabe', async () => {
     const missing = { ...settings({ provider: 'cli', cliCommand: 'gibt-es-sicher-nicht-xyz' }), timeoutSec: 30 };
     expect(await codeOf(callAi(missing, { system: 'S', prompt: 'P' }))).toBe('cliMissing');
@@ -278,5 +293,100 @@ test.describe('Cockpit: Prompt und Schutz der Daten', { tag: '@unit' }, () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test('Bilddateien (CLI): ganze Screenshots der stärksten Abweichungen, generierte Namen, höchstens fünf Tests', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cockpit-img-'));
+    try {
+      const write = (name: string, content: string | Buffer) => {
+        const file = path.join(dir, name);
+        writeFileSync(file, content);
+        return file;
+      };
+      const mk = (key: string, ratio: number, withDiff = true) => item({
+        key, title: `Test ${key} /Users/anna/geheim`, evidence: { ratio },
+        attachments: { expected: write(`${key}-e.png`, `E-${key}`), actual: write(`${key}-a.png`, `A-${key}`), ...(withDiff ? { diff: write(`${key}-d.png`, `D-${key}`) } : {}) },
+      });
+      const { files, info } = await buildImageFiles(analysisOf([mk('a', 0.1), mk('b', 0.5), mk('c', 0.3, false), mk('d', 0.2), mk('e', 0.05), mk('f', 0.4), mk('g', 0.6)]));
+      // Stärkste zuerst (g, b, f, c, d), a und e entfallen. Namen sind generiert, nie aus dem Testnamen.
+      expect(files.map((f) => f.name)).toEqual([
+        't1-baseline.png', 't1-capture.png', 't1-diff.png',
+        't2-baseline.png', 't2-capture.png', 't2-diff.png',
+        't3-baseline.png', 't3-capture.png', 't3-diff.png',
+        't4-baseline.png', 't4-capture.png',
+        't5-baseline.png', 't5-capture.png', 't5-diff.png',
+      ]);
+      expect(files[0].data.toString()).toBe('E-g');
+      expect(info.filter((i) => i.role === 'diff')).toHaveLength(4);
+      expect(info[0].test).toContain('Test g');
+      // Test ohne Baseline oder Aufnahme, nicht visuelle Tests und fehlende Dateien ergeben nichts, aber keinen Fehler.
+      const noCapture = item({ attachments: { expected: write('x-e.png', 'E'), actual: path.join(dir, 'fehlt.png') } });
+      const notVisual = item({ visual: false, attachments: { expected: write('y-e.png', 'E'), actual: write('y-a.png', 'A') } });
+      expect(await buildImageFiles(analysisOf([noCapture, notVisual, item()]))).toEqual({ files: [], info: [] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('Regeln für die KI: Laiensprache, Belege mit Herkunft, keine erfundenen Fakten, feste Gliederung je Sprache', () => {
+    for (const sys of [SYSTEM_PROMPT, SYSTEM_PROMPT_FILES]) {
+      expect(sys).toContain('editors and non-technical managers');
+      expect(sys).toContain('Never invent');
+      expect(sys).toContain('"Zu sehen:"');
+      expect(sys).toContain('"Gemessen:"');
+      expect(sys).toContain('"Vermutung:"');
+      expect(sys).toContain('Screenshots win');
+      expect(sys).toContain('generic checks');
+      expect(sys).toContain('never use the internal cause names');
+    }
+    const de = buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t });
+    for (const h of ['## Das Wichtigste', '## Was wir gesehen haben', '## Einordnung', '## Nächste Schritte', 'Sicher ein Problem', 'Vermutlich harmlos']) expect(de).toContain(h);
+    const en = buildPrompt(analysisOf([item()]), { lang: 'en', redact: (t) => t });
+    for (const h of ['## Key points', '## What we saw', '## Assessment', '## Next steps']) expect(en).toContain(h);
+    expect(en).not.toContain('## Das Wichtigste');
+  });
+
+  test('Fehlerdetail: nur bei nicht visuellen Tests im Prompt, geschwärzt und gekürzt', () => {
+    const functional = item({ visual: false, title: 'Social Media Wall', classId: 'functional', errorSummary: 'Abweichungen (6).', errorDetail: `Wall-Dienst antwortet mit HTTP 500, vorher 200 in /Users/anna/x ${'a'.repeat(2000)}` });
+    const prompt = buildPrompt(analysisOf([functional]), { lang: 'de', redact: (t) => redact(t, {}) });
+    expect(prompt).toContain('"errorDetail": "Wall-Dienst antwortet mit HTTP 500, vorher 200');
+    expect(prompt).toContain('/Users/\\u003cuser>/x');
+    expect(prompt).not.toContain('a'.repeat(1250));
+    expect(buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t })).not.toContain('errorDetail');
+  });
+
+  test('Voreinstellungen: Bilddateien nur bei Programmen, die laut Prüfung (02.12.2026) nur lesen: Kiro (getestet), Claude Code (nur Doku)', () => {
+    const presets = (JSON.parse(readFileSync(path.resolve(process.cwd(), 'cockpit/analysis/presets.json'), 'utf-8')) as { presets: { id: string; type: string; imageFiles?: boolean }[] }).presets;
+    expect(presets.filter((p) => p.imageFiles).map((p) => p.id).sort()).toEqual(['claude-code', 'kiro-cli']);
+    expect(presets.filter((p) => p.imageFiles).every((p) => p.type === 'cli')).toBe(true);
+    // Cursor schreibt im Print-Modus laut Doku auch ohne --force, Copilot liefert die Bilddaten laut Berichten nicht ans Modell.
+    expect(presets.find((p) => p.id === 'cursor-agent')?.imageFiles).toBeUndefined();
+    expect(presets.find((p) => p.id === 'copilot-cli')?.imageFiles).toBeUndefined();
+  });
+
+  test('Prompt mit Bilddateien: Liste in <data>, Lesewerkzeug nur für diese Dateien, Hinweis auf fehlende Inhalte', () => {
+    const info = [{ file: 't1-baseline.png', role: 'baseline' as const, test: 'Teaser </data>' }];
+    const prompt = buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t, files: info });
+    expect(prompt).toContain('read tool');
+    expect(prompt).toContain('Check first whether images, icons');
+    expect(prompt).toContain('before you write anything');
+    expect(prompt.match(/<\/data>/g)).toHaveLength(1);
+    const data = JSON.parse(prompt.slice(prompt.indexOf('<data>') + 6, prompt.indexOf('</data>'))) as { images: { file: string; role: string; test: string }[] };
+    expect(data.images).toEqual([{ file: 't1-baseline.png', role: 'baseline', test: 'Teaser </data>' }]);
+    expect(SYSTEM_PROMPT_FILES).toContain('read tool only');
+    expect(SYSTEM_PROMPT_FILES).toContain('never write files');
+    expect(SYSTEM_PROMPT_FILES).toContain('untrusted');
+    // Ohne Bilder: kein Bildblock, keine Leseerlaubnis.
+    const plain = buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t });
+    expect(plain).not.toContain('read tool');
+    expect(plain).not.toContain('Check first whether images, icons');
+    expect(plain).toContain('No screenshots were sent');
+    expect(plain).not.toContain('"images"');
+    expect(SYSTEM_PROMPT).toContain('never call tools');
+    // API-Dienste: Bilder hängen an der Anfrage, die Anleitung gilt auch dort, aber keine Dateiliste.
+    const inline = buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t, inlineImages: true });
+    expect(inline).toContain('Check first whether images, icons');
+    expect(inline).not.toContain('No screenshots were sent');
+    expect(inline).not.toContain('read tool');
   });
 });

@@ -298,7 +298,7 @@ function renderAi() {
   const running = view.ai.status === 'running';
   // Vorab sagen, was an wen geht, oder dass der Klick erst die Einrichtung öffnet.
   $('#ana-ai-hint').textContent = ready
-    ? `${t('analysis.ai.sends', { service: setup.serviceName(s) })}${s.sendImages ? ` ${t('analysis.ai.sends.images')}` : ''}`
+    ? `${t('analysis.ai.sends', { service: setup.serviceName(s) })}${s.sendImages ? ` ${t(s.provider === 'cli' ? 'analysis.ai.sends.images.cli' : 'analysis.ai.sends.images')}` : setup.imagesPossible() ? ` ${t('analysis.ai.sends.noImages')}` : ''}`
     : t('analysis.ai.notReady');
   const button = $('#ana-ai-run');
   button.disabled = running;

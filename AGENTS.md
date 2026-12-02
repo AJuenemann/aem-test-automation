@@ -95,7 +95,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 295 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 306 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -298,6 +298,29 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   Temp-Ordner. Der Prompt trägt Daten nur als JSON zwischen `<data>`-Marken, `<` wird maskiert. Aufrufformen der CLI-Voreinstellungen
   am 02.12.2026 gegen die Herstellerdokumentation geprüft (Kiro: `chat --no-interactive` mit stdin; Copilot: `-p`; Cursor: `-p`;
   Claude Code: `-p`); GitHub Models: `https://models.github.ai/inference`. Modellnamen stehen bewusst nirgends im Code.
+- **Bilder für Programme (CLI), 02.12.2026:** Vorher bekam ein CLI nur Text, die KI hielt fehlende Bilder für CSS (Lauf `6f4e8f6f…`,
+  01.12. 18:25). Jetzt: `presets.json` Feld `imageFiles` (nur `kiro-cli`, `claude-code`), `buildImageFiles` in `prompt.ts` (ganze
+  Baseline/Aufnahme/Diff der 5 stärksten Tests, ≤ 25 MB), `AiRequest.files` schreibt sie in den Temp-cwd (`callCli`, Namen nur
+  `[\w.-]`, Ordner danach gelöscht). `SYSTEM_PROMPT_FILES` erlaubt nur das Lese-Werkzeug auf die in `images` gelisteten Dateien. Der
+  Server prüft `imageFiles` beim Aufruf (`presetOf`), die Einstellung speichert `sendImages` unabhängig davon. **Spike (Kiro CLI 3.8.1,
+  `chat --no-interactive`, Prompt per stdin):** `read` liest PNGs im cwd ohne `--trust-tools`, 8 bis 23 s, 4 bis 9 Bilder (bis 6155 px
+  Höhe, ~10 MB) gingen; mit dem Lauf vom 01.12. nannte Kiro fehlende Bilder (Teaser, Messe, Startseite) als Ursache statt CSS.
+  **Nicht getestet:** Claude Code (nur Doku und Werkzeugbeschreibung). **Ausgeschlossen:** Copilot CLI (Berichte: Bilddaten des
+  Lese-Werkzeugs erreichen das Modell nicht), Cursor Agent (Doku: Print-Modus schreibt auch ohne `--force`; der alte Hinweis im Preset
+  stimmte nicht). Vollbilder gehen an den Dienst hinter dem Programm: mehr Abfluss als bisher, steht im Hinweis des Dialogs.
+- **Regeln und Gliederung der KI-Antwort (02.12.2026, nach dem Lauf von 18:06):** Die Analyse lief mit `images=0`, weil der Haken
+  „Screenshots mitsenden“ aus war (Standard); die KI konnte nur raten. Jetzt: `SYSTEM_PROMPT` trägt die Regeln (Leser sind Redakteure und
+  Manager, Alltagssprache, keine internen Ursachennamen, Belege mit Herkunft „Zu sehen/Gemessen/Vermutung“, nichts erfinden, keine
+  allgemeinen Prüflisten, höchstens drei Schritte, ruleBasedCause ist nur Vorsortierung, Bilder gehen vor). `buildPrompt` legt Gliederung
+  und Überschriften je Sprache fest (`HEADINGS`) und sagt ohne Bilder ausdrücklich, dass nur Zahlen vorliegen. Nicht visuelle Tests tragen
+  die volle Meldung (`errorDetail`, ≤ 2000 Zeichen, im Prompt ≤ 1200): Vorher sah die KI nur „Abweichungen (6)“ statt der Einzelbefunde.
+  Die Karte „KI-Analyse“ weist vorab darauf hin, wenn Screenshots möglich, aber aus sind (`setup.imagesPossible`). Geprüft mit Kiro gegen
+  den Lauf von 18:06 (26 s): nennt fehlende Bilder je Seite, Wall-Dienst HTTP 500, fehlende Kurstreffer.
+- **Fehlerhafte Bildabrufe (02.12.2026):** `fixtures/failed-requests.ts` hört in der Fixture `publishPage` auf Bildantworten ab 400 und
+  `requestfailed` (Ressourcentyp `image` oder Pfad mit `.img.`/Bildendung), speichert Pfad ohne Host und Abfrage (≤ 30) und hängt bei
+  nicht bestandenem Test `failed-requests.json` an. `analyzeRun` liest sie (Form geprüft), der Prompt trägt `failedImageRequests`.
+  Gilt nur für Tests über `publishPage` (visuell, Fehlerseite, echte Seiten), nur für Läufe ab diesem Datum. Die Regel „Bild fehlt“ in
+  der regelbasierten Auswertung gibt es **nicht** (offen). Ursachenname `missingContent` steht nur im KI-Prompt, nicht in `rules.json`.
 - **Neue Texte** in `de.js` und `en.js`; dynamisch gebaute Schlüssel (`analysis.class.`, `analysis.band.`, `analysis.cmp.mode.`,
   `analysis.img.`, `setup.group.`) stehen als Familien in `cockpit-i18n.spec.ts`. Fehlercodes `err.settings.*` und `err.analysis.ai.*`.
 - **Nicht verändert:** AEM-Zugangsdaten und `environments.json` bleiben wie sie sind (Entscheidung 02.12.2026: nur die neue Funktion

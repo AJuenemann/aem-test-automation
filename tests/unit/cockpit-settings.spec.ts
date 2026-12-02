@@ -134,10 +134,12 @@ test.describe('Cockpit: Einstellungen der KI-Analyse', { tag: '@unit' }, () => {
     expect(mergeSettings(s, { provider: 'cli', cliCommand: 'kiro-cli' }).apiKey).toBe('');
   });
 
-  test('Bilder: nur bei Diensten, die sie annehmen; ein CLI bekommt nie Bilder', () => {
+  test('Bilder: ohne Anbieter nie; ein Wechsel des Anbietertyps nimmt die Wahl nicht mit; ein CLI kann sie ausdrücklich setzen', () => {
     expect(anthropic({ sendImages: true }).sendImages).toBe(true);
-    const cli = mergeSettings(anthropic({ sendImages: true }), { provider: 'cli', cliCommand: 'x' });
-    expect(cli.sendImages).toBe(false);
+    const wechsel = mergeSettings(anthropic({ sendImages: true }), { provider: 'cli', cliCommand: 'x' });
+    expect(wechsel.sendImages).toBe(false);
+    // Ob das Programm Bilder bekommt, entscheidet erst der Server anhand der Voreinstellung (`imageFiles`).
+    expect(mergeSettings(empty(), { provider: 'cli', cliCommand: 'x', sendImages: true }).sendImages).toBe(true);
     expect(mergeSettings(empty(), { sendImages: true }).sendImages).toBe(false);
   });
 
