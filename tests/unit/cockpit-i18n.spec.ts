@@ -179,6 +179,7 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
       'base.alt', 'warn.unreadable', 'history.report', 'headline.single', 'history.flakyCount',
       'sum.tests', 'res.row.repeat', 'cleanup.dialog.where', 'cleanup.env.pages.one', 'cleanup.env.pages.other',
       'slowmo.0', 'cleanup.toast.done', 'cleanup.toast.doneFailed', 'opt.grep', 'uimode.hint.filter',
+      'analysis.cmp.mode.expected', 'export.col.test', 'analysis.zoom.group', 'prefs.ai.seconds', 'prefs.ai.images', 'prefs.theme',
     ]);
     const unchanged = Object.keys(DE).filter((k) => DE[k] === EN[k] && !same.has(k));
     expect(unchanged, unchanged.join('\n')).toEqual([]);
@@ -206,7 +207,8 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
       for (const m of text.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g)) literals.add(m[1]);
     }
     // Schlüsselfamilien, die zur Laufzeit zusammengesetzt werden (z. B. `level.${tag}`).
-    const dynamic = ['level.', 'slowmo.', 'artifact.', 'blocker.', 'err.', 'status.', 'res.filter.', 'res.rerun.', 'step.block.', 'lang.name.', 'tab.'];
+    const dynamic = ['level.', 'slowmo.', 'artifact.', 'blocker.', 'err.', 'status.', 'res.filter.', 'res.rerun.', 'step.block.', 'lang.name.', 'tab.',
+      'analysis.class.', 'analysis.band.', 'analysis.cmp.mode.', 'analysis.img.', 'setup.group.', 'export.'];
     const unused = Object.keys(DE).filter((k) => {
       const base = k.replace(/\.(one|other)$/, '');
       return !literals.has(k) && !literals.has(base) && !dynamic.some((p) => k.startsWith(p));
@@ -349,6 +351,19 @@ async function open(page: Page, hash = '') {
   await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
 }
 
+/**
+ * Sprache wechseln wie ein Nutzer: Zahnrad → Einstellungen → Sprache, danach zurück zur vorigen Ansicht
+ * (Browser-Zurück, der Zustand der Seite bleibt erhalten).
+ */
+async function switchLang(page: Page) {
+  const next = (await page.locator('html').getAttribute('lang')) === 'de' ? 'en' : 'de';
+  await page.locator('#settings-link').click();
+  await page.locator(`input[name="pref-lang"][value="${next}"]`).check();
+  await expect(page.locator('html')).toHaveAttribute('lang', next);
+  await page.goBack();
+  await expect(page.locator('#tab-einstellungen')).toBeHidden();
+}
+
 // Deutsche Wörter, die in der englischen Oberfläche nicht mehr vorkommen dürfen.
 const GERMAN = new RegExp(
   '(?<![\\p{L}])(Testlauf|Umgebung|Ergebnisse|Werkzeuge|Läufe|Lauf|Abbrechen|Weiter|wählen|auswählen|Keine|Noch|' +
@@ -372,10 +387,11 @@ async function allTexts(page: Page): Promise<string> {
 test.describe('Cockpit i18n: Startsprache nach Systemsprache', { tag: '@unit' }, () => {
   test.describe('Englisch (en-US)', () => {
     test.use({ locale: 'en-US' });
-    test('Systemsprache Englisch -> EN, Schalter zeigt EN', async ({ page }) => {
+    test('Systemsprache Englisch -> EN, ohne Sprach- und Theme-Schalter im Kopf', async ({ page }) => {
       await open(page);
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-      await expect(page.locator('#lang-toggle')).toHaveText('EN');
+      await expect(page.locator('#lang-toggle')).toHaveCount(0);
+      await expect(page.locator('#theme-toggle')).toHaveCount(0);
       await expect(page).toHaveTitle('Test run · AEM Test Cockpit');
       await expect(page.getByRole('tab', { name: 'Test run' })).toBeVisible();
     });
@@ -389,10 +405,9 @@ test.describe('Cockpit i18n: Startsprache nach Systemsprache', { tag: '@unit' },
   });
   test.describe('Deutsch (de-AT)', () => {
     test.use({ locale: 'de-AT' });
-    test('Systemsprache Deutsch -> DE, Schalter zeigt DE', async ({ page }) => {
+    test('Systemsprache Deutsch -> DE', async ({ page }) => {
       await open(page);
       await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-      await expect(page.locator('#lang-toggle')).toHaveText('DE');
       await expect(page).toHaveTitle('Testlauf · AEM Test-Cockpit');
     });
   });
@@ -401,26 +416,17 @@ test.describe('Cockpit i18n: Startsprache nach Systemsprache', { tag: '@unit' },
 test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
   test.use({ locale: 'de-DE' });
 
-  test('Schalter sitzt links vom Theme-Schalter, wechselt DE/EN, Wahl bleibt nach Reload', async ({ page }) => {
-    await open(page);
-    const lang = page.locator('#lang-toggle');
-    const theme = page.locator('#theme-toggle');
-    const [a, b] = [await lang.boundingBox(), await theme.boundingBox()];
-    expect(a && b && a.x + a.width <= b.x).toBe(true);
-    await expect(lang).toHaveText('DE');
-    await expect(lang).toHaveAttribute('aria-label', 'Sprache wechseln (aktuell: Deutsch)');
-    await lang.click();
-    await expect(lang).toHaveText('EN');
-    await expect(lang).toHaveAttribute('aria-label', 'Change language (current: English)');
-    await expect(lang).toHaveAttribute('title', 'Change language (current: English)');
+  test('Sprache in den Einstellungen: wechselt DE/EN, die Wahl bleibt nach Reload', async ({ page }) => {
+    await open(page, '#/einstellungen');
+    await expect(page.locator('input[name="pref-lang"][value="system"]')).toBeChecked();
+    await page.locator('input[name="pref-lang"][value="en"]').check();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page).toHaveTitle('Test run · AEM Test Cockpit');
+    await expect(page).toHaveTitle('Settings · AEM Test Cockpit');
     // Die gespeicherte Wahl gewinnt gegen die Systemsprache (de-DE).
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(lang).toHaveText('EN');
-    await lang.click();
-    await expect(lang).toHaveText('DE');
+    await expect(page.locator('input[name="pref-lang"][value="en"]')).toBeChecked();
+    await page.locator('input[name="pref-lang"][value="de"]').check();
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   });
@@ -430,51 +436,36 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page).toHaveTitle('Testlauf · AEM Test-Cockpit');
     await page.getByRole('tab', { name: 'Ergebnisse' }).click();
     await expect(page).toHaveTitle('Ergebnisse · AEM Test-Cockpit');
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page).toHaveTitle('Results · AEM Test Cockpit');
     await page.getByRole('tab', { name: 'Tools' }).click();
     await expect(page).toHaveTitle('Tools · AEM Test Cockpit');
     await page.reload();
     await expect(page).toHaveTitle('Tools · AEM Test Cockpit');
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page).toHaveTitle('Werkzeuge · AEM Test-Cockpit');
   });
 
-  test('Neustart des Dienstes: die gespeicherte Sprachwahl gilt nicht mehr, es gilt die Systemsprache', async ({ page }) => {
+  test('Neustart des Dienstes: die Sprachwahl bleibt erhalten', async ({ page }) => {
     await open(page);
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    // Reload mit demselben Dienst: die Wahl bleibt.
+    serverStartId = 'srv-2'; // neue Start-Kennung = Neustart von npm run cockpit
     await page.reload();
     await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
-    await expect(page.locator('#lang-toggle')).toHaveText('EN');
-    // Neustart des Dienstes (neue Start-Kennung): zurück zur Systemsprache (de-DE).
-    serverStartId = 'srv-2';
-    await page.reload();
-    await expect(page.locator('#lang-toggle')).toHaveText('DE');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect(await page.evaluate(() => localStorage.getItem('aem-cockpit-lang'))).toBe('en');
+  });
+
+  test('„Wie das System“ folgt der Browsersprache, auch wenn vorher eine Sprache gewählt war', async ({ page }) => {
+    await page.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('aem-cockpit-lang', 'en'); localStorage.setItem('aem-cockpit-lang-server', 'alt'); } });
+    await open(page, '#/einstellungen');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    // Rest der früheren Neustart-Regel wird beim Start entfernt.
+    expect(await page.evaluate(() => localStorage.getItem('aem-cockpit-lang-server'))).toBeNull();
+    await page.locator('input[name="pref-lang"][value="system"]').check();
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-    await expect(page.locator('#sb-count')).toHaveText('Noch nichts ausgewählt');
     expect(await page.evaluate(() => localStorage.getItem('aem-cockpit-lang'))).toBeNull();
-    // Nach einer neuen Wahl gilt sie wieder für diesen Dienst.
-    await page.locator('#lang-toggle').click();
-    await page.reload();
-    await expect(page.locator('#lang-toggle')).toHaveText('EN');
-  });
-
-  test('Sprachwahl aus einer älteren Version (ohne Start-Kennung) wird beim ersten Start zurückgesetzt', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('aem-cockpit-lang', 'en'));
-    await open(page);
-    await expect(page.locator('#lang-toggle')).toHaveText('DE');
-  });
-
-  test('Der Theme-Schalter beschriftet sich in der aktiven Sprache', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'light' });
-    await open(page);
-    await expect(page.locator('#theme-toggle')).toHaveAttribute('aria-label', 'Zum dunklen Theme wechseln');
-    await page.locator('#lang-toggle').click();
-    await expect(page.locator('#theme-toggle')).toHaveAttribute('aria-label', 'Switch to dark theme');
-    await page.locator('#theme-toggle').click();
-    await expect(page.locator('#theme-toggle')).toHaveAttribute('aria-label', 'Switch to light theme');
   });
 
   test('Testlauf: Auswahl, offene Kategorie und Umgebung bleiben beim Umschalten', async ({ page }) => {
@@ -488,7 +479,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await page.locator('#env-cards .choice', { hasText: 'DEV' }).click();
     await expect(page.locator('#env-cards .choice[aria-pressed="true"] .choice-desc')).toHaveText('Entwicklung');
 
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(group.locator('.cat-title')).toHaveText('Smoke test');
     await expect(group.locator('.cat-desc')).toHaveText('Environment ready?');
     await expect(group).toHaveAttribute('open', '');
@@ -500,14 +491,14 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page.locator('#active-chips .chip').first()).toContainText('Smoke test: 1');
     await expect(page.locator('#run')).toBeEnabled();
 
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page.locator('#sb-count')).toHaveText('1 Test bereit');
     await expect(page.locator('#active-chips .chip').first()).toContainText('Smoketest: 1');
   });
 
   test('Umgebungswechsel meldet den entfernten Test in der aktiven Sprache', async ({ page }) => {
     await open(page);
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     const group = page.locator('.cat-group', { hasText: 'Integration test' });
     await group.locator('.cat-head').click();
     await group.getByRole('checkbox', { name: /LDAP-Import/ }).check();
@@ -519,7 +510,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
 
   test('Englisch: kein deutscher Anzeigetext in allen Reitern, Schritten und Dialogen', async ({ page }) => {
     await open(page);
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await page.getByRole('button', { name: 'All steps' }).click();
     await page.getByRole('tab', { name: 'Tools' }).click();
     await page.locator('#cleanup-scan').click();
@@ -536,7 +527,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await open(page);
     const texts = await allTexts(page);
     expect(texts).toContain('Testlauf vorbereiten');
-    expect(texts).toContain('Sprache wechseln');
+    expect(texts).toContain('Einstellungen');
   });
 
   test('Ergebnisse: Kernaussage, Filter, Durchlauf, Historie und Blocker wechseln die Sprache', async ({ page }) => {
@@ -547,7 +538,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page.locator('#res-blocker')).toContainText('Umgebungs-Blocker: Smoketest fehlgeschlagen (Login ok)');
     await expect(page.locator('.trow').first()).toContainText('Durchlauf 2/3');
 
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page.locator('#res-title')).toHaveText('1 of 3 tests failed');
     await expect(page.locator('#res-blocker')).toContainText('Environment blocker: Smoke test failed (Login ok)');
     await expect(page.locator('.trow').first()).toContainText('Repetition 2/3');
@@ -558,7 +549,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page.locator('#res-meta')).toContainText(RUN_START.toLocaleDateString('en-US', { dateStyle: 'medium' }));
     await expect(page.locator('.rgroup-head h3')).toHaveText('Smoke test');
 
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
     await expect(page.locator('#res-meta')).toContainText(RUN_START.toLocaleDateString('de-DE', { dateStyle: 'medium' }));
   });
@@ -567,7 +558,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await open(page, '#/ergebnisse');
     await page.locator('.run-entry .run-cb').check();
     await expect(page.locator('#runs-delete')).toHaveText('1 löschen (2,0 KB)');
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page.locator('.run-entry .run-cb')).toBeChecked();
     await expect(page.locator('#runs-delete')).toHaveText('Delete 1 (2.0 KB)');
     await expect(page.locator('#runs-rerun')).toHaveText('Run again (1)');
@@ -579,7 +570,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page.locator('.cleanup-env')).toHaveText('DEV: 1 Testseite');
     await expect(page.locator('#cleanup-result')).toContainText('Hinweis: /content/dam/fhgtest nicht lesbar (HTTP 404).');
     await page.locator('.cleanup-cb').uncheck();
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page.locator('.cleanup-env')).toHaveText('DEV: 1 test page');
     await expect(page.locator('#cleanup-result')).toContainText('Note: /content/dam/fhgtest is not readable (HTTP 404).');
     await expect(page.locator('#cleanup-result')).toContainText('Searched under /content/fhgtest.');
@@ -588,7 +579,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page.locator('.uimode-env legend')).toHaveText('Environment (UI Mode only, the test run stays unchanged)');
     // Die Umgebungswahl des UI-Mode übersteht den Sprachwechsel.
     await page.getByRole('radio', { name: 'TEST' }).check();
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page.getByRole('radio', { name: 'TEST' })).toBeChecked();
     await expect(page.locator('#open-uimode')).toBeEnabled();
   });
@@ -597,7 +588,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await open(page);
     // Deutsch: kein lang-Attribut an den Testtexten (sie erben lang="de").
     await expect(page.locator('.test-name').nth(1)).not.toHaveAttribute('lang', /.*/);
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     // Ohne englischen Namen bleibt der Text deutsch und ist so ausgezeichnet.
     await expect(page.locator('.test-name').nth(1)).toHaveText('Seite laden');
     await expect(page.locator('.test-name').nth(1)).toHaveAttribute('lang', 'de');
@@ -619,27 +610,27 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     const translated = page.locator('.trow-title > span').nth(1);
     await expect(translated).toHaveText('Login works');
     await expect(translated).not.toHaveAttribute('lang', /.*/);
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page.locator('.err-summary')).not.toHaveAttribute('lang', /.*/);
     await expect(page.locator('.trow-title > span').first()).not.toHaveAttribute('lang', /.*/);
   });
 
   test('Testnamen: englisch angezeigt und gesucht, das Original bleibt auffindbar', async ({ page }) => {
     await open(page);
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await page.locator('#catalog-search').fill('login works');
     await expect(page.locator('.test-name')).toHaveText(['Login works']);
     await page.locator('#catalog-search').fill('Login ok');
     await expect(page.locator('.test-name')).toHaveText(['Login works']);
     await page.locator('#catalog-search').fill('suite');
     await expect(page.locator('.test-name')).toHaveText(['Login works', 'Seite laden']);
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await expect(page.locator('.test-name')).toHaveText(['Login ok', 'Seite laden']);
   });
 
   test('Beenden-Dialog erscheint in der aktiven Sprache', async ({ page }) => {
     await open(page);
-    await page.locator('#lang-toggle').click();
+    await switchLang(page);
     await page.locator('#shutdown').click();
     await expect(page.locator('#confirm-title')).toHaveText('Quit application?');
     await expect(page.locator('#confirm-ok')).toHaveText('Quit');

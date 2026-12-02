@@ -18,3 +18,6 @@ cockpit/runs/
 # OS / Editor
 .DS_Store
 *.log
+
+# KI-Fehleranalyse: optionaler Ort der Einstellungen (Zeigerdatei des Cockpits)
+.cockpit-settings-location

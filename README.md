@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 170 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 295 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -294,7 +294,7 @@ Der Umschalter oben rechts wechselt zwischen „Assistent" (ein Schritt nach dem
 Laufs („2 von 6 Tests fehlgeschlagen"), Fehlschläge zuerst, Statusfilter, Details
 und Artefakte je Test sowie rechts die früheren Läufe. **Werkzeuge** enthält Aufräumen,
 Referenzbilder vergleichen und den Playwright UI-Mode. Die Oberfläche ist hell oder
-dunkel (Umschalter oben, Standard = Systemeinstellung). Links davon wechselt der Sprachschalter zwischen Deutsch und Englisch (US); angezeigt wird die aktive Sprache (`DE`/`EN`). Startsprache ist die Systemsprache (Deutsch → DE, sonst EN). Die Wahl gilt bis zum nächsten Start von `npm run cockpit` (ein Reload behält sie). Testtitel und Playwright-Texte bleiben unübersetzt. Die Farbpalette steht zentral
+dunkel und deutsch oder englisch (US). Beides wählst du in den **Einstellungen** (Zahnrad oben rechts): jeweils „Wie das System“ (Standard; Sprache: Deutsch → DE, sonst EN) oder fest. Die Wahl gilt dauerhaft, auch nach einem Neustart von `npm run cockpit`. Testtitel und Playwright-Texte bleiben unübersetzt. Die Farbpalette steht zentral
 in `cockpit/public/tokens.css`.
 
 Der Standardbrowser öffnet sich automatisch (abschaltbar via `COCKPIT_NO_OPEN=1`).
@@ -373,8 +373,8 @@ dezent daneben. Funktionen:
     Eintrag dort plus Tag an den Tests.
 - **Umgebung**: DEV/TEST aus `cockpit/environments.json`. Nach jedem Start von `npm run cockpit`
   ist **keine Umgebung vorgewählt**: Sie wird bewusst gewählt, bevor ein Lauf startet. Ein Reload
-  behält die Wahl, ein Neustart des Dienstes nicht. Die UI setzt daraus `AEM_BASE_URL`, `AEM_PUBLISH_URL` und `AEM_ENV`; **Credentials kommen weiter aus `.env`**
-  (werden nie in der UI eingegeben). Die Publish-URL steht je Preset als
+  behält die Wahl, ein Neustart des Dienstes nicht. Die UI setzt daraus `AEM_BASE_URL`, `AEM_PUBLISH_URL` und `AEM_ENV`; **AEM-Credentials kommen weiter aus `.env`**
+  (werden nie in der UI eingegeben; nur die optionalen KI-Angaben sind eingebbar, siehe „Fehleranalyse und KI-Option“). Die Publish-URL steht je Preset als
   `publishUrl` in `cockpit/environments.json` und überschreibt `AEM_PUBLISH_URL` aus
   `.env`. Fehlt `publishUrl` im Preset, gilt der Wert aus `.env`.
 - **Zuletzt verwendete Optionen**: Umgebung, Ausführungsmodus, Tempo und die
@@ -511,6 +511,59 @@ cockpit/
   categories.json    Tag -> Bereich-Mapping (erweiterbar)
   public/            Frontend (HTML/CSS/JS, kein Build-Step)
 ```
+
+## Fehleranalyse und KI-Option
+
+Ist in einem Lauf mindestens ein Test fehlgeschlagen, zeigt die Ergebnisseite den Button **Fehleranalyse**. Er öffnet
+eine eigene Ansicht (`#/ergebnisse/analyse/<Lauf-ID>`, Zurück-Link oben) mit den fehlgeschlagenen Tests:
+
+- **Ursachengruppen** (regelbasiert, ohne KI): Layout-Abweichung, Seitengröße geändert, Änderung in Kopf- oder
+  Fußbereich, Funktionsfehler, Baseline fehlt, Umgebung, Rauschen. Jede Gruppe nennt eine Empfehlung. Die Regeln stehen in
+  `cockpit/analysis/rules.json` (Reihenfolge = Priorität, Schwellen und Muster anpassbar, wirkt ohne Neustart).
+- **Kennzahlen** je visuellem Fehler: Pixelanteil gegen die Toleranz, Lage der Abweichung (oben, Mitte, unten), Bereich und
+  Bildgrößen. Sie stammen aus Fehlertext und Diff-Bild.
+- **Bildvergleich**: Standard ist **nebeneinander** (Baseline erwartet, Aufnahme tatsächlich, jeweils mit Bildgröße; die Unterschiede lassen sich als dritte Spalte dazuschalten). Dazu Schieberegler, Überblenden und Einzelansichten. **Zoom** für alle Darstellungen (− / + in Stufen von 25 bis 400 %, Einpassen, Originalgröße), beide Felder scrollen gemeinsam. Alles per Tastatur bedienbar. Fehlt das erwartete Bild oder lässt es sich nicht laden, steht ein Hinweis statt einer leeren Fläche.
+
+**Ablauf.** Beim Öffnen der Ansicht läuft die regelbasierte Auswertung sofort (lokal, ohne KI, es werden keine Daten versendet). Unter dem Ergebnis steht die Karte **KI-Analyse** mit einem kurzen Einleitungssatz, einem Hinweis, was an welchen Dienst geht, und dem Button **KI-Analyse starten**. Erst dieser Klick befragt die KI. Ist sie noch nicht eingerichtet, öffnet der Klick zuerst die Einrichtung. Schon gespeicherte KI-Auswertungen des Laufs stehen sofort bereit.
+
+**Bildvergleich im eigenen Fenster.** Jeder Test mit Bildern hat in seiner Kopfzeile (neben dem Prozentwert) „In eigenem Fenster öffnen“, auch im zugeklappten Zustand. Das Fenster zeigt genau diesen Test mit denselben Optionen (nebeneinander, Unterschiede, Schieberegler, Überblenden, Zoom) und Kennzahlen. Es hat keine Kopfleiste und Historie, ist frei in der Größe änderbar und die Bildfläche nutzt die Fensterhöhe (`#/ergebnisse/vergleich/<id>?item=<Test>`). Berechnet wird dafür nur dieser eine Test. Ein zweiter Klick auf denselben Test holt das Fenster nach vorn. Blockiert der Browser das Fenster, erscheint ein Hinweis: Pop-ups für `cockpit.localhost` bzw. `localhost` erlauben.
+
+**KI-Option (zuschaltbar).** Die **Einstellungen** (Zahnrad im Kopf, `#/einstellungen`) haben drei Bereiche: **Darstellung und Sprache** (Theme und Sprache; im Kopf gibt es dafür keine Schalter mehr, die Wahl gilt dauerhaft), **Standardwerte für Testläufe** (zuletzt verwendete Werte oder feste Standardwerte für Ausführung, Tempo, Wiederholungen und Smoketest; „Baselines aktualisieren“ startet dann immer aus) und **KI-Analyse**. Die KI-Karte zeigt die gespeicherten Angaben (Dienst, Adresse, Modell, Schlüssel nur maskiert, Screenshots, Zeitlimit, Einwilligung, Speicherort). **Bearbeiten** öffnet die Einrichtung, **Einwilligung widerrufen** schaltet die KI aus. Beim allerersten Start öffnet sich die Einrichtung von selbst, „Später“ überspringt sie. Nichts davon steht im Code: Voreinstellungen liegen in
+`cockpit/analysis/presets.json` und sind erweiterbar.
+
+| Typ | Beispiele | Der Dialog fragt |
+|---|---|---|
+| Anthropic-API | Claude | Schlüssel, Modell |
+| OpenAI-kompatible API | OpenAI, Azure OpenAI, GitHub Models, Ollama, LM Studio, LiteLLM, Gateways | Adresse, Schlüssel (lokal freiwillig), Modell |
+| Programm im Terminal (CLI) | Kiro CLI, GitHub Copilot CLI, Cursor Agent, Claude Code, eigener Befehl | Befehl, Argumente |
+
+Zusätzlich: Zeitlimit, optional Screenshots (nur bei API-Diensten, standardmäßig aus), **Pflicht-Haken „Intern ist
+geklärt, dass diese Daten mit KI geteilt werden dürfen“** und der Speicherort der Angaben.
+
+- **Datenschutz:** Gesendet werden Testnamen, Fehlermeldungen, Dateipfade der Tests, Kennzahlen und die regelbasierte
+  Einschätzung, nur auf Klick auf „Mit KI analysieren“. Lokale Pfade mit Benutzernamen, Zugangsdaten in Adressen und der
+  Schlüssel werden vorher entfernt. Ohne Einwilligung für das **aktuelle** Ziel läuft keine Anfrage (der Dienst erzwingt das,
+  nicht nur die Oberfläche). Wechseln Dienst, Adresse oder Befehl, erlischt die Einwilligung und der gespeicherte Schlüssel.
+  Vor dem Einsatz firmenintern klären, ob diese Daten an den gewählten Dienst gehen dürfen.
+- **Speicherort:** Standard ist die `.env` im Projekt (nur `ANALYSIS_*`-Zeilen, alles andere bleibt unverändert, Rechte 600).
+  Alternativ ein eigener Pfad im Dialog (merkt sich die ignorierte Zeigerdatei `.cockpit-settings-location`) oder die
+  Umgebungsvariable `COCKPIT_SETTINGS_FILE` (legt den Ort fest). Der Dialog warnt, wenn die Datei im Projekt liegt, aber nicht
+  in `.gitignore` steht. Auf einem neuen Rechner genügt der Dialog, eine Datei von Hand ist nicht nötig. Die AEM-Zugangsdaten
+  bleiben unverändert in der `.env`.
+- **Schlüssel** verlassen den Dienst nie (der Browser sieht nur `••••1234`), und er bindet sich an sein Ziel.
+- **CLI-Programme** laufen ohne Shell, in einem leeren Temp-Ordner und mit Zeitlimit. Fehlermeldungen und Seiteninhalte sind
+  nicht vertrauenswürdig (Prompt-Injection): Der Prompt trennt Daten von der Aufgabe. Trotzdem nur Aufrufe verwenden, die keine
+  Werkzeuge freigeben (keine Optionen wie `--trust-all-tools`, `--allow-all`, `--force`).
+- **Zugriffsschutz:** Die Einstellungs- und KI-Endpunkte antworten nur auf Anfragen vom eigenen Rechner (Host und Origin
+  `localhost`, `127.0.0.1`, `[::1]`, `*.localhost`).
+- Die KI-Antwort ist ein Hinweis, keine Feststellung. Gegen Unterschiede und Trace prüfen. Sie erscheint formatiert
+  (Überschriften, Listen, Fettdruck).
+- **Dauerhaft gespeichert:** Jede KI-Auswertung liegt am Testlauf (`cockpit/runs/<id>/analysis-ai.json`, neueste zuerst, höchstens
+  50) mit Zeitpunkt, Dienst, Modell, Bildanzahl und Stand der regelbasierten Auswertung. Die Ansicht zeigt sie in jedem Modus,
+  die Historie markiert Läufe mit „n KI-Auswertung(en)“. Löscht man den Lauf, verschwinden sie mit.
+- **Download:** „Als Markdown herunterladen“ liefert einen Bericht (`fehleranalyse_<umgebung>_<JJJJMMTT-HHMM>_<id>.md`) mit
+  Kopfdaten, den Ursachengruppen samt Tabelle und allen gespeicherten KI-Auswertungen. Lokale Pfade sind geschwärzt. Die Sprache
+  folgt der Oberfläche.
 
 ## Testfälle
 

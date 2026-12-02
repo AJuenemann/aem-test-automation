@@ -1,0 +1,438 @@
+import { test, expect, type Page } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { PNG } from 'pngjs';
+
+/**
+ * Browser-Tests der Fehleranalyse gegen einen kleinen lokalen Server (wie cockpit-ui.spec.ts):
+ * Er liefert cockpit/public aus und beantwortet /api/* mit festen Daten. Kein AEM, kein echter Lauf.
+ */
+const PUBLIC = path.resolve(process.cwd(), 'cockpit/public');
+const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+
+const FAIL_ID = '11111111-1111-4111-8111-111111111111';
+const OK_ID = '33333333-3333-4333-8333-333333333333';
+const NEW_ID = '44444444-4444-4444-8444-444444444444';
+const NOEXP_ID = '55555555-5555-4555-8555-555555555555';
+const MISSING_ID = '66666666-6666-4666-8666-666666666666';
+
+const CATALOG = {
+  groups: [{ label: 'Smoketest', description: 'x', files: [{ label: 'Smoke', file: 'smoke.spec.ts', tests: [{ title: 'Login geht', file: 'smoke.spec.ts', line: 3, projects: ['smoke'], tags: ['smoke'] }] }] }],
+};
+const run = (id: string, status: string, failed: number, startedAt: string) => ({
+  id, status, startedAt, environment: 'DEV (Entwicklung)', sizeBytes: 1,
+  summary: { passed: 3 - failed, failed, skipped: 0, flaky: 0, total: 3 },
+  settings: { headed: false, slowMo: 0, repeatEach: 1, workers: 1, smokeGate: false, updateSnapshots: false },
+  originalRequest: { tests: [{ file: 'smoke.spec.ts', line: 3, title: 'Login geht' }] },
+});
+const RUNS = [run(FAIL_ID, 'failed', 1, new Date().toISOString()), run(OK_ID, 'passed', 0, new Date(Date.now() - 60_000).toISOString())];
+const report = (failed: number) => ({
+  summary: { passed: 3 - failed, failed, skipped: 0, flaky: 0, total: 3, durationMs: 100 },
+  rows: [{ level: 'smoke', title: 'x', file: 'smoke.spec.ts', line: 3, project: 'smoke', status: failed ? 'failed' : 'passed', durationMs: 10, attachments: [] }],
+});
+
+const visualItem = (key: string, title: string, snapshot: string, ratio: number) => ({
+  key, title, file: 'components/visual-publish.spec.ts', project: 'chromium', suite: '', classId: 'layout', ruleIndex: 5, visual: true, snapshot,
+  evidence: { pixels: 974189, ratio, tolerance: 0.02 },
+  image: {
+    sizeMismatch: false, expected: { width: 1280, height: 3904 }, actual: { width: 1280, height: 3904 }, diffRatio: ratio,
+    bands: { top: 0.22, middle: 0.76, bottom: 0.02 }, bbox: { x: 0, y: 43, width: 1280, height: 3751 },
+  },
+  signature: 'visual: components/visual-publish.spec.ts',
+  attachments: { expected: '/img/expected.png', actual: '/img/actual.png', diff: '/img/diff.png' },
+});
+const ANALYSIS = {
+  failed: 3,
+  groups: [
+    {
+      classId: 'layout',
+      items: [visualItem('a', 'gerenderte seite "teaser"', 'teaser.png', 0.2), visualItem('b', 'gerenderte seite "messe"', 'tradefair.png', 0.07)],
+      sharedSignature: { signature: 'visual: components/visual-publish.spec.ts', count: 2 },
+    },
+    {
+      classId: 'functional',
+      items: [{
+        key: 'c', title: 'kurssuche: treffer', file: 'regression/course.spec.ts', project: 'chromium', suite: '', classId: 'functional', ruleIndex: 6, visual: false,
+        evidence: {}, errorSummary: 'TimeoutError: locator.click: Timeout 5000ms exceeded.', signature: 'TimeoutError', attachments: { trace: '/files/runs/x/trace.zip' },
+      }],
+    },
+  ],
+};
+
+const oneItem = (attachments: Record<string, string>) => ({
+  failed: 1,
+  groups: [{ classId: 'layout', items: [{ ...visualItem('x', 'seite ohne baseline', 'x.png', 0.1), attachments }] }],
+});
+const png = (rgb: [number, number, number]) => {
+  const p = new PNG({ width: 20, height: 40 });
+  for (let i = 0; i < p.data.length; i += 4) { p.data[i] = rgb[0]; p.data[i + 1] = rgb[1]; p.data[i + 2] = rgb[2]; p.data[i + 3] = 255; }
+  return PNG.sync.write(p);
+};
+const IMAGES: Record<string, Buffer> = { '/img/expected.png': png([255, 255, 255]), '/img/actual.png': png([128, 128, 128]), '/img/diff.png': png([255, 0, 0]) };
+
+let server: Server;
+let base = '';
+/** Wie oft die Auswertung berechnet wurde (GET /analysis). */
+let analysisCalls = 0;
+test.beforeAll(async () => {
+  server = createServer(async (req, res) => {
+    const url = new URL(req.url || '/', 'http://x');
+    const json = (data: unknown, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (IMAGES[url.pathname]) { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(IMAGES[url.pathname]); }
+    switch (url.pathname) {
+      case '/api/tests': return json(CATALOG);
+      case '/api/environments': return json({ environments: [{ id: 'dev', label: 'DEV (Entwicklung)', env: 'dev', baseUrl: 'https://dev.example' }], serverStartId: 's' });
+      case '/api/runs': return json({ runs: RUNS, totalSizeBytes: 2 });
+      case '/api/status': return json({});
+      case '/api/preview': return json({ preview: 'x' });
+      case '/api/baselines': return json({ environments: [], entries: [] });
+      case `/api/run/${FAIL_ID}/report`: return json(report(1));
+      case `/api/run/${OK_ID}/report`: return json(report(0));
+      case `/api/run/${FAIL_ID}/analysis/saved`:
+      case `/api/run/${OK_ID}/analysis/saved`:
+      case `/api/run/${NOEXP_ID}/analysis/saved`:
+      case `/api/run/${MISSING_ID}/analysis/saved`:
+      case `/api/run/${NEW_ID}/analysis/saved`: return json({ saved: [] });
+      case `/api/run/${FAIL_ID}/analysis`: {
+        analysisCalls++;
+        const only = url.searchParams.get('item');
+        if (only === null) return json(ANALYSIS);
+        // Nur dieser Test: andere Bilder werden nicht berechnet.
+        const all: { key: string; classId: string }[] = ANALYSIS.groups.flatMap((g) => g.items as { key: string; classId: string }[]);
+        const items = all.filter((i) => i.key === only);
+        return json({ failed: items.length, groups: items.length ? [{ classId: items[0].classId, items }] : [] });
+      }
+      case `/api/run/${OK_ID}/analysis`: analysisCalls++; return json({ failed: 0, groups: [] });
+      case `/api/run/${NOEXP_ID}/analysis`: analysisCalls++; return json(oneItem({ actual: '/img/actual.png', diff: '/img/diff.png' }));
+      case `/api/run/${MISSING_ID}/analysis`: analysisCalls++; return json(oneItem({ expected: '/img/fehlt.png', actual: '/img/actual.png', diff: '/img/diff.png' }));
+      case `/api/run/${NEW_ID}/analysis`: analysisCalls++; return json({ error: 'Kein Report für diesen Lauf.', code: 'report.missing' }, 404);
+      default: {
+        const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+        const abs = path.resolve(PUBLIC, rel);
+        if (!abs.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
+        try {
+          const body = await fs.readFile(abs);
+          res.writeHead(200, { 'content-type': MIME[path.extname(abs)] || 'application/octet-stream' });
+          return res.end(body);
+        } catch { res.writeHead(404); return res.end(); }
+      }
+    }
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const addr = server.address();
+  base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+});
+test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+test.beforeEach(() => { analysisCalls = 0; });
+
+/** Die regelbasierte Auswertung läuft beim Öffnen von selbst: warten, bis sie fertig ist (Ergebnis, Hinweis oder Fehler). */
+const start = (page: Page) => expect(page.locator('#ana-status')).not.toContainText(/Analyse wird erstellt|Building the analysis/);
+
+async function open(page: Page, hash = '') {
+  await page.goto(`${base}/${hash}`);
+  await expect(page.locator('.cat-group')).toHaveCount(1);
+}
+
+test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
+  test.use({ locale: 'de-DE' });
+
+  test('Button erscheint nur bei fehlgeschlagenen Tests und führt zur eigenen Route mit Zurück-Link', async ({ page }) => {
+    await open(page, '#/ergebnisse');
+    await page.locator('.run-entry').nth(1).click(); // bestandener Lauf
+    await expect(page.locator('#res-view')).toBeVisible();
+    await expect(page.locator('#open-analysis')).toBeHidden();
+
+    await page.locator('.run-entry').first().click(); // fehlgeschlagener Lauf
+    const button = page.getByRole('link', { name: 'Fehleranalyse' });
+    await expect(button).toBeVisible();
+    await button.click();
+    await expect(page).toHaveURL(new RegExp(`#/ergebnisse/analyse/${FAIL_ID}$`));
+    await expect(page.locator('#res-analysis')).toBeVisible();
+    await expect(page.locator('#res-view')).toBeHidden();
+    await start(page);
+    await expect(page.locator('#ana-meta')).toHaveText('3 fehlgeschlagene Tests in 2 Ursachengruppen');
+    await expect(page.locator('#history')).toBeVisible(); // Historie bleibt daneben sichtbar
+
+    await page.getByRole('link', { name: 'Zurück zu den Ergebnissen' }).click();
+    await expect(page.locator('#res-analysis')).toBeHidden();
+    await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
+  });
+
+  test('Gruppen nennen Ursache, Empfehlung, gemeinsame Quelle und Kennzahlen', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    const layout = page.locator('.agroup[data-class="layout"]');
+    await expect(layout.getByRole('heading', { name: 'Layout-Abweichung' })).toBeVisible();
+    await expect(layout).toContainText('Empfehlung:');
+    await expect(layout).toContainText('2 Bildvergleiche aus derselben Testdatei: components/visual-publish.spec.ts');
+    await layout.locator('summary').first().click();
+    const facts = layout.locator('.akv').first();
+    await expect(facts).toContainText('20 % der Fläche, Toleranz 2 % · 974.189 Pixel');
+    await expect(facts).toContainText('Überwiegend in der Mitte (76 %)');
+    await expect(facts).toContainText('Ab Zeile 43, 3.751 Pixel hoch');
+    await expect(facts).toContainText('Baseline 1280 × 3904, Aufnahme 1280 × 3904');
+
+    const functional = page.locator('.agroup[data-class="functional"]');
+    // Der einzige Test der Gruppe ist bei höchstens drei Fehlern schon aufgeklappt.
+    await expect(functional.locator('details')).toHaveAttribute('open', '');
+    await expect(functional.locator('.err-summary')).toContainText('TimeoutError');
+    await expect(functional.getByRole('link', { name: 'Trace' })).toHaveAttribute('href', /trace\.playwright\.dev/);
+    await expect(functional.locator('.cmp')).toHaveCount(0);
+  });
+
+  test('Beim Öffnen läuft die regelbasierte Auswertung sofort, danach erscheint die KI-Analyse mit Einleitung und Button', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await expect(page.locator('.agroup')).toHaveCount(2);
+    expect(analysisCalls).toBe(1);
+    await expect(page.getByRole('radio')).toHaveCount(0); // keine Auswahl mehr
+    const card = page.locator('#ana-ai');
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'KI-Analyse' })).toBeVisible();
+    await expect(card).toContainText('Optional kann eine KI die Ergebnisse oben zusätzlich einordnen');
+    await expect(card.getByRole('button', { name: 'KI-Analyse starten' })).toBeEnabled();
+    // Die KI-Karte steht unter den Ergebnissen.
+    const [groups, ai] = [await page.locator('#ana-groups').boundingBox(), await card.boundingBox()];
+    expect(groups && ai && ai.y > groups.y + groups.height - 1).toBe(true);
+    await expect(page.getByRole('link', { name: 'Als Markdown herunterladen' })).toBeVisible();
+  });
+
+  test('Eigenes Fenster: Der Button sitzt am Bildvergleich, nicht im Kopf, und öffnet genau diesen Test mit denselben Optionen', async ({ page, context }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    await expect(page.locator('.ana-head').getByRole('button', { name: 'In eigenem Fenster öffnen' })).toHaveCount(0);
+    const second = page.locator('.agroup[data-class="layout"] details').nth(1); // „messe“
+    // Der Button sitzt in der Kopfzeile des Tests (neben dem Prozentwert) und geht auch zugeklappt.
+    const button = second.locator('summary').getByRole('button', { name: 'In eigenem Fenster öffnen' });
+    await expect(second).not.toHaveAttribute('open', '');
+    await expect(button).toBeVisible();
+    const [b, badge] = [await button.boundingBox(), await second.locator('summary .badge').boundingBox()];
+    expect(b && badge && b.x + b.width <= badge.x && Math.abs((b.y + b.height / 2) - (badge.y + badge.height / 2)) < 6).toBe(true);
+    await expect(second.locator('.cmp-bar [data-popout-compare]')).toHaveCount(0);
+    // Alle Fenster-Schaltflächen einer Gruppe stehen bündig, auch bei unterschiedlich langen Prozentwerten.
+    const xs = await page.locator('.agroup[data-class="layout"] .cmp-popout').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
+    expect(new Set(xs).size).toBe(1);
+    // Funktionsfehler ohne Bilder haben keinen Button.
+    await expect(page.locator('.agroup[data-class="functional"] [data-popout-compare]')).toHaveCount(0);
+    const [popup] = await Promise.all([context.waitForEvent('page'), button.click()]);
+    await expect(second).not.toHaveAttribute('open', ''); // der Klick klappt nicht nebenbei auf
+    await popup.waitForLoadState('domcontentloaded');
+    expect(popup.url()).toContain(`#/ergebnisse/vergleich/${FAIL_ID}?item=`);
+    await expect(popup.locator('html')).toHaveClass(/popup/);
+    // Nur dieser eine Test, nur sein Vergleich: kein Auswahl- und Startbereich, keine Gruppen, keine Kopfleiste, keine Historie.
+    await expect(popup.locator('#cmpv-title')).toHaveText('Gerenderte seite "messe"');
+    await expect(popup.locator('#cmpv-meta')).toHaveText('components/visual-publish.spec.ts · tradefair.png');
+    await expect(popup).toHaveTitle(/Bildvergleich: gerenderte seite "messe" · AEM Test-Cockpit/);
+    await expect(popup.locator('.agroup')).toHaveCount(0);
+    await expect(popup.locator('#res-analysis')).toBeHidden();
+    await expect(popup.locator('.topbar')).toBeHidden();
+    await expect(popup.locator('#history')).toBeHidden();
+    await expect(popup.getByRole('button', { name: 'In eigenem Fenster öffnen' })).toBeHidden();
+    // Dieselben Optionen: nebeneinander mit Bildgröße, Unterschiede, Zoom, Darstellungen.
+    const cmp = popup.locator('#cmpv-body .cmp');
+    await expect(cmp).toHaveAttribute('data-mode', 'side');
+    await expect(cmp.locator('.cmp-pane:visible')).toHaveCount(2);
+    await expect(cmp.locator('.cmp-pane figcaption').first()).toHaveText('Baseline (erwartet) · 1280 × 3904');
+    await cmp.getByLabel('Unterschiede daneben zeigen').check();
+    await expect(cmp.locator('.cmp-pane:visible')).toHaveCount(3);
+    await cmp.getByRole('button', { name: 'Vergrößern' }).click();
+    await expect(cmp.locator('.cmp-zoom-value')).toHaveText('150 %');
+    await cmp.getByRole('button', { name: 'Schieberegler' }).click();
+    await expect(cmp.getByRole('slider')).toBeEnabled();
+    // Die Fenstergröße ist frei: Die Bildfläche nutzt die Höhe des Fensters.
+    await popup.setViewportSize({ width: 1000, height: 900 });
+    const tall = await cmp.locator('.cmp-stage').boundingBox();
+    await popup.setViewportSize({ width: 1000, height: 560 });
+    const small = await cmp.locator('.cmp-stage').boundingBox();
+    expect(tall && small && tall.height > small.height).toBe(true);
+    // Das Hauptfenster bleibt unberührt, ein zweiter Klick öffnet kein weiteres Fenster.
+    await expect(page.locator('.agroup')).toHaveCount(2);
+    const pages = context.pages().length;
+    await button.press('Enter'); // per Tastatur, ebenfalls ohne Auf- oder Zuklappen
+    await page.waitForTimeout(400);
+    await expect(second).not.toHaveAttribute('open', '');
+    expect(context.pages().length).toBe(pages);
+  });
+
+  test('Sprachwechsel zeichnet neu, aber Zoom, Darstellung und Unterschiede bleiben erhalten', async ({ page }) => {
+    await page.goto(`${base}/#/ergebnisse/vergleich/${FAIL_ID}?item=${encodeURIComponent('a')}`);
+    const cmp = page.locator('#cmpv-body .cmp');
+    await expect(cmp).toBeVisible();
+    await cmp.getByLabel('Unterschiede daneben zeigen').check();
+    await cmp.getByRole('button', { name: 'Vergrößern' }).click();
+    await cmp.getByRole('button', { name: 'Vergrößern' }).click();
+    await expect(cmp.locator('.cmp-zoom-value')).toHaveText('200 %');
+    // Sprache in einer anderen Registerkarte geändert und hier übernommen (zeichnet die Texte neu): wie die Einstellungen es tun.
+    await page.evaluate(async (url) => { const core = await import(url); core.emit('pref-lang', { value: 'en' }); }, '/js/core.js');
+    await expect(page.locator('#cmpv-body .cmp-zoom-value')).toHaveText('200 %');
+    await expect(page.locator('#cmpv-body .cmp-pane:visible')).toHaveCount(3);
+    await expect(page.locator('#cmpv-body .cmp-pane figcaption').first()).toContainText('Baseline (expected)');
+  });
+
+  test('Eigenes Fenster: unbekannter Test zeigt einen Hinweis statt einer leeren Seite', async ({ page }) => {
+    await page.goto(`${base}/#/ergebnisse/vergleich/${FAIL_ID}?item=${encodeURIComponent('gibt|es|nicht|')}`);
+    await expect(page.locator('#cmpv-status .banner-fail')).toHaveText('Zu diesem Test gibt es in diesem Lauf keinen Bildvergleich.');
+    await expect(page.locator('#cmpv-body')).toBeHidden();
+  });
+
+  test('Bildvergleich: Standard ist nebeneinander mit Baseline und Aufnahme samt Größe, Unterschiede lassen sich dazuschalten', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    const item = page.locator('.agroup[data-class="layout"] details').first();
+    await item.locator('summary').click();
+    const cmp = item.locator('.cmp');
+    await expect(cmp).toHaveAttribute('data-mode', 'side');
+    await expect(cmp.getByRole('button', { name: 'Nebeneinander' })).toHaveAttribute('aria-pressed', 'true');
+    const panes = cmp.locator('.cmp-pane:visible');
+    await expect(panes).toHaveCount(2);
+    await expect(panes.nth(0).locator('figcaption')).toHaveText('Baseline (erwartet) · 1280 × 3904');
+    await expect(panes.nth(1).locator('figcaption')).toHaveText('Aufnahme (tatsächlich) · 1280 × 3904');
+    await expect(panes.nth(0).locator('img')).toBeVisible();
+    await expect(panes.nth(1).locator('img')).toBeVisible();
+    // Nebeneinander: genau zwei Spalten gleicher Breite
+    const [a, b] = [await panes.nth(0).boundingBox(), await panes.nth(1).boundingBox()];
+    expect(a && b && Math.abs(a.width - b.width) < 2 && b.x > a.x + a.width - 1).toBe(true);
+    await expect(cmp.getByRole('slider')).toBeDisabled();
+    await cmp.getByLabel('Unterschiede daneben zeigen').check();
+    await expect(cmp.locator('.cmp-pane:visible')).toHaveCount(3);
+    await expect(cmp.locator('.cmp-pane:visible').nth(2).locator('figcaption')).toHaveText('Unterschiede');
+    await cmp.getByLabel('Unterschiede daneben zeigen').uncheck();
+    await expect(cmp.locator('.cmp-pane:visible')).toHaveCount(2);
+  });
+
+  test('Klicks im Vergleich außerhalb der Zoom-Schaltflächen ändern den Zoom nicht', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    const item = page.locator('.agroup[data-class="layout"] details').first();
+    await item.locator('summary').click();
+    const cmp = item.locator('.cmp');
+    await cmp.getByRole('button', { name: 'Vergrößern' }).click();
+    await expect(cmp.locator('.cmp-zoom-value')).toHaveText('150 %');
+    await cmp.getByLabel('Unterschiede daneben zeigen').check();
+    await cmp.locator('.cmp-pane figcaption').first().click();
+    await cmp.locator('.cmp-zoom-value').click();
+    await expect(cmp.locator('.cmp-zoom-value')).toHaveText('150 %');
+  });
+
+  test('Zoom: Stufen, Einpassen, Originalgröße, beide Bilder zoomen gemeinsam und scrollen gemeinsam', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    const item = page.locator('.agroup[data-class="layout"] details').first();
+    await item.locator('summary').click();
+    const cmp = item.locator('.cmp');
+    const value = cmp.locator('.cmp-zoom-value');
+    const zoomVar = () => cmp.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--zoom'));
+    await expect(value).toHaveText('Einpassen');
+    await cmp.getByRole('button', { name: 'Vergrößern' }).click();
+    await expect(value).toHaveText('150 %');
+    expect(await zoomVar()).toBe('150%');
+    const imgs = cmp.locator('.cmp-scroll img');
+    const [w0, w1] = [await imgs.nth(0).boundingBox(), await imgs.nth(1).boundingBox()];
+    expect(w0 && w1 && Math.abs(w0.width - w1.width) < 2).toBe(true);
+    for (let i = 0; i < 3; i++) await cmp.getByRole('button', { name: 'Vergrößern' }).click();
+    await expect(value).toHaveText('400 %');
+    await expect(cmp.getByRole('button', { name: 'Vergrößern' })).toBeDisabled();
+    // Gemeinsames Scrollen
+    const panes = cmp.locator('.cmp-scroll');
+    await panes.nth(0).evaluate((el) => { el.scrollTop = 200; el.scrollLeft = 50; });
+    await expect.poll(() => panes.nth(1).evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+    await expect.poll(() => panes.nth(1).evaluate((el) => el.scrollLeft)).toBeGreaterThan(20);
+    await cmp.getByRole('button', { name: 'Verkleinern' }).click();
+    await expect(value).toHaveText('300 %');
+    await cmp.getByRole('button', { name: 'Originalgröße' }).click();
+    await expect(value).toHaveText('Originalgröße');
+    expect(await zoomVar()).toBe('auto');
+    const natural = await imgs.nth(0).boundingBox();
+    expect(natural?.width).toBe(20); // Bild ist im Test 20 px breit
+    await cmp.getByRole('button', { name: 'Einpassen' }).first().click();
+    await expect(value).toHaveText('Einpassen');
+    expect(await zoomVar()).toBe('100%');
+  });
+
+  test('Bildvergleich: Regler verschiebt die Trennlinie, Darstellung wechselt zu Unterschieden und Baseline', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    const item = page.locator('.agroup[data-class="layout"] details').first();
+    await item.locator('summary').click();
+    const cmp = item.locator('.cmp');
+    await cmp.getByRole('button', { name: 'Schieberegler' }).click();
+    await expect(cmp).toHaveAttribute('data-mode', 'slider');
+    await expect(cmp.getByRole('button', { name: 'Schieberegler' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(cmp.locator('.cmp-side')).toBeHidden();
+
+    const range = cmp.getByRole('slider');
+    await expect(range).toBeEnabled();
+    await range.fill('80');
+    expect(await cmp.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--pos'))).toBe('80%');
+
+    await cmp.getByRole('button', { name: 'Überblenden' }).click();
+    await expect(cmp).toHaveAttribute('data-mode', 'fade');
+    await expect(cmp.getByRole('slider')).toHaveAccessibleName('Anteil der Aufnahme');
+
+    await cmp.getByRole('button', { name: 'Unterschiede', exact: true }).click();
+    await expect(cmp.locator('.cmp-diff')).toBeVisible();
+    await expect(cmp.locator('.cmp-expected')).toBeHidden();
+    await expect(cmp.locator('.cmp-actual')).toBeHidden();
+    await expect(cmp.getByRole('slider')).toBeDisabled();
+
+    await cmp.getByRole('button', { name: 'Baseline', exact: true }).click();
+    await expect(cmp.locator('.cmp-expected')).toBeVisible();
+    await expect(cmp.locator('.cmp-actual')).toBeHidden();
+    // Alle Bilder tragen eine Beschreibung mit dem Testnamen.
+    await expect(cmp.locator('.cmp-expected')).toHaveAttribute('alt', /^Baseline zu „gerenderte seite/);
+  });
+
+  test('Fehlt das erwartete Bild: Hinweis, Aufnahme und Unterschiede bleiben bedienbar', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${NOEXP_ID}`);
+    await start(page);
+    const item = page.locator('.agroup details').first();
+    await expect(item).toHaveAttribute('open', '');
+    await expect(item).toContainText('kein erwartetes Bild vor');
+    const cmp = item.locator('.cmp');
+    await expect(cmp.getByRole('button', { name: 'Nebeneinander' })).toHaveCount(0);
+    await expect(cmp.getByRole('button', { name: 'Aufnahme', exact: true })).toBeVisible();
+    await expect(cmp.getByRole('button', { name: 'Unterschiede', exact: true })).toBeVisible();
+    await expect(cmp).toHaveAttribute('data-mode', 'diff');
+  });
+
+  test('Lässt sich ein Bild nicht laden, steht dort ein Hinweis statt einer leeren Fläche', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${MISSING_ID}`);
+    await start(page);
+    const item = page.locator('.agroup details').first();
+    await expect(item.locator('.cmp-missing')).toContainText('Bild nicht gefunden: Baseline zu „seite ohne baseline“');
+    await expect(item.locator('.cmp-pane-actual img')).toBeVisible();
+  });
+
+  test('Direkter Aufruf lädt die Analyse, ein unbekannter Lauf zeigt den Fehler', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    await expect(page.locator('.agroup')).toHaveCount(2);
+    await page.goto(`${base}/#/ergebnisse/analyse/${NEW_ID}`);
+    await start(page);
+    await expect(page.locator('#ana-status .banner-fail')).toHaveText('Kein Report für diesen Lauf.');
+    await expect(page.locator('.agroup')).toHaveCount(0);
+  });
+
+  test('Lauf ohne Fehler: Hinweis statt Gruppen', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${OK_ID}`);
+    await start(page);
+    await expect(page.locator('#ana-status')).toHaveText('In diesem Lauf ist kein Test fehlgeschlagen.');
+    await expect(page.locator('#ana-ai')).toBeHidden();
+  });
+
+  test.describe('Englisch', () => {
+    test.use({ locale: 'en-US' });
+    test('Texte, Zahlen und Bildbeschreibungen folgen der Sprache', async ({ page }) => {
+      await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+      await expect(page.locator('#ana-title')).toHaveText('Failure analysis');
+      await start(page);
+      await expect(page.locator('#ana-meta')).toHaveText('3 failed tests in 2 cause groups');
+      const layout = page.locator('.agroup[data-class="layout"]');
+      await expect(layout.getByRole('heading', { name: 'Layout difference' })).toBeVisible();
+      await layout.locator('summary').first().click();
+      await expect(layout.locator('.akv').first()).toContainText('20% of the area, tolerance 2% · 974,189 pixels');
+      await expect(layout.locator('.akv').first()).toContainText('Mostly in the middle (76%)');
+    });
+  });
+});

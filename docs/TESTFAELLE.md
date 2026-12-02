@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 170 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 295 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -1000,11 +1000,11 @@ Sprachversionen.
     bleibt ungenutzt; Tags, Reiter, Status, Blocker und alle Server-Codes (`err.*`) haben Texte;
     keine deutschen Zeichenketten mehr in den JS-Modulen.
   - **Startsprache** (Browser): `en-US` und `fr-FR` → EN, `de-AT` → DE.
-  - **Umschalten** (Browser): Schalter links vom Theme-Schalter, Wahl bleibt nach Reload und gewinnt
-    gegen die Systemsprache; nach einem Neustart des Dienstes (neue Start-Kennung) gilt wieder die
-    Systemsprache, auch bei einer Wahl aus der Vorversion ohne Kennung; der Tab-Titel (Hover im Browsertab)
+  - **Umschalten** (Browser, über die Einstellungen): kein Sprach- und Theme-Schalter im Kopf, Wahl bleibt nach Reload
+    und gewinnt gegen die Systemsprache, bleibt auch nach einem Neustart des Dienstes; „Wie das System“ folgt der
+    Browsersprache und entfernt den Rest der früheren Neustart-Regel; der Tab-Titel (Hover im Browsertab)
     folgt Reiter und Sprache (`Results · AEM Test Cockpit` / `Testlauf · AEM Test-Cockpit`), auch nach Reload;
-    Theme-Schalter, Beenden-Dialog; Testlauf behält Auswahl, offene
+    Beenden-Dialog; Testlauf behält Auswahl, offene
     Kategorie und Umgebung; Ergebnisse (Kernaussage, Blocker per Code, Durchlauf, Datum) und
     Historie (Auswahl bleibt); Werkzeuge (Aufräum-Ergebnis, Hinweis per Code, Auswahl bleibt);
     in EN steht kein deutscher Anzeigetext mehr in allen Reitern, Schritten und Dialogen;
@@ -1046,6 +1046,34 @@ Sprachversionen.
   Fehlt der englische Name, schlägt dieser Test fehl.
 - **Erwartet**: alle Fälle grün.
 
+### UNIT-ANALYSE — Fehleranalyse und KI-Option (ab 02.12.2026)
+- **Zweck**: sichert die regelbasierte Fehleranalyse, die Bildkennzahlen, die Einrichtung der KI, den KI-Aufruf, die Speicherung und den
+  Bericht ab. Kein AEM, keine echte KI (HTTP- und CLI-Aufrufe laufen gegen lokale Attrappen).
+- **Dateien** (126 Fälle): `cockpit-analysis-rules.spec.ts` (13), `cockpit-analysis-image.spec.ts` (5), `cockpit-analysis-ui.spec.ts` (15),
+  `cockpit-analysis-store.spec.ts` (8), `cockpit-settings.spec.ts` (21), `cockpit-setup-ui.spec.ts` (28), `cockpit-analysis-ai.spec.ts` (21),
+  dazu +15 in `cockpit-ui-logic.spec.ts`; `cockpit-i18n.spec.ts` prüft die neuen Texte mit.
+- **Regeln und Kennzahlen**: Pixelzahl und Anteil aus der Playwright-Meldung; Klassen Layout, Seitengröße, Kopf/Fuß, Funktion, Baseline fehlt,
+  Umgebung, Rauschen; Retry zählt einmal; gemeinsame Quelle bzw. Meldung; Anhänge nach Rolle; fehlerhafte `rules.json` wird verständlich
+  gemeldet; Diff-Bild liefert Anteil, Streifen und Rechteck, Größenabweichung aus dem PNG-Kopf, defekte Dateien ergeben keine Kennzahl.
+- **Ansicht**: Button nur bei Fehlern, eigene Route mit Zurück-Link, regelbasierte Auswertung läuft beim Öffnen sofort, danach erscheint unter dem Ergebnis die KI-Analyse mit Einleitung und Button, Bildvergleich im eigenen Fenster (Button in der Kopfzeile des Tests, auch zugeklappt, bündig, ohne Auf- oder Zuklappen per Maus und Tastatur, nicht bei Tests ohne Bilder, genau dieser Test mit denselben Optionen, ohne Kopfleiste und Historie, Bildfläche folgt der Fenstergröße, kein zweites Fenster beim erneuten Klick, unbekannter Test mit Hinweis), Zoom bleibt bei Klicks außerhalb der Zoom-Schaltflächen und beim Sprachwechsel erhalten, Gruppen mit Empfehlung und Kennzahlen, Bildvergleich (nebeneinander mit
+  Bildgröße und zuschaltbaren Unterschieden, Zoom in Stufen, Einpassen und Originalgröße, gemeinsames Scrollen, Schieberegler, Überblenden,
+  Unterschiede, Baseline), fehlendes erwartetes Bild mit Hinweis, nicht ladbares Bild mit Hinweis, direkter Aufruf, unbekannter Lauf, Englisch.
+- **Einstellungen**: dotenv lesen und schreiben ohne fremde Zeilen anzutasten (auch CRLF, Duplikate), Einwilligung nur für das aktuelle Ziel,
+  https-Pflicht, keine Zeilenumbrüche, Schlüssel nie nach außen und an sein Ziel gebunden, Host-/Origin-Prüfung, Speicherort (Standard,
+  Zeigerdatei, festgelegt, nicht in ausgelieferten Ordnern), Rechte 600, atomar.
+- **Einstellungsseite**: Zahnrad öffnet `#/einstellungen` ohne gewählten Reiter, Theme (sofort, bleibt, „Wie das System“ folgt dem System), Sprache (gilt nach Neustart des Dienstes, „Wie das System“ hebt sie auf), Standardwerte für Testläufe (fest oder zuletzt verwendet, Tempo nur bei „Sichtbar“, Baselines aktualisieren startet aus, „Speichern“ nur bei Änderungen aktiv, auch beim Tippen und nach dem Zurücksetzen), Übersicht der Angaben ohne Schlüssel, Widerruf der Einwilligung, ohne KI nur der Speicherort, Englisch.
+- **Einrichtungsdialog**: Erststart mit „Später“, Pflichtangaben der Reihe nach, Wiederöffnen mit Einwilligung, Programm mit Warnhinweis,
+  lokaler Dienst, „Keine KI“, Verbindungstest ohne Speichern, Speicherort, Abbrechen.
+- **KI-Analyse auf Klick**: KI wird nie ohne Klick befragt, Hinweis nennt vorab Dienst und Daten (auch Bilder), Klick ohne Einrichtung oder
+  Einwilligung öffnet die Einrichtung, Ergebnis bleibt nach dem Neuladen ohne erneutes Senden, Fehler der KI sichtbar bei weiter nutzbarer
+  Auswertung, Download-Link, Englisch.
+- **Speicherung und Bericht**: KI-Auswertungen bleiben am Lauf (neueste zuerst, Kurzfassung in der `meta.json`, Obergrenze, defekte Datei),
+  Markdown-Bericht auf Deutsch und Englisch (Kopf, Gruppen mit Tabelle, KI-Abschnitt, Schwärzung, Dateiname), Anzeige nach dem Neuladen auch im
+  Modus „regelbasiert“; Markdown-Darstellung der KI-Antwort (Listen, Fettdruck, Code) ohne ausführbares HTML.
+- **KI-Aufruf**: Anthropic und OpenAI-kompatibel (Pfad, Kopfzeilen, Bilder, Azure-Stil), HTTP-Fehler ohne Schlüssel, keine Weiterleitung,
+  Zeitlimit; CLI per stdin und Argument ohne Shell, leerer Temp-Ordner, Fehlerfälle; Prompt trennt Daten, Schwärzung von Pfaden,
+  Zugangsdaten und Schlüsseln, Bildausschnitte der stärksten Abweichungen.
+- **Erwartet**: alle Fälle grün.
 ---
 
 ## Pflege

@@ -95,13 +95,23 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 170 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 295 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
 sein (am 25.11.2026 führte das zu falschen Angaben zu „heute" und „morgen").
 
 ## Offene Aufgaben (Stand 25.11.2026, nicht aus den Augen verlieren)
+
+**Später erneut prüfen (Nutzer, 02.12.2026):**
+- Befund aus einem anderen KI-Chat zum Lauf `6f4e8f6f…` (DEV, 01.12.2026): Bild-Renditionen auf DEV-Publish antworten angeblich mit HTTP 400
+  „Unsupported dimensions requested“ (TEST: 200). Das würde die vier Layout-Abweichungen (Teaser, Messe, Slider klein, Startseite) und IMG-1
+  erklären. **Nicht selbst geprüft.** Vorschläge: Befund lesend prüfen und für JET festhalten, Regel „Bild fehlt“ in der Fehleranalyse,
+  fehlerhafte Bildabrufe im Test mitschreiben, Smoketest auf eine Rendition. Entscheidung offen.
+- Drei ungetrackte Baselines `tests/__snapshots__/dev/components/visual-publish.spec.ts/{link,teasermixed,teaseroverview}.png`, vermutlich
+  nach dem Upgrade ohne Bilder entstanden. Nicht einchecken; Löschen erst nach Sichtung durch den Nutzer.
+- Offene Frage: Karte „KI-Analyse“ in der Fehleranalyse über statt unter den Ursachengruppen?
+
 
 **Vorher-Stand ist gesichert** (Stand 25.11.2026, DEV und TEST laufen AEM 6.5.25.0):
 - Git-Tag **`vorher-stand-dev-20261126`** (maßgeblich): Baselines (inkl. 14 weitere Komponentenseiten), Dialog-Referenzen
@@ -212,9 +222,9 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   (flache Schlüssel, Platzhalter `{name}`, Plural `.one`/`.other`), Kern in `js/i18n.js`
   (`t`, `tn`, `locale`, DOM-frei, Default `de`). Statisches HTML nutzt `data-i18n`,
   `data-i18n-title`, `-aria-label`, `-placeholder`; `app.js` übersetzt es (`applyStatic`).
-  Der Sprachschalter `#lang-toggle` speichert `aem-cockpit-lang` samt Start-Kennung des Dienstes
-  (`aem-cockpit-lang-server`, wie bei der Umgebung): Nach einem Neustart von `npm run cockpit` gilt wieder
-  die Systemsprache (`resolveLang` in `logic.js`, `syncLangWithServer` in `app.js`). Module zeichnen sich bei `lang-change` neu (idempotente
+  Sprache und Theme gibt es nur in den Einstellungen (Kopfschalter entfernt 02.12.2026). Die Sprache steht dauerhaft
+  in `aem-cockpit-lang` (`de`/`en`, fehlt = System, `resolveLang`/`fixedLang` in `logic.js`), auch nach einem Neustart.
+  Die frühere Neustart-Regel (`aem-cockpit-lang-server`, `syncLangWithServer`) ist entfallen, der alte Schlüssel wird beim Start entfernt. Module zeichnen sich bei `lang-change` neu (idempotente
   Render-Funktionen, Zustand bleibt; Gruppen über `groupKey`, nicht über das Label).
   **Neue Texte immer in beiden Wörterbüchern, nie als Literal im JS.** Server-Texte additiv:
   `labelEn`/`descriptionEn` in `categories.json` und `environments.json`, `blockerInfo`
@@ -248,6 +258,50 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
 - Tests: `tests/unit/cockpit-ui-logic.spec.ts` (Logik, Token-Kontrast) und
   `tests/unit/cockpit-ui.spec.ts` (Browser gegen gemockte API). Neue Farben in
   `tokens.css` müssen den Kontrast-Test bestehen.
+
+## Fehleranalyse und KI-Option (Dezember 2026)
+
+- **Route:** `#/ergebnisse/analyse/<Lauf-ID>` (`public/js/analysis.js`, `analysisRunFromHash` in `logic.js`). Der Button
+  `#open-analysis` in `results.js` erscheint, sobald `summary.failed > 0` und der Lauf beendet ist. `.res-main[data-mode="analysis"]`
+  blendet Leer- und Ergebnisansicht per CSS aus (die Historie bleibt sichtbar).
+- **Bildvergleich:** `compareHtml` in `analysis.js`. Darstellungen `side` (Standard bei Baseline und Aufnahme), `slider`, `fade`, `diff`, `expected`, `actual`; Zoom über `--zoom` am `.cmp` (Stufen `ZOOM_STEPS`/`stepZoom` in `logic.js`, `actual` = `auto`), gemeinsames Scrollen per Capture-Listener, Ladefehler eines Bildes ersetzt es durch einen Hinweis. Begriff in der Oberfläche: „regelbasiert“ (nicht „programmatisch“).
+- **Speicherung und Bericht:** `analysis/store.ts` legt KI-Auswertungen unter `cockpit/runs/<id>/analysis-ai.json` ab (atomar, neueste zuerst,
+  max. 50) und schreibt die Kurzfassung `analysis` in die `meta.json` (Historie zeigt `run.analysis.ai`). `GET /api/run/:id/analysis` liefert sie
+  als `saved`. `analysis/export.ts` baut den Markdown-Bericht (`GET /api/run/:id/analysis/export?lang=`), die Texte kommen aus den
+  Wörterbüchern der Oberfläche (`export.*`, `analysis.*`), der Dateiname aus `exportFileName`. Die KI-Antwort rendert `renderMarkdown` in
+  `logic.js` (maskiert zuerst, keine Links, kein HTML); der Prompt verlangt Markdown.
+- **Einstellungen:** Zahnrad `#settings-link` im Kopf, Seite `#tab-einstellungen` unter `#/einstellungen` (kein Reiter: `isSettings` in `app.js`, alle Reiter `aria-selected=false`, Zahnrad `aria-current=page`). Karte KI-Analyse mit Übersicht `#ai-summary` (`renderSummary` in `setup.js`), „Bearbeiten“ öffnet den Dialog, „Einwilligung widerrufen“ sendet `{ consent: false }`. Textschlüssel `prefs.*` (nicht `settings.*`, das gehört zu den Lauf-Einstellungen). Neue Einstellungsbereiche als weitere Karte in `.prefs-grid`. Darstellung/Sprache und Standardwerte stehen in `js/prefs.js`: Theme über `aem-cockpit-theme` (fehlt = System), Sprache über `aem-cockpit-lang`, Standardwerte über `aem-cockpit-run-defaults` (`parseRunDefaults`/`applyRunDefaults` in `logic.js`, angewendet nach `loadPrefs` in `app.js`, `updateSnapshots`/`baselineOther` dann immer aus). app.js setzt Theme und Sprache über die Ereignisse `pref-theme`/`pref-lang` und meldet `theme-change`.
+- **Ablauf:** `onRoute` lädt die gespeicherten KI-Auswertungen (`GET /api/run/:id/analysis/saved`) und startet sofort die regelbasierte
+  Auswertung (`loadRules`, `GET /api/run/:id/analysis`). Die Karte `#ana-ai` (Einleitung, Hinweis zu Dienst und Daten, `#ana-ai-run`
+  „KI-Analyse starten“) steht unter den Gruppen und erscheint erst, wenn das Ergebnis da ist und mindestens ein Test fehlschlug.
+  `runAi` öffnet ohne Einrichtung oder Einwilligung zuerst den Dialog. Eine Auswahl per Radio-Buttons gibt es nicht mehr (02.12.2026).
+- **Bildvergleich im eigenen Fenster:** Button `[data-popout-compare]` im `<summary>` jedes Tests mit Bildern, vor dem Prozent-Badge (Klick mit `preventDefault`, sonst klappt das `<details>` mit um; Badges mit fester Mindestbreite und leerem Platzhalter, damit die Buttons bündig stehen). Route
+  `#/ergebnisse/vergleich/<Lauf-ID>?item=<analysisKey>` (`compareHash`/`compareFromHash` in `logic.js`), Abschnitt `#res-compare`, `loadCompare`
+  ruft `GET /api/run/:id/analysis?item=<Schlüssel>` (Server filtert die Zeilen vor der Bildauswertung). `app.js` setzt `html.popup` (CSS blendet
+  Kopfleiste, Historie und den Button aus, Bildfläche `calc(100vh - 260px)`). Fenstername je Test, damit ein zweiter Klick kein weiteres öffnet.
+  Zoomstufe am Container heißt `data-zoom-level`: `data-zoom` war am Container und an den Schaltflächen gleich, ein Klick irgendwo im Vergleich
+  zoomte dadurch heraus (Fehler gefunden am 02.12.2026). Neuzeichnen (Sprachwechsel) erhält Darstellung, Zoom, Unterschiede und Regler
+  (`cmpSnapshot`/`cmpRestore`).
+- **Regelbasiert:** `cockpit/analysis/rules.ts` (rein, unit-testbar) + `rules.json` (Regeln, erste passende gewinnt; Texte der
+  Klassen stehen im Wörterbuch `analysis.class.<id>.*`). `image.ts` liest die Diff-PNGs (`pngjs`, exakt gepinnt): Playwright
+  zeichnet abweichende Pixel rein rot (255,0,0), geprüft an `teaser-diff.png` (Anzahl = Zahl im Fehlertext). `run.ts` fügt
+  beides zusammen und übersetzt Anhänge in URLs (`toFileUrl` in `server.ts`, auch Baselines unter `tests/__snapshots__`).
+  Endpunkt `GET /api/run/:id/analysis`. Der Fehlertext nennt Pixelzahl und Anteil immer, das Diff-Bild liefert die Lage.
+- **Einstellungen:** `cockpit/settings.ts` (`ANALYSIS_*` im dotenv-Format; Ort: `.env`, Zeigerdatei `.cockpit-settings-location` oder
+  `COCKPIT_SETTINGS_FILE`). Endpunkte `GET/PUT /api/settings/analysis`, `POST /api/settings/analysis/test`. Regeln: keine
+  Zeilenumbrüche in Werten (sonst Einschleusen fremder Variablen), https Pflicht (http nur Loopback), atomar schreiben mit 600,
+  Schlüssel nur maskiert nach außen, Einwilligung gilt nur für das Ziel (`targetOf`), Schlüssel wird bei Zielwechsel ohne neuen
+  gelöscht, Zeigerdatei nicht in ausgelieferte Ordner (`servedDirs`). `isLocalRequest` prüft Host und Origin (DNS-Rebinding).
+  `analysisTarget` in `logic.js` spiegelt `targetOf`; `cockpit-settings.spec.ts`/`cockpit-ui-logic.spec.ts` halten beides gleich.
+- **KI:** `analysis/providers.ts` (Anthropic Messages, OpenAI Chat Completions, CLI), `prompt.ts` (Schwärzung, Prompt, Bildausschnitte),
+  Endpunkt `POST /api/run/:id/analysis/ai`. Eine Anfrage zugleich (`aiBusy`). Weiterleitungen sind gesperrt, CLI ohne Shell im leeren
+  Temp-Ordner. Der Prompt trägt Daten nur als JSON zwischen `<data>`-Marken, `<` wird maskiert. Aufrufformen der CLI-Voreinstellungen
+  am 02.12.2026 gegen die Herstellerdokumentation geprüft (Kiro: `chat --no-interactive` mit stdin; Copilot: `-p`; Cursor: `-p`;
+  Claude Code: `-p`); GitHub Models: `https://models.github.ai/inference`. Modellnamen stehen bewusst nirgends im Code.
+- **Neue Texte** in `de.js` und `en.js`; dynamisch gebaute Schlüssel (`analysis.class.`, `analysis.band.`, `analysis.cmp.mode.`,
+  `analysis.img.`, `setup.group.`) stehen als Familien in `cockpit-i18n.spec.ts`. Fehlercodes `err.settings.*` und `err.analysis.ai.*`.
+- **Nicht verändert:** AEM-Zugangsdaten und `environments.json` bleiben wie sie sind (Entscheidung 02.12.2026: nur die neue Funktion
+  ist konfigurierbar).
 
 ## Lauf-Archivierung und -Verwaltung
 
@@ -576,7 +630,8 @@ Name + `order`). Ohne bekannten Bereichs-Tag landet eine Datei unter "Sonstige".
 - Läuft ein schreibender Test gegen unerwartete Inhalte, sofort stoppen, den
   User informieren und den Stand per Audit-Log prüfen.
 - Keine Secrets committen.
-- Version (`package.json`, seit 30.11.2026 bei 0.2.0): Jeder `feat`-Commit hebt die Minor-Version an
+- Version (`package.json`, seit 30.11.2026 bei 0.2.0) **bleibt unter 1.0.0** (Vorgabe des Nutzers 02.12.2026): nach 0.9.x folgt 0.10.0, 0.11.0 …,
+  nie 1.0.0 ohne ausdrückliche Freigabe. Jeder `feat`-Commit hebt die Minor-Version an
   (`npm version minor --no-git-tag-version`), jeder `fix`-Commit die Patch-Version (`npm version patch --no-git-tag-version`).
   Das geschieht im selben Commit, ändert `package.json` und `package-lock.json` und legt keinen Tag an. `docs`, `test`,
   `chore` und `refactor` lassen die Version stehen. Die Version wird nirgends angezeigt oder gelesen.

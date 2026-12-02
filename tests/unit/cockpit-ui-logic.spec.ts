@@ -232,3 +232,140 @@ test.describe('Design-Tokens: Kontrast (WCAG AA)', { tag: '@unit' }, () => {
     });
   }
 });
+
+test.describe('Cockpit-Logik: Fehleranalyse', { tag: '@unit' }, () => {
+  const ID = '11111111-1111-4111-8111-111111111111';
+
+  test('Route: Lauf-ID aus dem Hash, andere Hashes ergeben nichts', () => {
+    expect(L.analysisHash(ID)).toBe(`#/ergebnisse/analyse/${ID}`);
+    expect(L.analysisRunFromHash(`#/ergebnisse/analyse/${ID}`)).toBe(ID);
+    expect(L.analysisRunFromHash(`#/ergebnisse/analyse/${ID}/`)).toBe(ID);
+    expect(L.analysisRunFromHash(`#/ergebnisse/analyse/${ID.toUpperCase()}`)).toBe(ID);
+    for (const h of ['', `#/ergebnisse/analyse/${ID}?popup=1`, '#/ergebnisse', '#/ergebnisse/analyse/', '#/ergebnisse/analyse/abc', `#/werkzeuge/analyse/${ID}`, `#/ergebnisse/analyse/${ID}/x`]) {
+      expect(L.analysisRunFromHash(h), h).toBe('');
+    }
+  });
+
+  test('Einzelner Bildvergleich (eigenes Fenster): Hash mit Lauf-ID und Test-Schlüssel, auch mit Sonderzeichen', () => {
+    const key = 'components/visual-publish.spec.ts|Gerenderte Seite "Teaser (inkl. Stage)" entspricht Baseline|chromium|';
+    const hash = L.compareHash(ID, key);
+    expect(hash.startsWith(`#/ergebnisse/vergleich/${ID}?item=`)).toBe(true);
+    expect(hash).not.toMatch(/[ "|]/); // kodiert, kein Leerzeichen und keine Anführungszeichen im Hash
+    expect(L.compareFromHash(hash)).toEqual({ runId: ID, itemKey: key });
+    expect(L.compareFromHash(L.compareHash(ID.toUpperCase(), 'a|b'))).toEqual({ runId: ID, itemKey: 'a|b' });
+    for (const h of ['', '#/ergebnisse', `#/ergebnisse/vergleich/${ID}`, `#/ergebnisse/vergleich/${ID}?item=`, `#/ergebnisse/analyse/${ID}`, '#/ergebnisse/vergleich/x?item=a', `#/ergebnisse/vergleich/${ID}?item=%E0%A4%A`]) {
+      expect(L.compareFromHash(h), h).toBeNull();
+    }
+  });
+
+  test('Prozent: ein Nachkommastelle unter 10 %, sonst ganz; sehr kleine Werte als „<0,1 %“', () => {
+    expect(L.fmtPercent(0.2).replace(/\s/g, ' ')).toBe('20 %');
+    expect(L.fmtPercent(0.065).replace(/\s/g, ' ')).toBe('6,5 %');
+    expect(L.fmtPercent(0.02).replace(/\s/g, ' ')).toBe('2 %');
+    expect(L.fmtPercent(0.0001).replace(/\s/g, ' ')).toBe('<0,1 %');
+    expect(L.fmtPercent(0).replace(/\s/g, ' ')).toBe('0 %');
+  });
+
+  test('Lage: größter Streifen, leer ohne Abweichung', () => {
+    expect(L.dominantBand({ top: 0.1, middle: 0.8, bottom: 0.1 })).toEqual({ band: 'middle', share: 0.8 });
+    expect(L.dominantBand({ top: 0, middle: 0, bottom: 0 })).toBeNull();
+    expect(L.dominantBand(undefined)).toBeNull();
+  });
+
+  test('Bildvergleich: Darstellungen hängen von den vorhandenen Bildern ab', () => {
+    expect(L.compareModes({ expected: 'e', actual: 'a', diff: 'd' })).toEqual(['side', 'slider', 'fade', 'diff', 'expected', 'actual']);
+    expect(L.compareModes({ actual: 'a' })).toEqual(['actual']);
+    expect(L.compareModes({ expected: 'e', diff: 'd' })).toEqual(['diff', 'expected']);
+    expect(L.compareModes({})).toEqual([]);
+  });
+
+  test('Gemeinsame Quelle: technisches Präfix entfällt', () => {
+    expect(L.sharedSource('visual: components/a.spec.ts')).toBe('components/a.spec.ts');
+    expect(L.sharedSource('TimeoutError')).toBe('TimeoutError');
+  });
+});
+
+test.describe('Cockpit-Logik: Markdown der KI-Antwort', { tag: '@unit' }, () => {
+  test('Überschriften, Absätze, fett, kursiv und Code', () => {
+    const html = L.renderMarkdown('## Titel\n\n**Gesamteinschätzung**\nZweite Zeile mit `code` und *kursiv*.\n\nNeuer Absatz');
+    expect(html).toBe('<h4>Titel</h4><p><strong>Gesamteinschätzung</strong><br>Zweite Zeile mit <code>code</code> und <em>kursiv</em>.</p><p>Neuer Absatz</p>');
+  });
+
+  test('Listen: verschachtelt, nummeriert, Folgezeilen und Wechsel der Listenart', () => {
+    const html = L.renderMarkdown('- layout (4 Tests)\n  - Ursache: **mittel**\n  - Prüfen\n    weiter unten\n- functional\n\n1. eins\n2. zwei');
+    expect(html).toBe(
+      '<ul><li>layout (4 Tests)<ul><li>Ursache: <strong>mittel</strong></li><li>Prüfen<br>weiter unten</li></ul></li><li>functional</li></ul>' +
+      '<ol><li>eins</li><li>zwei</li></ol>');
+  });
+
+  test('Sicherheit: HTML, Skripte und Links aus der Antwort werden nie ausgeführt', () => {
+    const html = L.renderMarkdown('<img src=x onerror=alert(1)> <script>alert(2)</script>\n- [klick](javascript:alert(3)) **<b>x</b>**\n# <i>h</i>');
+    expect(html).not.toMatch(/<(img|script|a|b|i)[\s>]/);
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).toContain('[klick](javascript:alert(3))'); // bleibt Text
+  });
+
+  test('Sonderfälle: einzelner Backtick, Sterne in Zahlen, Trennlinie, leere Eingabe', () => {
+    expect(L.renderMarkdown('ein ` Backtick und 2*3*4')).toBe('<p>ein ` Backtick und 2*3*4</p>');
+    expect(L.renderMarkdown('a\n\n---\n\nb')).toBe('<p>a</p><hr><p>b</p>');
+    expect(L.renderMarkdown('')).toBe('');
+    expect(L.renderMarkdown(null)).toBe('');
+  });
+});
+
+test.describe('Cockpit-Logik: Zoom des Bildvergleichs', { tag: '@unit' }, () => {
+  test('Stufen: größer und kleiner, an den Enden Halt, Werte zwischen den Stufen', () => {
+    expect(L.ZOOM_STEPS).toEqual([25, 50, 75, 100, 150, 200, 300, 400]);
+    expect(L.stepZoom(100, 1)).toBe(150);
+    expect(L.stepZoom(100, -1)).toBe(75);
+    expect(L.stepZoom(400, 1)).toBe(400);
+    expect(L.stepZoom(25, -1)).toBe(25);
+    expect(L.stepZoom(120, 1)).toBe(150);
+    expect(L.stepZoom(120, -1)).toBe(100);
+    expect(L.stepZoom(999, -1)).toBe(300);
+  });
+});
+
+test.describe('Cockpit-Logik: Einstellungen (Sprache, Standardwerte)', { tag: '@unit' }, () => {
+  test('Feste Sprache nur für de und en', () => {
+    expect(L.fixedLang('de')).toBe('de');
+    expect(L.fixedLang('en')).toBe('en');
+    for (const v of ['system', '', null, 'fr', undefined]) expect(L.fixedLang(v)).toBeNull();
+  });
+
+  test('Standardwerte: Prüfung mit Rückfall auf sichere Werte', () => {
+    expect(L.parseRunDefaults(null)).toEqual(L.DEFAULT_RUN_DEFAULTS);
+    expect(L.parseRunDefaults({ use: 'fixed', mode: 'headed', slowMo: 1500, repeatEach: 3, smokeGate: true }))
+      .toEqual({ use: 'fixed', mode: 'headed', slowMo: 1500, repeatEach: 3, smokeGate: true });
+    expect(L.parseRunDefaults({ use: 'x', mode: 'x', slowMo: 999, repeatEach: 0, smokeGate: 'ja' })).toEqual(L.DEFAULT_RUN_DEFAULTS);
+    expect(L.parseRunDefaults({ repeatEach: 21 }).repeatEach).toBe(1);
+    expect(L.parseRunDefaults({ repeatEach: '2.7' }).repeatEach).toBe(2);
+  });
+
+  test('Standardwerte anwenden: nur bei „fixed“, Baselines-Optionen immer aus, Tempo nur bei „Sichtbar“', () => {
+    const fresh = () => ({ mode: 'headed', slowMo: 3000, options: { grep: 'x', repeatEach: 5, updateSnapshots: true, smokeGate: true, baselineOther: true } });
+    const a = fresh();
+    expect(L.applyRunDefaults(a, L.parseRunDefaults({ use: 'last' }))).toBe(false);
+    expect(a).toEqual(fresh());
+    const b = fresh();
+    expect(L.applyRunDefaults(b, L.parseRunDefaults({ use: 'fixed', mode: 'headless', slowMo: 1500, repeatEach: 2 }))).toBe(true);
+    expect(b).toEqual({ mode: 'headless', slowMo: 0, options: { grep: 'x', repeatEach: 2, updateSnapshots: false, smokeGate: false, baselineOther: false } });
+    const c = fresh();
+    L.applyRunDefaults(c, L.parseRunDefaults({ use: 'fixed', mode: 'headed', slowMo: 500, smokeGate: true }));
+    expect([c.mode, c.slowMo, c.options.smokeGate]).toEqual(['headed', 500, true]);
+  });
+});
+
+test.describe('Cockpit-Logik: Speichern der Standardwerte nur bei Änderungen', { tag: '@unit' }, () => {
+  test('Gleiche Werte sind unverändert, jede einzelne Abweichung zählt, ungültige Eingaben gelten als Standard', () => {
+    const saved = { use: 'fixed', mode: 'headed', slowMo: 500, repeatEach: 2, smokeGate: true };
+    expect(L.runDefaultsChanged(saved, { ...saved })).toBe(false);
+    for (const change of [{ use: 'last' }, { mode: 'headless' }, { slowMo: 1500 }, { repeatEach: 3 }, { smokeGate: false }]) {
+      expect(L.runDefaultsChanged(saved, { ...saved, ...change }), JSON.stringify(change)).toBe(true);
+    }
+    // Nichts gespeichert = Standard; ein Formular mit Standardwerten ist unverändert.
+    expect(L.runDefaultsChanged(null, L.DEFAULT_RUN_DEFAULTS)).toBe(false);
+    // 0 Wiederholungen werden zu 1: kein Unterschied zum Standard.
+    expect(L.runDefaultsChanged(null, { ...L.DEFAULT_RUN_DEFAULTS, repeatEach: 0 })).toBe(false);
+  });
+});

@@ -6,14 +6,15 @@
  * als Child-Prozess im Suite-Root, streamt Logs via SSE und persistiert je Lauf
  * den JSON-Report + Metadaten unter cockpit/runs/<id>/.
  *
- * Grenzen: genau EIN aktiver Lauf gleichzeitig; Credentials werden nicht in der
- * UI eingegeben, sondern vom Prozess aus `.env` geerbt.
+ * Grenzen: genau EIN aktiver Lauf gleichzeitig; AEM-Credentials werden nicht in der
+ * UI eingegeben, sondern vom Prozess aus `.env` geerbt. Nur die optionalen KI-Angaben
+ * lassen sich im Dialog eingeben (siehe settings.ts).
  */
 import { createServer, request as httpRequest, IncomingMessage, ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { createInterface } from 'node:readline';
 import { spawn, execFile, ChildProcess } from 'node:child_process';
-import { platform } from 'node:os';
+import { homedir, platform } from 'node:os';
 import { promises as fs, createReadStream, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -22,6 +23,17 @@ import { randomUUID } from 'node:crypto';
 import { parseCatalog, TestCatalog, CategoryDef } from './catalog.js';
 import { buildRun, RunRequest } from './runArgs.js';
 import { buildReportView, detectBlocker, detectBlockerInfo, BlockerInfo, ReportView } from './report.js';
+import { analyzeRun, loadRules } from './analysis/run.js';
+import { analysisKey } from './analysis/rules.js';
+import { AiError, callAi } from './analysis/providers.js';
+import { appendSaved, readSaved } from './analysis/store.js';
+import { buildMarkdown, exportFileName, loadDict } from './analysis/export.js';
+import { SYSTEM_PROMPT, buildImages, buildPrompt, redact } from './analysis/prompt.js';
+import {
+  SettingsError, consentValid, isComplete, isLocalRequest, isTrackedRisk, mergeSettings, readSettings, removeSettingsFrom, resolveLocation, toPublic,
+  validateLocationPath, writePointer, writeSettings,
+  type AnalysisSettings, type Location, type LocationContext, type SettingsPatch,
+} from './settings.js';
 import { sortRunsNewestFirst, runSettingsFrom, RunMeta } from './history.js';
 import { isAllowedCleanupPath, selectTestPages } from './cleanup.js';
 import { listeningPids, processInfo, isOwnCockpit, terminate, shortCommand, unreachableMessage, PF_ANCHOR_FILE, type ProcessInfo } from './portguard.js';
@@ -667,6 +679,90 @@ function toArtifactUrl(runId: string, absPath: string): string | undefined {
   return undefined;
 }
 
+// ---------------------------------------------------------------------------
+// Einstellungen der KI-Analyse
+// ---------------------------------------------------------------------------
+const PRESETS_FILE = path.join(__dirname, 'analysis', 'presets.json');
+/** Anzeigename des Dienstes (Voreinstellung), Rückfall der Anbietertyp. */
+async function presetLabelOf(presetId: string, provider: string): Promise<string> {
+  try {
+    const list = (JSON.parse(await fs.readFile(PRESETS_FILE, 'utf-8')) as { presets?: { id: string; label: string }[] }).presets ?? [];
+    return list.find((p) => p.id === presetId)?.label ?? provider;
+  } catch {
+    return provider;
+  }
+}
+
+/** Höchstens eine KI-Anfrage zugleich: schützt vor versehentlich vielen, kostenpflichtigen Aufrufen. */
+let aiBusy = false;
+
+/** Fehler der Einstellungen und der KI als JSON mit Code (das Cockpit übersetzt über `err.<code>`). */
+function sendAiError(res: ServerResponse, err: unknown): void {
+  if (err instanceof SettingsError) return sendJson(res, 400, { error: err.message, code: err.code, params: err.params });
+  if (err instanceof AiError) return sendJson(res, err.code === 'timeout' ? 504 : 502, { error: err.message, code: `analysis.ai.${err.code}`, params: err.params });
+  return sendJson(res, 500, { error: (err as Error).message });
+}
+
+/** Ordner, die der Dienst im Browser ausliefert: dort darf keine Einstellungsdatei liegen. */
+const settingsContext = (): LocationContext => ({
+  suiteRoot: SUITE_ROOT,
+  envPath: process.env.COCKPIT_SETTINGS_FILE,
+  servedDirs: [PUBLIC_DIR, RUNS_DIR, SNAPSHOT_ROOT, path.join(SUITE_ROOT, 'test-results'), path.join(SUITE_ROOT, 'playwright-report')],
+});
+
+/** Aktuelle Einstellungen samt Ort. Der Schlüssel bleibt im Dienst. */
+async function currentAnalysisSettings(): Promise<{ location: Location; settings: AnalysisSettings }> {
+  const location = await resolveLocation(settingsContext());
+  return { location, settings: await readSettings(location.path) };
+}
+
+async function analysisSettingsView() {
+  const { location, settings } = await currentAnalysisSettings();
+  let presets: unknown[] = [];
+  try {
+    presets = (JSON.parse(await fs.readFile(PRESETS_FILE, 'utf-8')) as { presets?: unknown[] }).presets ?? [];
+  } catch { /* fehlende oder defekte Voreinstellungen: der Dialog bietet dann nur „Eigener Befehl“ nicht an */ }
+  const isDefault = location.path === path.join(SUITE_ROOT, '.env');
+  return {
+    location: { path: location.path, source: location.source, fixed: location.fixed, isDefault, defaultPath: path.join(SUITE_ROOT, '.env'), notIgnored: await isTrackedRisk(location.path, SUITE_ROOT) },
+    settings: toPublic(settings),
+    needsSetup: settings.setup === '' && !isComplete(settings),
+    presets,
+  };
+}
+
+/** Speichert Änderungen. Zieht der Speicherort um, wandern die Werte mit und verschwinden am alten Ort. */
+async function saveAnalysisSettings(body: SettingsPatch & { location?: { path: string | null } }): Promise<void> {
+  const ctx = settingsContext();
+  const { location: oldLoc, settings: current } = await currentAnalysisSettings();
+  const next = mergeSettings(current, body);
+  let target = oldLoc.path;
+  if (body.location !== undefined) {
+    if (oldLoc.fixed) throw new SettingsError('settings.locationFixed', 'Der Speicherort ist durch COCKPIT_SETTINGS_FILE festgelegt.', {});
+    target = body.location.path === null ? path.join(SUITE_ROOT, '.env') : await validateLocationPath(body.location.path, ctx);
+  }
+  await writeSettings(target, next);
+  if (target !== oldLoc.path) {
+    await writePointer(ctx, target === path.join(SUITE_ROOT, '.env') ? null : target);
+    await removeSettingsFrom(oldLoc.path);
+  }
+}
+
+const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RULES_FILE = path.join(__dirname, 'analysis', 'rules.json');
+const SNAPSHOT_ROOT = path.join(SUITE_ROOT, 'tests', '__snapshots__');
+
+/** Wie `toArtifactUrl`, zusätzlich für die Baselines (liegen außerhalb des Laufordners). */
+function toFileUrl(runId: string, absPath: string): string | undefined {
+  const inRun = toArtifactUrl(runId, absPath);
+  if (inRun) return inRun;
+  const resolved = path.resolve(absPath);
+  if (resolved.startsWith(SNAPSHOT_ROOT + path.sep)) {
+    return `/files/snapshots/${path.relative(SNAPSHOT_ROOT, resolved).split(path.sep).map(encodeURIComponent).join('/')}`;
+  }
+  return undefined;
+}
+
 /**
  * Summiert rekursiv alle Dateigrößen eines Verzeichnisses.
  * Gibt 0 zurück, wenn das Verzeichnis nicht existiert oder nicht lesbar ist.
@@ -822,7 +918,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       attachments: row.attachments.map((a) => ({
         name: a.name,
         contentType: a.contentType,
-        url: a.path ? toArtifactUrl(reportMatch[1], a.path) : undefined,
+        url: a.path ? toFileUrl(reportMatch[1], a.path) : undefined,
       })),
     }));
     return sendJson(res, 200, {
@@ -831,6 +927,136 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       blocker: detectBlocker(view),
       blockerInfo: detectBlockerInfo(view),
     });
+  }
+
+  // Fehleranalyse (regelbasiert): Ursachenklassen, Gruppen und Bildkennzahlen der fehlgeschlagenen Tests.
+  const analysisMatch = pathname.match(/^\/api\/run\/([^/]+)\/analysis$/);
+  if (analysisMatch && req.method === 'GET') {
+    const runId = analysisMatch[1];
+    if (!RUN_ID.test(runId)) return sendJson(res, 400, { error: 'Ungültige Lauf-ID.', code: 'run.invalidId' });
+    try {
+      let view = await readReportView(runId);
+      if (!view) return sendJson(res, 404, { error: 'Kein Report für diesen Lauf.', code: 'report.missing' });
+      // `item`: nur dieser Test (eigenes Fenster mit einem Bildvergleich). Die übrigen Bilder werden nicht berechnet.
+      const only = url.searchParams.get('item');
+      if (only !== null) view = { ...view, rows: view.rows.filter((r) => analysisKey(r) === only) };
+      const rules = await loadRules(RULES_FILE);
+      const analysis = await analyzeRun(view, rules, (abs) => toFileUrl(runId, abs));
+      return sendJson(res, 200, { ...analysis, saved: await readSaved(path.join(RUNS_DIR, runId)) });
+    } catch (err) {
+      return sendJson(res, 500, {
+        error: `Analyse nicht möglich: ${(err as Error).message}`,
+        code: 'analysis.failed',
+        params: { message: (err as Error).message },
+      });
+    }
+  }
+
+  // Nur die gespeicherten KI-Auswertungen eines Laufs (ohne etwas zu berechnen).
+  const savedMatch = pathname.match(/^\/api\/run\/([^/]+)\/analysis\/saved$/);
+  if (savedMatch && req.method === 'GET') {
+    if (!RUN_ID.test(savedMatch[1])) return sendJson(res, 400, { error: 'Ungültige Lauf-ID.', code: 'run.invalidId' });
+    return sendJson(res, 200, { saved: await readSaved(path.join(RUNS_DIR, savedMatch[1])) });
+  }
+
+  // Bericht als Markdown-Datei: regelbasierte Auswertung plus gespeicherte KI-Auswertungen.
+  const exportMatch = pathname.match(/^\/api\/run\/([^/]+)\/analysis\/export$/);
+  if (exportMatch && req.method === 'GET') {
+    const runId = exportMatch[1];
+    if (!RUN_ID.test(runId)) return sendJson(res, 400, { error: 'Ungültige Lauf-ID.', code: 'run.invalidId' });
+    try {
+      const runDir = path.join(RUNS_DIR, runId);
+      const view = await readReportView(runId);
+      if (!view) return sendJson(res, 404, { error: 'Kein Report für diesen Lauf.', code: 'report.missing' });
+      const meta = JSON.parse(await fs.readFile(path.join(runDir, 'meta.json'), 'utf-8')) as RunMeta;
+      const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'de';
+      const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs);
+      const md = buildMarkdown({
+        runId, environment: meta.environment ?? '', startedAt: meta.startedAt, summary: view.summary, analysis,
+        saved: await readSaved(runDir), lang, dict: await loadDict(lang),
+        redact: (text) => redact(text, { projectRoot: SUITE_ROOT, home: homedir() }),
+      });
+      res.writeHead(200, {
+        'content-type': 'text/markdown; charset=utf-8',
+        'content-disposition': `attachment; filename="${exportFileName(meta.environment ?? '', meta.startedAt, runId, lang)}"`,
+        'cache-control': 'no-store',
+      });
+      return void res.end(md);
+    } catch (err) {
+      return sendJson(res, 500, { error: `Bericht nicht möglich: ${(err as Error).message}`, code: 'analysis.failed', params: { message: (err as Error).message } });
+    }
+  }
+
+  // Einstellungen der KI-Analyse (Anbieter, Schlüssel, Einwilligung, Speicherort).
+  if (pathname === '/api/settings/analysis' && (req.method === 'GET' || req.method === 'PUT')) {
+    if (!isLocalRequest(req.headers)) {
+      return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+    }
+    try {
+      if (req.method === 'PUT') await saveAnalysisSettings(await readJsonBody<SettingsPatch & { location?: { path: string | null } }>(req));
+      return sendJson(res, 200, await analysisSettingsView());
+    } catch (err) {
+      if (err instanceof SettingsError) return sendJson(res, 400, { error: err.message, code: err.code, params: err.params });
+      return sendJson(res, 500, { error: (err as Error).message });
+    }
+  }
+
+  // Verbindungstest mit den Angaben aus dem Dialog (werden dabei nicht gespeichert).
+  if (pathname === '/api/settings/analysis/test' && req.method === 'POST') {
+    if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+    try {
+      const patch = await readJsonBody<SettingsPatch>(req);
+      const next = mergeSettings((await currentAnalysisSettings()).settings, patch);
+      if (!isComplete(next)) return sendJson(res, 400, { error: 'Die Angaben sind unvollständig.', code: 'analysis.ai.incomplete' });
+      if (!consentValid(next)) return sendJson(res, 403, { error: 'Die Einwilligung fehlt.', code: 'analysis.ai.noConsent' });
+      const answer = await callAi(next, { system: 'You are a connection test.', prompt: 'Reply with the single word OK.' });
+      return sendJson(res, 200, { answer: answer.replace(/\s+/g, ' ').slice(0, 120) });
+    } catch (err) {
+      return sendAiError(res, err);
+    }
+  }
+
+  // KI-Analyse: schickt die regelbasierte Analyse (ohne Pfade mit Benutzernamen, ohne Schlüssel) an den Dienst.
+  const aiMatch = pathname.match(/^\/api\/run\/([^/]+)\/analysis\/ai$/);
+  if (aiMatch && req.method === 'POST') {
+    if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+    const runId = aiMatch[1];
+    if (!RUN_ID.test(runId)) return sendJson(res, 400, { error: 'Ungültige Lauf-ID.', code: 'run.invalidId' });
+    if (aiBusy) return sendJson(res, 409, { error: 'Es läuft bereits eine KI-Analyse.', code: 'analysis.ai.busy' });
+    aiBusy = true;
+    try {
+      const body = await readJsonBody<{ lang?: string }>(req);
+      const { settings } = await currentAnalysisSettings();
+      if (!isComplete(settings)) return sendJson(res, 409, { error: 'Die KI ist nicht eingerichtet.', code: 'analysis.ai.notReady' });
+      if (!consentValid(settings)) return sendJson(res, 403, { error: 'Die Einwilligung fehlt.', code: 'analysis.ai.noConsent' });
+      const view = await readReportView(runId);
+      if (!view) return sendJson(res, 404, { error: 'Kein Report für diesen Lauf.', code: 'report.missing' });
+      // Pfade bleiben Pfade (kein URL-Mapper): Die Bildausschnitte werden lokal gelesen.
+      const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs);
+      if (analysis.failed === 0) return sendJson(res, 400, { error: 'Kein Test ist fehlgeschlagen.', code: 'analysis.ai.nothing' });
+      const clean = (text: string) => redact(text, { projectRoot: SUITE_ROOT, home: homedir(), secrets: [settings.apiKey] });
+      const prompt = buildPrompt(analysis, { lang: body.lang === 'en' ? 'en' : 'de', redact: clean });
+      const images = settings.sendImages && settings.provider !== 'cli' ? await buildImages(analysis) : [];
+      const text = await callAi(settings, { system: SYSTEM_PROMPT, prompt, images });
+      // Dauerhaft am Lauf speichern: Dienst, Modell, Zeitpunkt und der Stand der regelbasierten Auswertung.
+      const { entry } = await appendSaved(path.join(RUNS_DIR, runId), {
+        createdAt: new Date().toISOString(),
+        lang: body.lang === 'en' ? 'en' : 'de',
+        provider: settings.provider,
+        preset: settings.preset,
+        service: await presetLabelOf(settings.preset, settings.provider),
+        model: settings.model,
+        images: images.length,
+        failed: analysis.failed,
+        groups: Object.fromEntries(analysis.groups.map((g) => [g.classId, g.items.length])),
+        text,
+      });
+      return sendJson(res, 200, { entry });
+    } catch (err) {
+      return sendAiError(res, err);
+    } finally {
+      aiBusy = false;
+    }
   }
 
   if (pathname === '/api/runs' && req.method === 'GET') {

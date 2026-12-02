@@ -4,7 +4,7 @@ import {
 } from './core.js';
 import { t, tn, hasKey, locale, getLang } from './i18n.js';
 import {
-  groupRows, statusKind, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects,
+  groupRows, statusKind, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash,
 } from './logic.js';
 
 const view = {
@@ -278,6 +278,10 @@ function render() {
   $('#res-progress').hidden = st !== 'running';
   $('#res-cancel').hidden = st !== 'running';
   $('#open-report').href = view.runId ? `/report/${view.runId}/` : '/report';
+  // Fehleranalyse: sobald mindestens ein Test fehlgeschlagen ist und der Lauf zu Ende ist.
+  const analysisLink = $('#open-analysis');
+  analysisLink.hidden = !(s?.failed > 0 && st !== 'running' && view.runId);
+  if (!analysisLink.hidden) analysisLink.href = analysisHash(view.runId);
 
   const notice = $('#res-notice');
   const elsewhere = !!active.id && !viewingActive();
@@ -352,6 +356,10 @@ function artifactInfo(name) {
     ['rendered-page-expected', 'image', 'artifact.expected'],
     ['rendered-page-actual', 'image', 'artifact.actual'],
     ['screenshot', 'image', 'artifact.screenshot'],
+    // Playwright benennt die Anhänge `<snapshot>-diff.png`, `-expected.png`, `-actual.png`.
+    ['-diff', 'compare', 'artifact.diff'],
+    ['-expected', 'image', 'artifact.expected'],
+    ['-actual', 'image', 'artifact.actual'],
   ];
   const lower = (name || '').toLowerCase();
   const hit = map.find(([key]) => lower.includes(key));
