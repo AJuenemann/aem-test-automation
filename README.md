@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 317 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 318 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -520,7 +520,7 @@ eine eigene Ansicht (`#/ergebnisse/analyse/<Lauf-ID>`, Zurück-Link oben) mit de
 - **Ursachengruppen** (regelbasiert, ohne KI): Layout-Abweichung, Seitengröße geändert, Änderung in Kopf- oder
   Fußbereich, Funktionsfehler, Baseline fehlt, Umgebung, Rauschen. Jede Gruppe nennt eine Empfehlung. Die Regeln stehen in
   `cockpit/analysis/rules.json` (Reihenfolge = Priorität, Schwellen und Muster anpassbar, wirkt ohne Neustart).
-- **Kennzahlen** je visuellem Fehler: Pixelanteil gegen die Toleranz, Lage der Abweichung (oben, Mitte, unten), Bereich und
+- **Kennzahlen** je visuellem Fehler: Pixelzahl gegen die Toleranz (300 Pixel), Lage der Abweichung (oben, Mitte, unten), Bereich und
   Bildgrößen. Sie stammen aus Fehlertext und Diff-Bild.
 - **Bildvergleich**: Standard ist **nebeneinander** (Baseline erwartet, Aufnahme tatsächlich, jeweils mit Bildgröße; die Unterschiede lassen sich als dritte Spalte dazuschalten). Dazu Schieberegler, Überblenden und Einzelansichten. **Zoom** für alle Darstellungen (− / + in Stufen von 25 bis 400 %, Einpassen, Originalgröße), beide Felder scrollen gemeinsam. Alles per Tastatur bedienbar. Fehlt das erwartete Bild oder lässt es sich nicht laden, steht ein Hinweis statt einer leeren Fläche.
 

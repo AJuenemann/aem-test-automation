@@ -66,7 +66,7 @@ async function readFailedRequests(file: string): Promise<AnalysisItemFailed> {
     const raw = JSON.parse(await fs.readFile(file, 'utf-8')) as unknown;
     if (!Array.isArray(raw)) return [];
     return raw
-      .filter((e): e is { path: string; status: number } => typeof e?.path === 'string' && Number.isInteger(e?.status))
+      .filter((e): e is { path: string; status: number } => typeof e?.path === 'string' && Number.isInteger(e?.status) && !e?.external)
       .slice(0, 30)
       .map((e) => ({ path: e.path.slice(0, 300), status: e.status }));
   } catch {

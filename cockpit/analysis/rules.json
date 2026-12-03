@@ -8,7 +8,7 @@
       "errorPattern": "ERR_ABORTED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION|ERR_NETWORK_CHANGED|ERR_INTERNET_DISCONNECTED|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|net::|page\\.goto: Timeout|Gateway Time-?out|HTTP 50[234]"
     },
     { "class": "sizeChange", "errorPattern": "Expected an image \\d+px by \\d+px, received \\d+px by \\d+px" },
-    { "class": "noise", "visual": true, "maxRatio": 0.02 },
+    { "class": "noise", "visual": true, "maxPixels": 300 },
     { "class": "headerFooter", "visual": true, "bandsOnly": ["top", "bottom"] },
     { "class": "layout", "visual": true },
     { "class": "functional" }

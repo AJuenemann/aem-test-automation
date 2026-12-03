@@ -101,8 +101,17 @@ test.describe('Vergleich mit ausgenommenem dynamischem Teil', { tag: '@unit' }, 
     let reds = 0;
     for (let i = 0; i < b.diff!.data.length; i += 4) if (red(i)) reds++;
     expect(reds).toBe(b.pixels);
-    // Eigene Schwelle: mit maxRatio 0,5 ist dieselbe Abweichung in Ordnung
-    expect(compareWithMask(expected, big, mask, { maxRatio: 0.5 }).ok).toBe(true);
+    // Eigene Schwelle: mit 30.000 erlaubten Pixeln ist dieselbe Abweichung in Ordnung
+    expect(compareWithMask(expected, big, mask, { maxPixels: 30000 }).ok).toBe(true);
+    // Grenze: 300 Pixel gelten noch als gleich, 301 nicht (Standard)
+    const edge = (n: number) => { const p = page(100, RED); paint(p, 0, 250, n, 1, BLUE); return p; };
+    expect(compareWithMask(expected, edge(200), mask).ok).toBe(true);
+    const at300 = page(100, RED); paint(at300, 0, 250, 200, 1, BLUE); paint(at300, 0, 251, 100, 1, BLUE);
+    const at301 = page(100, RED); paint(at301, 0, 250, 200, 1, BLUE); paint(at301, 0, 251, 101, 1, BLUE);
+    expect(compareWithMask(expected, at300, mask).pixels).toBe(300);
+    expect(compareWithMask(expected, at300, mask).ok).toBe(true);
+    expect(compareWithMask(expected, at301, mask).pixels).toBe(301);
+    expect(compareWithMask(expected, at301, mask).ok).toBe(false);
     // Kaum sichtbarer Farbunterschied liegt unter der Farbschwelle
     const faint = page(100, RED);
     paint(faint, 0, 100, 200, 100, [250, 5, 5]);

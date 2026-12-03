@@ -66,8 +66,9 @@ test.describe('Regression: Optik echter Seiten (Publish)', { tag: ['@regression'
       });
       await publishPage.page.waitForLoadState('networkidle');
       await publishPage.page.waitForTimeout(500);
+      publishPage.expectNoFailedImages();
       if (p.dynamic) {
-        await expectPageMatchesWithDynamicPart(publishPage.page, testInfo, `${p.key}.png`, p.dynamic, stylePath, { maxRatio: VISUAL_TOLERANCE.maxDiffPixelRatio, threshold: VISUAL_TOLERANCE.threshold });
+        await expectPageMatchesWithDynamicPart(publishPage.page, testInfo, `${p.key}.png`, p.dynamic, stylePath, { maxPixels: VISUAL_TOLERANCE.maxDiffPixels, threshold: VISUAL_TOLERANCE.threshold });
       } else {
         await expect(publishPage.page).toHaveScreenshot(`${p.key}.png`, { fullPage: true, stylePath });
       }

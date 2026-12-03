@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { expect, type Page, type TestInfo } from '@playwright/test';
-import { compareWithMask, type DynamicMask } from './region-compare.js';
+import { compareWithMask, type Box, type DynamicMask } from './region-compare.js';
 
 /**
  * Seitenvergleich mit einem dynamischen Teil, dessen Inhalt sich von selbst ändert (Meldungen, Termine).
@@ -64,8 +64,23 @@ export function emptyListWarning(part: DynamicPart, count: number): string | und
   return `Warnung: „${part.name}“ ist leer. Das ist erlaubt, bitte aber prüfen, ob es stimmt (gibt es Einträge, die nicht angezeigt werden?).`;
 }
 
+const sameBox = (a: Box | null, b: Box | null) =>
+  !!a && !!b && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
+
+/** Lage des Bereichs, sobald sie zweimal hintereinander (Abstand 150 ms) gleich ist; höchstens etwa 3 s. */
+export async function stableBoxOf(page: Page, selector: string): Promise<Box | null> {
+  let last = await boxOf(page, selector);
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(150);
+    const now = await boxOf(page, selector);
+    if (sameBox(last, now)) return now;
+    last = now;
+  }
+  return last;
+}
+
 /** Ober- und Unterkante und Lage des Bereichs in Seitenkoordinaten. */
-async function boxOf(page: Page, selector: string) {
+async function boxOf(page: Page, selector: string): Promise<Box | null> {
   return page.evaluate((sel) => {
     const r = document.querySelector(sel)?.getBoundingClientRect();
     return r ? { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height } : null;
@@ -78,7 +93,7 @@ export async function expectPageMatchesWithDynamicPart(
   snapshot: string,
   part: DynamicPart,
   stylePath: string,
-  opt: { maxRatio?: number; threshold?: number } = {},
+  opt: { maxPixels?: number; threshold?: number } = {},
 ): Promise<void> {
   // 1) Vorhanden? Das gilt immer, auch wenn der Vergleich danach nicht möglich ist.
   const problems = await presenceProblems(page, part);
@@ -89,10 +104,17 @@ export async function expectPageMatchesWithDynamicPart(
     console.warn(warning); // erscheint im Live-Log des Cockpits
   }
 
-  // 2) Rest der Seite gegen die Baseline.
-  const box = await boxOf(page, part.container);
-  if (!box) throw new Error(`Bereich „${part.name}“ nicht gefunden.`);
-  const png = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide', scale: 'css', ...stylePathOf(stylePath) });
+  // 2) Rest der Seite gegen die Baseline. Lage erst messen, wenn sie sich nicht mehr ändert: Die Newsbox gleicht die Zeilenhöhen
+  //    per Script an. Ändert sie sich während der Aufnahme, wird neu aufgenommen (sonst sitzt die Maske daneben).
+  let box: Box | null = null;
+  let png: Buffer | undefined;
+  for (let attempt = 0; attempt < 3 && !png; attempt++) {
+    box = await stableBoxOf(page, part.container);
+    if (!box) throw new Error(`Bereich „${part.name}“ nicht gefunden.`);
+    const shot = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide', scale: 'css', ...stylePathOf(stylePath) });
+    if (sameBox(box, await boxOf(page, part.container))) png = shot;
+  }
+  if (!png || !box) throw new Error(`Bereich „${part.name}“ verändert sich laufend, ein Vergleich ist nicht möglich.`);
   const baselinePath = testInfo.snapshotPath(snapshot);
   const mode = testInfo.config.updateSnapshots; // 'all' | 'changed' | 'missing' | 'none' (Standard: missing)
   let expectedBuf: Buffer | undefined;

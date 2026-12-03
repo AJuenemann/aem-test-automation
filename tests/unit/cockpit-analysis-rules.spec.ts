@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_MAX_DIFF_RATIO } from '../../fixtures/visual-tolerance.js';
+import { DEFAULT_MAX_DIFF_PIXELS } from '../../fixtures/visual-tolerance.js';
 import { buildReportView } from '../../cockpit/report.js';
 import {
   analyzeRows, analysisKey, parsePixelInfo, parseRules, signatureOf, type ImageStats, type RulesConfig,
@@ -45,7 +45,7 @@ test.describe('Cockpit: regelbasierte Fehleranalyse', { tag: '@unit' }, () => {
     expect(a.failed).toBe(2);
     expect(a.groups.map((g) => g.classId)).toEqual(['layout']);
     expect(a.groups[0].items.map((i) => i.evidence.ratio)).toEqual([0.2, 0.07]);
-    expect(a.groups[0].items[0].evidence.tolerance).toBe(0.02);
+    expect(a.groups[0].items[0].evidence.tolerancePixels).toBe(DEFAULT_MAX_DIFF_PIXELS);
     // gleiche Quelle (Datei) = gemeinsame Ursache
     expect(a.groups[0].sharedSignature).toEqual({ signature: 'visual: components/visual-publish.spec.ts', count: 2 });
   });
@@ -64,12 +64,12 @@ test.describe('Cockpit: regelbasierte Fehleranalyse', { tag: '@unit' }, () => {
   });
 
   test('Pixelanteil unter der Toleranz ist Rauschen', () => {
-    const a = analyzeRows(rowsOf([failing('Seite entspricht Baseline', shot('0.01', 1100))]), rules());
+    const a = analyzeRows(rowsOf([failing('Seite entspricht Baseline', shot('0.01', 140))]), rules());
     expect(a.groups[0].classId).toBe('noise');
   });
 
   test('Abweichung nur oben und unten ist Header-/Footer-Änderung, sonst Layout', () => {
-    const rows = rowsOf([failing('A entspricht Baseline', shot('0.05', 5)), failing('B entspricht Baseline', shot('0.05', 5))]);
+    const rows = rowsOf([failing('A entspricht Baseline', shot('0.05', 5000)), failing('B entspricht Baseline', shot('0.05', 5000))]);
     const byKey = new Map<string, ImageStats>([
       [analysisKey(rows[0]), stats({ top: 0.6, middle: 0.05, bottom: 0.35 })],
       [analysisKey(rows[1]), stats({ top: 0.1, middle: 0.8, bottom: 0.1 })],
@@ -82,7 +82,7 @@ test.describe('Cockpit: regelbasierte Fehleranalyse', { tag: '@unit' }, () => {
   });
 
   test('Bei Größenabweichung der Bilder greift Header/Footer nie', () => {
-    const rows = rowsOf([failing('A entspricht Baseline', shot('0.05', 5))]);
+    const rows = rowsOf([failing('A entspricht Baseline', shot('0.05', 5000))]);
     const byKey = new Map<string, ImageStats>([[analysisKey(rows[0]), { sizeMismatch: true, bands: { top: 1, middle: 0, bottom: 0 } }]]);
     expect(analyzeRows(rows, rules(), byKey).groups[0].classId).toBe('layout');
   });
@@ -104,7 +104,7 @@ test.describe('Cockpit: regelbasierte Fehleranalyse', { tag: '@unit' }, () => {
 
   test('Toleranz der Bildvergleiche und Rauschgrenze der Analyse sind dieselbe Zahl', () => {
     // Sonst nennt die Analyse etwas „Rauschen“, das der Test längst rot meldet (oder umgekehrt).
-    expect(rules().rules.find((r) => r.class === 'noise')?.maxRatio).toBe(DEFAULT_MAX_DIFF_RATIO);
+    expect(rules().rules.find((r) => r.class === 'noise')?.maxPixels).toBe(DEFAULT_MAX_DIFF_PIXELS);
   });
 
   test('Alles andere ist ein Funktionsfehler, gleiche Meldung bildet eine gemeinsame Ursache', () => {

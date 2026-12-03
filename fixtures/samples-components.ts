@@ -1,3 +1,4 @@
+import type { DynamicPart } from './dynamic-region.js';
 import { getAemConfig } from '../config/env.js';
 
 /**
@@ -32,6 +33,8 @@ export interface SampleComponent {
   dialogTitle?: string;
   /** Bildvergleich auf Publish (Default: ja). `false` für Seiten mit wechselndem Inhalt. */
   visual?: boolean;
+  /** Teil der Seite mit sich selbst änderndem Inhalt: Er muss da sein, sein Inhalt wird nicht verglichen. */
+  dynamic?: DynamicPart;
 }
 
 /** Relativ zu AEM_SAMPLES_ROOT. */
@@ -73,7 +76,11 @@ export const EXTRA_COMPONENTS: SampleComponent[] = [
   { key: 'lightbox', label: 'Lightbox', pagePath: '/section/lightbox', component: 'Lightbox' },
   { key: 'slidersmall', label: 'Slider klein', pagePath: '/sliders/slider-small', component: 'Slider klein' },
   { key: 'contactbox', label: 'Kontaktbox', pagePath: '/teasers/teaser-contactbox', component: 'Kontaktbox' },
-  { key: 'newsbox', label: 'Newsticker', pagePath: '/teasers/teaser-newsbox', component: 'Newsticker' },
+  {
+    key: 'newsbox', label: 'Newsticker', pagePath: '/teasers/teaser-newsbox', component: 'Newsticker',
+    // Der erste Block holt die Meldungen live von www.fraunhofer.de (wie die Newsbox der Startseite), der zweite ist fester Beispielinhalt.
+    dynamic: { name: 'Liste der Presseinformationen', container: '.js-teaser-newsbox', item: 'article.teaser-newsbox__excerpt', link: 'a.teaser-newsbox__excerpt-link', mode: 'rect' },
+  },
   { key: 'teaserexternal', label: 'Externer Teaser', pagePath: '/teasers/teaser-external', component: 'Externer Teaser' },
   { key: 'download', label: 'Herunterladen', pagePath: '/section/download-component', component: 'Herunterladen' },
   { key: 'imagerow', label: 'Bild-Leiste', pagePath: '/section/image-row', component: 'Bild-Leiste' },
