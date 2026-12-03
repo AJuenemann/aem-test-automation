@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+import { VISUAL_TOLERANCE } from './fixtures/visual-tolerance.js';
 
 // Die Konfiguration selbst validiert die Env NICHT hart: so laufen
 // `--list`/`--help` und das credential-freie `unit`-Projekt ohne AEM-Zugang.
@@ -105,10 +106,7 @@ export default defineConfig({
     // dafür zu streng. maxDiffPixelRatio begrenzt relativ zur Bildgröße, sodass
     // echte Layout-/Inhaltsänderungen (viele zusammenhängende Pixel) weiterhin
     // auffallen.
-    toHaveScreenshot: {
-      maxDiffPixelRatio: 0.02,
-      threshold: 0.2,
-    },
+    toHaveScreenshot: { ...VISUAL_TOLERANCE },
   },
 
   projects: [

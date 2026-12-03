@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 307 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 317 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -796,6 +796,14 @@ Sprachversionen.
   Bildern (Humanoide Robotik), Inhaltsseite (Zahlen und Fakten), Seite mit Formular (Ausschreibungen, 18 Felder), Liste der
   Messen, Messe-Detailseite (BAU 2027), Veranstaltungs-Detailseite (AI4Surfaces 2027). Die Liste steht als `REAL_PAGES` im Test.
 - **Erwartet**: Die Seite sieht aus wie im Vorher-Stand.
+- **Dynamischer Teil (ab 03.12.2026)**: Drei Seiten enthalten eine Liste, deren Inhalt sich von selbst ändert: Startseite
+  („Aktuelle Presseinformationen“, die Newsbox holt die Meldungen live von www.fraunhofer.de), Presse / Newsroom (Meldungen,
+  eine neue verschiebt alles darunter) und Messen (zeigt nur künftige Messen, ändert sich spätestens nach dem 15.01.2027).
+  Dort gilt: Die Liste **muss vorhanden sein** (Bereich da, mindestens ein Eintrag, jeder mit Titel und Link, alle Bilder laden),
+  ihr **Inhalt wird nicht verglichen**. Der Rest der Seite wird mit der unveränderten Baseline verglichen (Liste wird in beiden
+  Bildern entfernt; Startseite als festes Rechteck, Presse und Messen als „oben und unten“ mit grauem Streifen dazwischen, Spalten
+  neben der Liste gehören nicht zum Vergleich). Beim Fehlschlag hängen `<name>-expected/actual/diff.png` (mit dem grauen Bereich) am
+  Test. Zusätzlich hängt `failed-requests.json` mit den fehlerhaften Bildabrufen an.
 - **Bewusst nicht dabei**: Die Liste der Veranstaltungen. Vergangene Termine fallen aus ihr, der Vergleich bräche ohne
   Fehler der Website (Termine prüft EVT-1). Die Liste der Messen hat nur Termine ab Januar 2027.
 - **Stand**: DEV und TEST am 25.11.2026 erzeugt, je dreimal wiederholt grün (27 von 27). Mit einer vertauschten Baseline
@@ -1049,7 +1057,7 @@ Sprachversionen.
 ### UNIT-ANALYSE — Fehleranalyse und KI-Option (ab 02.12.2026)
 - **Zweck**: sichert die regelbasierte Fehleranalyse, die Bildkennzahlen, die Einrichtung der KI, den KI-Aufruf, die Speicherung und den
   Bericht ab. Kein AEM, keine echte KI (HTTP- und CLI-Aufrufe laufen gegen lokale Attrappen).
-- **Dateien** (135 Fälle): `cockpit-analysis-rules.spec.ts` (14), `cockpit-analysis-image.spec.ts` (5), `cockpit-analysis-ui.spec.ts` (15),
+- **Dateien** (136 Fälle): `cockpit-analysis-rules.spec.ts` (15), `cockpit-analysis-image.spec.ts` (5), `cockpit-analysis-ui.spec.ts` (15),
   `cockpit-analysis-store.spec.ts` (9), `cockpit-settings.spec.ts` (21), `cockpit-setup-ui.spec.ts` (29), `cockpit-analysis-ai.spec.ts` (27),
   dazu +15 in `cockpit-ui-logic.spec.ts`; `cockpit-i18n.spec.ts` prüft die neuen Texte mit. Bildabrufe: eigener Abschnitt UNIT-BILDABRUFE.
 - **Bilddateien für Programme (ab 02.12.2026)**: Dateien liegen im Arbeitsordner des Programms und sind danach weg, Dateinamen mit Pfad oder
@@ -1085,6 +1093,16 @@ Sprachversionen.
   Zugangsdaten und Schlüsseln, Bildausschnitte der stärksten Abweichungen.
 - **Erwartet**: alle Fälle grün.
 ---
+
+### UNIT-DYNAMISCH — Vergleich mit ausgenommenem dynamischem Teil (`tests/unit/dynamic-region.spec.ts`, ab 03.12.2026)
+- **Zweck**: sichert `fixtures/region-compare.ts` (Vergleich) und `fixtures/dynamic-region.ts` (Vorhandensein) ab. Ohne AEM.
+- **Fälle** (9): Rechteck: Änderung darin ist egal, daneben und im Fuß zählt, andere Größe nicht vergleichbar. Zonen: längere oder
+  kürzere Liste stört nicht, Änderung im Kopf oder im Fuß (von unten gezählt) zählt, andere Breite und zu kurze Baseline nicht
+  vergleichbar. Toleranz: kleine Abweichung grün, große rot, Diff-Bild nur mit roten Abweichungspixeln, Farbschwelle. Vorhandensein:
+  vollständige Liste ohne Meldung, fehlender Bereich, leere Liste (Standard: mindestens ein Eintrag; `minItems: 0` erlaubt eine leere Liste, z. B. Messen ohne künftige Termine, der Test bleibt grün und gibt eine Warnung aus: Annotation „Warnung“ und Zeile im Live-Log), Eintrag ohne Titel oder Link, kaputtes Bild, eigene Selektoren.
+- **Nicht abgedeckt**: der Lauf gegen die echten Seiten (siehe REAL-1..9, am 03.12.2026 gegen DEV: Messen grün, Startseite und
+  Presse rot wegen fehlender Bilder, HTTP 400 bei `…img.2col.large.jpg`).
+- **Erwartet**: alle Fälle grün.
 
 ### UNIT-BILDABRUFE — Fehlerhafte Bildabrufe (`tests/unit/failed-requests.spec.ts`, ab 02.12.2026)
 - **Zweck**: Die Fixture `publishPage` hält fehlerhafte Bildabrufe fest (`fixtures/failed-requests.ts`), die Fehleranalyse liest sie und die

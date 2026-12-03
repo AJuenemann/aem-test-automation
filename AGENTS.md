@@ -95,13 +95,27 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 307 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 317 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
 sein (am 25.11.2026 führte das zu falschen Angaben zu „heute" und „morgen").
 
 ## Offene Aufgaben (Stand 25.11.2026, nicht aus den Augen verlieren)
+
+**Fällig zum Jahreswechsel 2027 (Nutzer, 03.12.2026) – am 01.01.2027 und danach bei jedem Sitzungsbeginn prüfen (`date`):**
+- **Footer „© 2026“ → „© 2027“** steht in jeder Ganzseiten-Baseline. Es ändern sich nur wenige Pixel. Gilt die Toleranz weiter 2 %, fällt es nicht auf;
+  nach einer Senkung der Toleranz (offen, siehe unten) prüfen, ob die Seiten rot werden. Gegebenenfalls Footer-Streifen ausnehmen oder Baselines
+  mit Freigabe des Nutzers erneuern.
+- **Messen-Liste** (`REAL`-Seite „Messen (Liste)“): zeigt nur künftige Messen (BAU 11.–15.01.2027, E-world 16.–18.02.2027). Danach ändert sie sich
+  oder ist leer (`minItems: 0`, der Test warnt dann nur). Prüfen, ob die Liste leer sein soll. Die Baseline der Seite stammt aus dem Vorher-Stand
+  und zeigt die Liste, sie wird ohne die Liste verglichen, bleibt also gültig.
+- **Messe- und Veranstaltungs-Detailseite** (BAU 2027, AI4Surfaces 2027): prüfen, ob sich nach dem Termin etwas an der Seite ändert (nicht untersucht).
+- Danach diesen Punkt abhaken oder löschen.
+
+**Offen (Nutzer, 03.12.2026): Toleranz der Bildvergleiche** (`fixtures/visual-tolerance.ts`, derzeit 0,02 = 2 %). Der Nutzer hält sie für zu groß:
+Ein fehlendes Bild darf nicht durchgehen. Messung auf TEST am 03.12.2026 (Vorher-Stand, Toleranz 0): 42 von 46 Vergleichen pixelgenau gleich,
+drei Formularseiten 54–137 Pixel (unter 0,01 %), „Newsticker“ 20.745 Pixel (1,2 %, Live-Newsbox, siehe unten). Entscheidung über den neuen Wert offen.
 
 **Später erneut prüfen (Nutzer, 02.12.2026):**
 - Befund aus einem anderen KI-Chat zum Lauf `6f4e8f6f…` (DEV, 01.12.2026): Bild-Renditionen auf DEV-Publish antworten angeblich mit HTTP 400
@@ -321,6 +335,14 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   nicht bestandenem Test `failed-requests.json` an. `analyzeRun` liest sie (Form geprüft), der Prompt trägt `failedImageRequests`.
   Gilt nur für Tests über `publishPage` (visuell, Fehlerseite, echte Seiten), nur für Läufe ab diesem Datum. Die Regel „Bild fehlt“ in
   der regelbasierten Auswertung gibt es **nicht** (offen). Ursachenname `missingContent` steht nur im KI-Prompt, nicht in `rules.json`.
+- **Dynamischer Teil in Bildvergleichen (03.12.2026):** `RealPage.dynamic` in `tests/regression/real-pages-visual.spec.ts` (Startseite,
+  Presse, Messen). `fixtures/dynamic-region.ts` prüft, dass die Liste da ist (Einträge mit Titel und Link, Bilder laden), und
+  vergleicht den Rest gegen die unveränderte Baseline (`fixtures/region-compare.ts`: `rect` für feste Kachel, `zones` für Listen
+  wechselnder Länge). Kein Neuerzeugen der Baselines nötig. Startseiten-Newsbox kommt live von www.fraunhofer.de (Links dorthin):
+  ändert sich ohne Import. Presse-Liste ist interner Inhalt. Messen-Liste kippt spätestens nach dem 15.01.2027. Neue Seiten mit Liste:
+  `dynamic` am Eintrag ergänzen (Selektoren per Diag gegen Publish prüfen).
+  **Befund 03.12.2026 (DEV):** `failed-requests.json` zeigt HTTP 400 für `…/image.img.2col.large.jpg/…` (Startseite, Presse): Das ist
+  die Rendition, die fehlt. Früher auch `…vimg.thumb.48.png` (Download-Vorschau).
 - **Neue Texte** in `de.js` und `en.js`; dynamisch gebaute Schlüssel (`analysis.class.`, `analysis.band.`, `analysis.cmp.mode.`,
   `analysis.img.`, `setup.group.`) stehen als Familien in `cockpit-i18n.spec.ts`. Fehlercodes `err.settings.*` und `err.analysis.ai.*`.
 - **Nicht verändert:** AEM-Zugangsdaten und `environments.json` bleiben wie sie sind (Entscheidung 02.12.2026: nur die neue Funktion
