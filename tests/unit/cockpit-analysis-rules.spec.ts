@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { DEFAULT_MAX_DIFF_RATIO } from '../../fixtures/visual-tolerance.js';
 import { buildReportView } from '../../cockpit/report.js';
 import {
   analyzeRows, analysisKey, parsePixelInfo, parseRules, signatureOf, type ImageStats, type RulesConfig,
@@ -99,6 +100,11 @@ test.describe('Cockpit: regelbasierte Fehleranalyse', { tag: '@unit' }, () => {
     ]);
     const a = analyzeRows(rows, rules());
     expect(a.groups.map((g) => [g.classId, g.items.length])).toEqual([['baselineMissing', 1], ['environment', 2]]);
+  });
+
+  test('Toleranz der Bildvergleiche und Rauschgrenze der Analyse sind dieselbe Zahl', () => {
+    // Sonst nennt die Analyse etwas „Rauschen“, das der Test längst rot meldet (oder umgekehrt).
+    expect(rules().rules.find((r) => r.class === 'noise')?.maxRatio).toBe(DEFAULT_MAX_DIFF_RATIO);
   });
 
   test('Alles andere ist ein Funktionsfehler, gleiche Meldung bildet eine gemeinsame Ursache', () => {
