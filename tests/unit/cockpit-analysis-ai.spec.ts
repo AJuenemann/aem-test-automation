@@ -219,7 +219,7 @@ test.describe('Cockpit: KI-Anbindung über ein Programm (CLI)', { tag: '@unit' }
 const item = (over: Partial<AnalysisItem> = {}): AnalysisItem => ({
   key: 'k', title: 'Seite "Teaser" entspricht Baseline', file: 'components/visual-publish.spec.ts', project: 'chromium', suite: '',
   classId: 'layout', ruleIndex: 5, visual: true, snapshot: 'teaser.png',
-  evidence: { pixels: 974189, ratio: 0.2, tolerance: 0.02 },
+  evidence: { pixels: 974189, ratio: 0.2, tolerancePixels: 300 },
   image: { sizeMismatch: false, expected: { width: 100, height: 200 }, actual: { width: 100, height: 200 }, bands: { top: 0.2, middle: 0.7, bottom: 0.1 }, bbox: { x: 10, y: 40, width: 50, height: 60 } },
   signature: 'visual: components/visual-publish.spec.ts', attachments: {}, ...over,
 });
@@ -254,7 +254,7 @@ test.describe('Cockpit: Prompt und Schutz der Daten', { tag: '@unit' }, () => {
     expect(prompt).toContain('Answer in English');
     expect(buildPrompt(analysisOf([long]), { lang: 'de', redact: (t) => t })).toContain('Answer in German');
     expect(prompt).toContain('"differenceRatio": 0.2');
-    expect(prompt).toContain('"toleranceRatio": 0.02');
+    expect(prompt).toContain('"toleranceDiffPixels": 300');
     // `<` wird im JSON maskiert, damit nie eine Marke entsteht.
     expect(prompt).toContain('/Users/\\u003cuser>/x');
     expect(prompt).not.toContain('a'.repeat(450));

@@ -29,6 +29,7 @@ test.describe('Regression: Fehlerseite (Publish, visuell)', { tag: ['@regression
     // Ohne diese Prüfung würde sie unbemerkt als Baseline gespeichert.
     await expect(publishPage.page).not.toHaveTitle(/Resource at .* not found/i);
     await expect(publishPage.page).toHaveTitle(/Fehlerseite|404/i);
+    publishPage.expectNoFailedImages();
     await expect(publishPage.page).toHaveScreenshot('error-404.png', {
       fullPage: true,
       stylePath,

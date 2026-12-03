@@ -7,7 +7,8 @@ import type { Page } from '@playwright/test';
 import { buildReportView } from '../../cockpit/report.js';
 import { analyzeRun, loadRules } from '../../cockpit/analysis/run.js';
 import { buildPrompt } from '../../cockpit/analysis/prompt.js';
-import { addFailure, isImageRequest, pathOf, trackFailedImages, type FailedRequest } from '../../fixtures/failed-requests.js';
+import { addFailure, blockingFailures, withoutSuperseded, isImageRequest, pathOf, trackFailedImages, type FailedRequest } from '../../fixtures/failed-requests.js';
+import { KNOWN_IMAGE_FAILURES } from '../../fixtures/known-image-failures.js';
 
 /** Minimale Page: nur die Ereignisse `response` und `requestfailed`. */
 const fakePage = () => {
@@ -46,16 +47,50 @@ test.describe('Fehlerhafte Bildabrufe (Fixture und Analyse)', { tag: '@unit' }, 
       { path: '/a.img.640.jpg', status: 404 },
       { path: '/b.png', status: 0 },
     ]);
+    // Abbruch und danach derselbe Pfad mit 200 (Script tauscht die Adresse aus): zählt nicht. Ein 400 bleibt.
+    const swap = fakePage();
+    const s = trackFailedImages(swap.page);
+    swap.failed('https://h/form/captcha.captcha.png?id=123', 'image');
+    swap.response('https://h/form/captcha.captcha.png?id=54428', 'image', 200);
+    swap.failed('https://h/form/weg.png?id=1', 'image');
+    swap.response('https://h/x.img.jpg?a=1', 'image', 400);
+    swap.response('https://h/x.img.jpg?a=2', 'image', 200);
+    expect(s.entries()).toEqual([{ path: '/form/weg.png', status: 0 }, { path: '/x.img.jpg', status: 400 }]);
+    expect(withoutSuperseded([{ path: '/a', status: 0 }, { path: '/a', status: 404 }], new Set(['/a']))).toEqual([{ path: '/a', status: 404 }]);
     const many: FailedRequest[] = [];
     for (let i = 0; i < 50; i++) addFailure(many, `https://h/${i}.png`, 400);
     expect(many).toHaveLength(30);
+  });
+
+  test('Fremde Server sind gekennzeichnet und zählen nicht; bekannte Fälle auch nicht; sonst blockiert jeder Fehler', () => {
+    const list: FailedRequest[] = [];
+    addFailure(list, 'https://aem-publish1-test.ws.fraunhofer.de/content/a.img.2col.large.jpg?x=1', 400, 'aem-publish1-test.ws.fraunhofer.de');
+    addFailure(list, 'https://i.ytimg.com/vi/abc/sddefault.jpg', 404, 'aem-publish1-test.ws.fraunhofer.de');
+    addFailure(list, 'https://aem-publish1-test.ws.fraunhofer.de/content/b.png', 0, 'aem-publish1-test.ws.fraunhofer.de');
+    expect(list).toEqual([
+      { path: '/content/a.img.2col.large.jpg', status: 400 },
+      { path: '/vi/abc/sddefault.jpg', status: 404, external: true },
+      { path: '/content/b.png', status: 0 },
+    ]);
+    expect(blockingFailures(list, '/content/zv/de', []).map((f) => f.path)).toEqual(['/content/a.img.2col.large.jpg', '/content/b.png']);
+    // Bekannte Fälle: nach Pfad, Seite und Status eingrenzbar
+    const known = [{ pathPattern: '^/content/b\\.png$', page: '/content/zv', status: 0, reason: 'Test' }];
+    expect(blockingFailures(list, '/content/zv/de', known).map((f) => f.path)).toEqual(['/content/a.img.2col.large.jpg']);
+    expect(blockingFailures(list, '/content/anders', known).map((f) => f.path)).toEqual(['/content/a.img.2col.large.jpg', '/content/b.png']);
+    expect(blockingFailures(list, '/content/zv/de', [{ ...known[0], status: 404 }]).map((f) => f.path)).toEqual(['/content/a.img.2col.large.jpg', '/content/b.png']);
+    // Ohne Host (ältere Aufrufe) gilt alles als eigener Server
+    const plain: FailedRequest[] = [];
+    addFailure(plain, 'https://irgendwo.example/x.png', 400);
+    expect(plain).toEqual([{ path: '/x.png', status: 400 }]);
+    // Vorher-Stand TEST 03.12.2026: kein bekannter Fehler (Bild-Referenz ist leer)
+    expect(KNOWN_IMAGE_FAILURES).toEqual([]);
   });
 
   test('Analyse liest die Datei am fehlgeschlagenen Test; der Prompt nennt Pfade, Status und Hinweis', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'cockpit-failed-'));
     try {
       const file = path.join(dir, 'failed-requests.json');
-      writeFileSync(file, JSON.stringify([{ path: '/content/dam/x.img.640.jpg', status: 400 }, { path: 5 }, 'kaputt']));
+      writeFileSync(file, JSON.stringify([{ path: '/content/dam/x.img.640.jpg', status: 400 }, { path: '/vi/x/sddefault.jpg', status: 404, external: true }, { path: 5 }, 'kaputt']));
       const spec = (title: string, attachments: object[]) => ({
         title,
         file: 'components/visual-publish.spec.ts',

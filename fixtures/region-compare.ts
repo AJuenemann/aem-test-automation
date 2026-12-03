@@ -11,7 +11,7 @@ import { PNG } from 'pngjs';
  *   Spalten neben der Liste gehören nicht zum Vergleich.
  *
  * Die Farbabweichung folgt Playwrights `toHaveScreenshot` (YIQ-Abstand, `threshold`). Anders als dort werden Kantenpixel
- * (Anti-Aliasing) mitgezählt; das fängt die Toleranz `maxRatio` ab.
+ * (Anti-Aliasing) mitgezählt, das kann bei Text knapp mehr Pixel ergeben.
  */
 export interface Box { x: number; y: number; width: number; height: number }
 
@@ -23,8 +23,8 @@ export type DynamicMask =
 export interface CompareOptions {
   /** Farbschwelle wie bei Playwright (0..1). */
   threshold?: number;
-  /** Höchster Anteil abweichender Pixel (0..1). */
-  maxRatio?: number;
+  /** Höchste Zahl abweichender Pixel, die noch als gleich gilt. */
+  maxPixels?: number;
 }
 
 export interface CompareResult {
@@ -107,7 +107,7 @@ function colorDelta(a: Buffer, b: Buffer, i: number): number {
 
 export function compareWithMask(expected: PNG, actual: PNG, mask: DynamicMask, opt: CompareOptions = {}): CompareResult {
   const threshold = opt.threshold ?? 0.2;
-  const maxRatio = opt.maxRatio ?? 0.02;
+  const maxPixels = opt.maxPixels ?? 300;
   const prepared = prepare(expected, actual, mask);
   if (typeof prepared === 'string') return { ok: false, problem: prepared, pixels: 0, ratio: 1, total: 0 };
   const { e, a } = prepared;
@@ -127,5 +127,5 @@ export function compareWithMask(expected: PNG, actual: PNG, mask: DynamicMask, o
   }
   const total = a.width * a.height;
   const ratio = total ? pixels / total : 0;
-  return { ok: ratio <= maxRatio, pixels, ratio, total, expected: e, actual: a, diff };
+  return { ok: pixels <= maxPixels, pixels, ratio, total, expected: e, actual: a, diff };
 }

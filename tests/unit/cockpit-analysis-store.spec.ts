@@ -57,7 +57,7 @@ test.describe('Cockpit: Speicherung der KI-Auswertungen am Lauf', { tag: '@unit'
 
 const item = (over: Partial<AnalysisItem> = {}): AnalysisItem => ({
   key: 'k', title: 'Seite "Teaser" | Baseline', file: 'components/visual-publish.spec.ts', project: 'chromium', suite: '',
-  classId: 'layout', ruleIndex: 5, visual: true, snapshot: 'teaser.png', evidence: { pixels: 974189, ratio: 0.2, tolerance: 0.02 },
+  classId: 'layout', ruleIndex: 5, visual: true, snapshot: 'teaser.png', evidence: { pixels: 974189, ratio: 0.2, tolerancePixels: 300 },
   image: { sizeMismatch: false, bands: { top: 0.22, middle: 0.76, bottom: 0.02 } }, signature: 'visual: components/visual-publish.spec.ts', attachments: {}, ...over,
 });
 const analysis: Analysis = {

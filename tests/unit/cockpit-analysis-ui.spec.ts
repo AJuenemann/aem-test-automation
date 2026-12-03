@@ -34,7 +34,7 @@ const report = (failed: number) => ({
 
 const visualItem = (key: string, title: string, snapshot: string, ratio: number) => ({
   key, title, file: 'components/visual-publish.spec.ts', project: 'chromium', suite: '', classId: 'layout', ruleIndex: 5, visual: true, snapshot,
-  evidence: { pixels: 974189, ratio, tolerance: 0.02 },
+  evidence: { pixels: 974189, ratio, tolerancePixels: 300 },
   image: {
     sizeMismatch: false, expected: { width: 1280, height: 3904 }, actual: { width: 1280, height: 3904 }, diffRatio: ratio,
     bands: { top: 0.22, middle: 0.76, bottom: 0.02 }, bbox: { x: 0, y: 43, width: 1280, height: 3751 },
@@ -169,7 +169,7 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     await expect(layout).toContainText('2 Bildvergleiche aus derselben Testdatei: components/visual-publish.spec.ts');
     await layout.locator('summary').first().click();
     const facts = layout.locator('.akv').first();
-    await expect(facts).toContainText('20 % der Fläche, Toleranz 2 % · 974.189 Pixel');
+    await expect(facts).toContainText('20 % der Fläche, Toleranz 300 Pixel · 974.189 Pixel');
     await expect(facts).toContainText('Überwiegend in der Mitte (76 %)');
     await expect(facts).toContainText('Ab Zeile 43, 3.751 Pixel hoch');
     await expect(facts).toContainText('Baseline 1280 × 3904, Aufnahme 1280 × 3904');
@@ -431,7 +431,7 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
       const layout = page.locator('.agroup[data-class="layout"]');
       await expect(layout.getByRole('heading', { name: 'Layout difference' })).toBeVisible();
       await layout.locator('summary').first().click();
-      await expect(layout.locator('.akv').first()).toContainText('20% of the area, tolerance 2% · 974,189 pixels');
+      await expect(layout.locator('.akv').first()).toContainText('20% of the area, tolerance 300 pixels · 974,189 pixels');
       await expect(layout.locator('.akv').first()).toContainText('Mostly in the middle (76%)');
     });
   });

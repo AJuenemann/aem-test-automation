@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 317 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 318 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -473,6 +473,14 @@ Newsroom. Rein lesend — der Schreib-Guard ist nicht berührt.
   Pressemitteilungen (Auswahl und Reihenfolge nach Veröffentlichungsdatum) auf DEV und TEST verschieden ist. Kopf,
   Navigation, Filter und Fußzeile sind gleich. Das ist erwartet und kein Befund: Newsroom ist nur beim Vergleich
   derselben Umgebung vor und nach dem Upgrade aussagekräftig.
+- **Bildabrufe (ab 03.12.2026)**: Für alle Publish-Bildvergleiche (COMP-VIS, REAL-1..9, Fehlerseite) gilt zusätzlich: Kein Bildabruf
+  vom eigenen Server darf mit HTTP ab 400 antworten oder abbrechen. Fremde Server (z. B. YouTube-Vorschaubilder) zählen nicht. Ein
+  Abbruch zählt nicht, wenn das Bild danach unter demselben Pfad lädt (Captcha und Absenden-Button tauschen ihre Adresse per Script).
+  Die Prüfung ist „weich“: Der Bildvergleich läuft trotzdem und liefert seine Bilder. Bekannte Fälle stehen in
+  `fixtures/known-image-failures.ts` (Bild-Referenz); auf TEST war die Liste im Vorher-Stand leer (52 Seiten, 03.12.2026). Gegenprobe
+  DEV 03.12.2026: Startseite 17×, Teaser 11×, Slider klein 7×, Presse 5×, Messe 2× HTTP 400 bei `…img.2col.large.jpg`.
+- **Newsticker**: Der erste Block der Seite holt die Meldungen live von www.fraunhofer.de; er ist wie auf der Startseite als dynamischer
+  Teil ausgenommen (muss da sein, Inhalt egal). Der zweite Block ist fester Beispielinhalt und wird verglichen.
 
 ### COMP-AUTH-1 — FAQ mit Textblock befüllen, im Editor und auf Publish prüfen (`tests/components/component-authoring.spec.ts`)
 - **Vorbedingung**: Testseite in der Spielwiese; für den Publish-Teil
@@ -502,10 +510,11 @@ Newsroom. Rein lesend — der Schreib-Guard ist nicht berührt.
 - **Grenze**: Baseline derzeit auf Basis der leeren Seite; mit gefüllter Seite
   erweitern, sobald Komponenten priorisiert sind. Baselines sind pro `AEM_ENV`
   getrennt (Vorher-/Nachher-Vergleich alt vs. neu).
-- **Toleranz**: Font-/Icon-Anti-Aliasing erzeugt an Kanten Sub-Pixel-Rauschen
-  (real ~1100 Pixel = 0,01 der Fläche) ohne echte Änderung. Die Toleranz ist
-  daher auf `maxDiffPixelRatio: 0.02` gesetzt (statt absoluter 100 Pixel), sodass
-  echte Layout-/Inhaltsänderungen weiterhin auffallen.
+- **Toleranz (ab 03.12.2026)**: höchstens **300 abweichende Pixel** je Seite (`maxDiffPixels`, `fixtures/visual-tolerance.ts`),
+  für alle Bildvergleiche gleich. Messung auf TEST im Vorher-Stand mit Toleranz 0: Chromium 42 von 46 und Firefox 53 von 58
+  pixelgenau gleich; der Rest kam von einem Zufallscode im Formular (54–152 Pixel), der Live-Newsbox und einem laufenden Karussell
+  (beide inzwischen behandelt). 300 Pixel fangen ein fehlendes Foto (über 20.000 Pixel) und ein kleines Icon (~1.000 Pixel).
+  Vorher galten 2 % der Fläche, das ließ rund 120.000 Pixel durch, ein ganzes Foto.
 
 - **Einordnung**: Bereich Komponenten (Darstellung), Datei bleibt aus
   Kompatibilität der Baselines unter `tests/basics/`.
@@ -791,7 +800,7 @@ Sprachversionen.
 - **Vorbedingung**: `AEM_PUBLISH_URL` gesetzt, Baselines je Umgebung unter `tests/__snapshots__/<AEM_ENV>/regression/real-pages-visual.spec.ts/`
   (Vorher-Stand, 25.11.2026). Nur lesend, ohne Login.
 - **Schritte**: Je Seite die gerenderte Seite auf Publish öffnen, bis zum Ende scrollen (Lazy-Bilder), ganze Seite
-  aufnehmen und mit der Baseline vergleichen. Toleranz wie bei VIS-1 (`maxDiffPixelRatio` 0,02).
+  aufnehmen und mit der Baseline vergleichen. Toleranz wie bei VIS-1 (300 Pixel). Zusätzlich darf kein Bildabruf vom eigenen Server fehlschlagen (siehe COMP-VIS).
 - **Seiten (Vorschlag aus dem Produktionsinhalt)**: Startseite, Institute und Einrichtungen, Presse / Newsroom, Artikel mit
   Bildern (Humanoide Robotik), Inhaltsseite (Zahlen und Fakten), Seite mit Formular (Ausschreibungen, 18 Felder), Liste der
   Messen, Messe-Detailseite (BAU 2027), Veranstaltungs-Detailseite (AI4Surfaces 2027). Die Liste steht als `REAL_PAGES` im Test.
@@ -804,6 +813,9 @@ Sprachversionen.
   Bildern entfernt; Startseite als festes Rechteck, Presse und Messen als „oben und unten“ mit grauem Streifen dazwischen, Spalten
   neben der Liste gehören nicht zum Vergleich). Beim Fehlschlag hängen `<name>-expected/actual/diff.png` (mit dem grauen Bereich) am
   Test. Zusätzlich hängt `failed-requests.json` mit den fehlerhaften Bildabrufen an.
+- **Karussells**: Owl-Karussells (Startseite „Strategische Forschungsfelder“) laufen endlos weiter, auch bei reduzierter Bewegung.
+  `openRendered` hält sie an und setzt sie auf ihre Startposition, sonst hinge das Bild von der Zeit seit dem Laden ab (Firefox
+  stand am 03.12.2026 zwei Einträge weiter als die Baseline).
 - **Bewusst nicht dabei**: Die Liste der Veranstaltungen. Vergangene Termine fallen aus ihr, der Vergleich bräche ohne
   Fehler der Website (Termine prüft EVT-1). Die Liste der Messen hat nur Termine ab Januar 2027.
 - **Stand**: DEV und TEST am 25.11.2026 erzeugt, je dreimal wiederholt grün (27 von 27). Mit einer vertauschten Baseline
@@ -1098,7 +1110,7 @@ Sprachversionen.
 - **Zweck**: sichert `fixtures/region-compare.ts` (Vergleich) und `fixtures/dynamic-region.ts` (Vorhandensein) ab. Ohne AEM.
 - **Fälle** (9): Rechteck: Änderung darin ist egal, daneben und im Fuß zählt, andere Größe nicht vergleichbar. Zonen: längere oder
   kürzere Liste stört nicht, Änderung im Kopf oder im Fuß (von unten gezählt) zählt, andere Breite und zu kurze Baseline nicht
-  vergleichbar. Toleranz: kleine Abweichung grün, große rot, Diff-Bild nur mit roten Abweichungspixeln, Farbschwelle. Vorhandensein:
+  vergleichbar. Toleranz: kleine Abweichung grün, große rot, Grenze 300 Pixel grün und 301 rot, Diff-Bild nur mit roten Abweichungspixeln, Farbschwelle. Vorhandensein:
   vollständige Liste ohne Meldung, fehlender Bereich, leere Liste (Standard: mindestens ein Eintrag; `minItems: 0` erlaubt eine leere Liste, z. B. Messen ohne künftige Termine, der Test bleibt grün und gibt eine Warnung aus: Annotation „Warnung“ und Zeile im Live-Log), Eintrag ohne Titel oder Link, kaputtes Bild, eigene Selektoren.
 - **Nicht abgedeckt**: der Lauf gegen die echten Seiten (siehe REAL-1..9, am 03.12.2026 gegen DEV: Messen grün, Startseite und
   Presse rot wegen fehlender Bilder, HTTP 400 bei `…img.2col.large.jpg`).
@@ -1107,10 +1119,11 @@ Sprachversionen.
 ### UNIT-BILDABRUFE — Fehlerhafte Bildabrufe (`tests/unit/failed-requests.spec.ts`, ab 02.12.2026)
 - **Zweck**: Die Fixture `publishPage` hält fehlerhafte Bildabrufe fest (`fixtures/failed-requests.ts`), die Fehleranalyse liest sie und die
   KI-Analyse nutzt sie als Beleg für fehlende Bilder. Kein AEM (gefälschte Seite mit den Ereignissen `response` und `requestfailed`).
-- **Fälle** (3): Pfad ohne Host, Abfrage und Zugangsdaten, Bildabruf am Ressourcentyp oder am Pfad (`.img.`, Bildendung) erkannt, Skripte und
+- **Fälle** (4): Pfad ohne Host, Abfrage und Zugangsdaten, Bildabruf am Ressourcentyp oder am Pfad (`.img.`, Bildendung) erkannt, Skripte und
   Dokumente nicht; nur Antworten ab 400 und gescheiterte Abrufe, je Pfad und Status einmal, höchstens 30; die Analyse liest die Datei nur am
   fehlgeschlagenen Test, eine fehlende oder defekte Datei und falsche Einträge ergeben nichts; der Prompt nennt Pfade, Status und den Hinweis,
-  ohne Treffer fehlt der Hinweis.
+  ohne Treffer fehlt der Hinweis. Fremde Server sind gekennzeichnet und blockieren nicht, bekannte Fälle (nach Pfad, Seite, Status) auch nicht;
+  ein Abbruch mit späterem Erfolg unter demselben Pfad zählt nicht, ein HTTP-Fehler schon.
 - **Nicht abgedeckt**: der Anhang selbst in einem echten Lauf (die Fixture läuft nur in AEM-Tests). Prüfung bei Gelegenheit: ein visueller
   Test gegen DEV, der fehlschlägt, muss `failed-requests.json` in den Artefakten haben.
 - **Erwartet**: alle Fälle grün.

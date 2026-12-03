@@ -353,7 +353,7 @@ export default {
   'analysis.fact.location': 'Location',
   'analysis.fact.area': 'Area',
   'analysis.fact.size': 'Image size',
-  'analysis.deviation': '{ratio} of the area, tolerance {tolerance}',
+  'analysis.deviation': '{ratio} of the area, tolerance {tolerance} pixels',
   'analysis.deviation.plain': '{ratio} of the area',
   'analysis.pixels': '{pixels} pixels',
   'analysis.location': 'Mostly {band} ({share})',

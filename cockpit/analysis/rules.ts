@@ -41,6 +41,8 @@ export interface Rule {
   visual?: boolean;
   /** Nur wenn der Pixelanteil höchstens so groß ist. */
   maxRatio?: number;
+  /** Nur wenn höchstens so viele Pixel abweichen. */
+  maxPixels?: number;
   /** Nur wenn (fast) die ganze Abweichung in diesen Streifen liegt (braucht Bildkennzahlen). */
   bandsOnly?: Band[];
 }
@@ -56,8 +58,8 @@ export interface RulesConfig {
 export interface Evidence {
   pixels?: number;
   ratio?: number;
-  /** Toleranz, gegen die verglichen wurde (maxRatio der Regel `noise`). */
-  tolerance?: number;
+  /** Toleranz in Pixeln, gegen die verglichen wurde (maxPixels der Regel `noise`). */
+  tolerancePixels?: number;
 }
 
 export interface AnalysisAttachments {
@@ -134,6 +136,7 @@ export function parseRules(raw: unknown): RulesConfig {
       }
     }
     if (r.maxRatio !== undefined) unit(r.maxRatio, `rules[${i}].maxRatio`);
+    if (r.maxPixels !== undefined && !(Number.isInteger(r.maxPixels) && r.maxPixels >= 0)) throw new Error(`rules.json: "rules[${i}].maxPixels" muss eine ganze Zahl ab 0 sein.`);
     if (r.bandsOnly !== undefined && (!Array.isArray(r.bandsOnly) || r.bandsOnly.some((b) => !BANDS.has(b)))) {
       throw new Error(`rules.json: Regel ${i + 1} hat ungültige bandsOnly-Werte.`);
     }
@@ -195,10 +198,11 @@ function inBands(stats: ImageStats | undefined, only: Band[], cfg: RulesConfig):
   return share >= cfg.stripShare;
 }
 
-function matches(rule: Rule, ctx: { message: string; visual: boolean; ratio?: number; image?: ImageStats }, cfg: RulesConfig): boolean {
+function matches(rule: Rule, ctx: { message: string; visual: boolean; ratio?: number; pixels?: number; image?: ImageStats }, cfg: RulesConfig): boolean {
   if (rule.errorPattern !== undefined && !new RegExp(rule.errorPattern, 'i').test(ctx.message)) return false;
   if (rule.visual !== undefined && rule.visual !== ctx.visual) return false;
   if (rule.maxRatio !== undefined && (ctx.ratio === undefined || ctx.ratio > rule.maxRatio)) return false;
+  if (rule.maxPixels !== undefined && (ctx.pixels === undefined || ctx.pixels > rule.maxPixels)) return false;
   if (rule.bandsOnly !== undefined && !inBands(ctx.image, rule.bandsOnly, cfg)) return false;
   return true;
 }
@@ -220,7 +224,7 @@ export function analyzeRows(rows: ReportRow[], cfg: RulesConfig, imageStats: Map
     const image = imageStats.get(key);
     // Der Fehlertext nennt den Pixelanteil immer; das Diff-Bild dient als Rückfall.
     const ratio = px?.ratio ?? image?.diffRatio;
-    const idx = cfg.rules.findIndex((r) => matches(r, { message, visual, ratio, image }, cfg));
+    const idx = cfg.rules.findIndex((r) => matches(r, { message, visual, ratio, pixels: px?.pixels, image }, cfg));
     const rule = cfg.rules[idx];
     return {
       key,
@@ -236,7 +240,7 @@ export function analyzeRows(rows: ReportRow[], cfg: RulesConfig, imageStats: Map
       evidence: {
         ...(px ? { pixels: px.pixels } : {}),
         ...(ratio !== undefined ? { ratio } : {}),
-        ...(noiseRule?.maxRatio !== undefined ? { tolerance: noiseRule.maxRatio } : {}),
+        ...(noiseRule?.maxPixels !== undefined ? { tolerancePixels: noiseRule.maxPixels } : {}),
       },
       ...(image ? { image } : {}),
       ...(row.errorSummary ? { errorSummary: row.errorSummary } : {}),

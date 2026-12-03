@@ -91,7 +91,7 @@ function itemData(item: AnalysisItem, o: PromptOptions) {
     ...(item.snapshot ? { snapshot: item.snapshot } : {}),
     ...(item.evidence.ratio !== undefined ? { differenceRatio: Number(item.evidence.ratio.toFixed(4)) } : {}),
     ...(item.evidence.pixels !== undefined ? { differentPixels: item.evidence.pixels } : {}),
-    ...(item.evidence.tolerance !== undefined ? { toleranceRatio: item.evidence.tolerance } : {}),
+    ...(item.evidence.tolerancePixels !== undefined ? { toleranceDiffPixels: item.evidence.tolerancePixels } : {}),
     ...(img?.bands ? { differenceShareByBand: { top: round(img.bands.top), middle: round(img.bands.middle), bottom: round(img.bands.bottom) } } : {}),
     ...(img?.bbox ? { differenceBox: img.bbox } : {}),
     ...(img?.expected ? { baselineSize: img.expected } : {}),

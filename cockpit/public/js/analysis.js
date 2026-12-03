@@ -185,8 +185,8 @@ function factsHtml(item) {
   const rows = [];
   const ev = item.evidence || {};
   if (ev.ratio !== undefined) {
-    const main = ev.tolerance !== undefined
-      ? t('analysis.deviation', { ratio: fmtPercent(ev.ratio), tolerance: fmtPercent(ev.tolerance) })
+    const main = ev.tolerancePixels !== undefined
+      ? t('analysis.deviation', { ratio: fmtPercent(ev.ratio), tolerance: num(ev.tolerancePixels) })
       : t('analysis.deviation.plain', { ratio: fmtPercent(ev.ratio) });
     const text = ev.pixels !== undefined ? `${main} · ${t('analysis.pixels', { pixels: num(ev.pixels) })}` : main;
     rows.push([t('analysis.fact.deviation'), text]);

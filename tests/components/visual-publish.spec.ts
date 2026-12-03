@@ -2,6 +2,8 @@ import path from 'node:path';
 import { test, expect } from '../../fixtures/test-fixtures.js';
 import { titleEn, describeEn } from '../../fixtures/titles.js';
 import { ALL_COMPONENTS, samplePagePath } from '../../fixtures/samples-components.js';
+import { VISUAL_TOLERANCE } from '../../fixtures/visual-tolerance.js';
+import { expectPageMatchesWithDynamicPart } from '../../fixtures/dynamic-region.js';
 
 /**
  * Visuelle Regression der gerenderten Komponenten-Beispielseiten auf der
@@ -24,16 +26,21 @@ const stylePath = path.join(import.meta.dirname, '..', 'basics', 'screenshot.css
 
 test.describe('Komponenten: Visuelle Regression (Publish)', { tag: ['@level2-components', '@visual'], annotation: describeEn('Components: visual regression (publish)') }, () => {
   for (const c of ALL_COMPONENTS.filter((x) => x.visual !== false)) {
-    test(`Gerenderte Seite "${c.label}" entspricht Baseline`, titleEn(`Rendered page "${c.label}" matches baseline`), async ({ publishPage }) => {
+    test(`Gerenderte Seite "${c.label}" entspricht Baseline`, titleEn(`Rendered page "${c.label}" matches baseline`), async ({ publishPage }, testInfo) => {
       const skipReason = publishPage.unavailableReason();
       test.skip(skipReason !== null, skipReason ?? '');
 
       await publishPage.openRendered(samplePagePath(c));
 
-      await expect(publishPage.page).toHaveScreenshot(`${c.key}.png`, {
-        fullPage: true,
-        stylePath,
-      });
+      publishPage.expectNoFailedImages();
+      if (c.dynamic) {
+        await expectPageMatchesWithDynamicPart(publishPage.page, testInfo, `${c.key}.png`, c.dynamic, stylePath, { maxPixels: VISUAL_TOLERANCE.maxDiffPixels, threshold: VISUAL_TOLERANCE.threshold });
+      } else {
+        await expect(publishPage.page).toHaveScreenshot(`${c.key}.png`, {
+          fullPage: true,
+          stylePath,
+        });
+      }
     });
   }
 });
