@@ -1,5 +1,5 @@
 /**
- * Markdown-Bericht zu einem Lauf: regelbasierte Auswertung plus die gespeicherten KI-Auswertungen.
+ * Markdown-Bericht zu einem Lauf: zuerst die neueste gespeicherte KI-Auswertung, danach die regelbasierte Auswertung als Detail.
  * Die Texte kommen aus den Wörterbüchern des Cockpits (eine Quelle für Oberfläche und Bericht).
  */
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -72,6 +72,16 @@ export function buildMarkdown(i: ExportInput): string {
   if (sum?.total !== undefined) lines.push(`- ${t('export.result')}: ${t('export.resultValue', { failed: sum.failed ?? 0, total: sum.total })}`);
   lines.push(`- ${t('export.created')}: ${when((i.now ?? new Date()).toISOString())}`, '');
 
+  // Zuerst die neueste KI-Auswertung (für Leser ohne Technikwissen), die regelbasierten Tabellen folgen als Detail.
+  lines.push(`## ${t('export.ai')}`, '');
+  const latest = i.saved[0];
+  if (!latest) {
+    lines.push(t('export.aiNone'), '');
+  } else {
+    const meta = [when(latest.createdAt), latest.service, latest.model, latest.images ? plural('analysis.ai.images', latest.images) : ''].filter(Boolean).join(' · ');
+    lines.push(`_${meta}_`, '', demote(latest.text), '', `_${t('analysis.ai.disclaimer')}_`, '');
+  }
+
   lines.push(`## ${t('export.rules')}`, '');
   if (!i.analysis.failed) {
     lines.push(t('analysis.none'), '');
@@ -93,16 +103,6 @@ export function buildMarkdown(i: ExportInput): string {
     }
   }
 
-  lines.push(`## ${t('export.ai')}`, '');
-  if (!i.saved.length) {
-    lines.push(t('export.aiNone'), '');
-  } else {
-    for (const s of i.saved) {
-      const meta = [when(s.createdAt), s.service, s.model, s.images ? plural('analysis.ai.images', s.images) : ''].filter(Boolean).join(' · ');
-      lines.push(`### ${meta}`, '', demote(s.text), '');
-    }
-    lines.push(`_${t('analysis.ai.disclaimer')}_`, '');
-  }
   const text = lines.join('\n');
   return i.redact ? i.redact(text) : text;
 }

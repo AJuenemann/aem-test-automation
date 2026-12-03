@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 306 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 307 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -1049,8 +1049,8 @@ Sprachversionen.
 ### UNIT-ANALYSE — Fehleranalyse und KI-Option (ab 02.12.2026)
 - **Zweck**: sichert die regelbasierte Fehleranalyse, die Bildkennzahlen, die Einrichtung der KI, den KI-Aufruf, die Speicherung und den
   Bericht ab. Kein AEM, keine echte KI (HTTP- und CLI-Aufrufe laufen gegen lokale Attrappen).
-- **Dateien** (134 Fälle): `cockpit-analysis-rules.spec.ts` (14), `cockpit-analysis-image.spec.ts` (5), `cockpit-analysis-ui.spec.ts` (15),
-  `cockpit-analysis-store.spec.ts` (8), `cockpit-settings.spec.ts` (21), `cockpit-setup-ui.spec.ts` (29), `cockpit-analysis-ai.spec.ts` (27),
+- **Dateien** (135 Fälle): `cockpit-analysis-rules.spec.ts` (14), `cockpit-analysis-image.spec.ts` (5), `cockpit-analysis-ui.spec.ts` (15),
+  `cockpit-analysis-store.spec.ts` (9), `cockpit-settings.spec.ts` (21), `cockpit-setup-ui.spec.ts` (29), `cockpit-analysis-ai.spec.ts` (27),
   dazu +15 in `cockpit-ui-logic.spec.ts`; `cockpit-i18n.spec.ts` prüft die neuen Texte mit. Bildabrufe: eigener Abschnitt UNIT-BILDABRUFE.
 - **Bilddateien für Programme (ab 02.12.2026)**: Dateien liegen im Arbeitsordner des Programms und sind danach weg, Dateinamen mit Pfad oder
   Punkt am Anfang werden abgelehnt; `buildImageFiles` nimmt die fünf stärksten visuellen Tests mit Baseline und Aufnahme (Diff, wenn
@@ -1078,7 +1078,7 @@ Sprachversionen.
   Einwilligung öffnet die Einrichtung, Ergebnis bleibt nach dem Neuladen ohne erneutes Senden, Fehler der KI sichtbar bei weiter nutzbarer
   Auswertung, Download-Link, Englisch.
 - **Speicherung und Bericht**: KI-Auswertungen bleiben am Lauf (neueste zuerst, Kurzfassung in der `meta.json`, Obergrenze, defekte Datei),
-  Markdown-Bericht auf Deutsch und Englisch (Kopf, Gruppen mit Tabelle, KI-Abschnitt, Schwärzung, Dateiname), Anzeige nach dem Neuladen auch im
+  Markdown-Bericht auf Deutsch und Englisch (Kopf, KI-Abschnitt zuerst mit nur der neuesten Auswertung, danach Gruppen mit Tabelle, Schwärzung, Dateiname), Anzeige nach dem Neuladen auch im
   Modus „regelbasiert“; Markdown-Darstellung der KI-Antwort (Listen, Fettdruck, Code) ohne ausführbares HTML.
 - **KI-Aufruf**: Anthropic und OpenAI-kompatibel (Pfad, Kopfzeilen, Bilder, Azure-Stil), HTTP-Fehler ohne Schlüssel, keine Weiterleitung,
   Zeitlimit; CLI per stdin und Argument ohne Shell, leerer Temp-Ordner, Fehlerfälle; Prompt trennt Daten, Schwärzung von Pfaden,

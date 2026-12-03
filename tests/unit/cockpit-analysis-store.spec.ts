@@ -80,15 +80,28 @@ test.describe('Cockpit: Markdown-Bericht', { tag: '@unit' }, () => {
     expect(md).toContain('# Fehleranalyse');
     expect(md).toContain('- Lauf: `11111111-1111-4111-8111-111111111111`');
     expect(md).toContain('- Ergebnis: 11 von 12 Tests fehlgeschlagen');
-    expect(md).toContain('## Regelbasierte Auswertung');
+    expect(md).toContain('## Regelbasierte Auswertung (Details)');
     expect(md).toContain('### Layout-Abweichung (2 Tests)');
     expect(md).toContain('**Empfehlung:**');
     expect(md).toContain('| Test | Datei | Befund |');
     expect(md).toContain('| Seite "Teaser" \\| Baseline | `components/visual-publish.spec.ts · teaser.png` | 20 % (974.189 Pixel) · Überwiegend in der Mitte (76 %) |');
     expect(md).toContain('| Kurssuche | `regression/course.spec.ts` | TimeoutError: locator.click in /Users/anna/proj/x.ts |');
-    expect(md).toContain('## KI-Auswertungen');
-    expect(md).toMatch(/### .*Kiro CLI · modell-x · 2 Bilder gesendet/);
+    expect(md).toContain('## KI-Auswertung (neueste)');
+    expect(md).toMatch(/^_.*Kiro CLI · modell-x · 2 Bilder gesendet_$/m);
     expect(md).toContain('\n## Titel\n### Unter\n- Punkt'); // KI-Überschriften rutschen unter die Berichtsgliederung
+  });
+
+  test('Nur die neueste KI-Auswertung, und sie steht vor der regelbasierten Auswertung', async () => {
+    const older: SavedAi = { id: 'b', ...entry({ createdAt: '2026-12-02T10:00:00.000Z', model: 'alt-modell', text: 'Alter Text ohne Screenshots' }) };
+    const newest: SavedAi = { id: 'a', ...entry({ createdAt: '2026-12-02T17:00:00.000Z', model: 'neu-modell', text: '## Das Wichtigste\nNeuer Text' }) };
+    const md = buildMarkdown({ ...base, saved: [newest, older], lang: 'de', dict: await loadDict('de') });
+    expect(md).toContain('neu-modell');
+    expect(md).toContain('Neuer Text');
+    expect(md).not.toContain('alt-modell');
+    expect(md).not.toContain('Alter Text');
+    expect(md.indexOf('## KI-Auswertung (neueste)')).toBeLessThan(md.indexOf('## Regelbasierte Auswertung (Details)'));
+    expect(md.indexOf('## KI-Auswertung (neueste)')).toBeGreaterThan(md.indexOf('- Bericht erstellt'));
+    expect(md).toContain('\n### Das Wichtigste\nNeuer Text'); // eine Ebene tiefer
   });
 
   test('Englisch und ohne KI-Auswertung', async () => {

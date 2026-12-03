@@ -95,7 +95,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 306 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 307 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -268,7 +268,7 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
 - **Speicherung und Bericht:** `analysis/store.ts` legt KI-Auswertungen unter `cockpit/runs/<id>/analysis-ai.json` ab (atomar, neueste zuerst,
   max. 50) und schreibt die Kurzfassung `analysis` in die `meta.json` (Historie zeigt `run.analysis.ai`). `GET /api/run/:id/analysis` liefert sie
   als `saved`. `analysis/export.ts` baut den Markdown-Bericht (`GET /api/run/:id/analysis/export?lang=`), die Texte kommen aus den
-  Wörterbüchern der Oberfläche (`export.*`, `analysis.*`), der Dateiname aus `exportFileName`. Die KI-Antwort rendert `renderMarkdown` in
+  Wörterbüchern der Oberfläche (`export.*`, `analysis.*`), der Dateiname aus `exportFileName`. Aufbau des Berichts (02.12.2026, für Manager): Kopf, dann nur die neueste KI-Auswertung (`saved[0]`), dann die regelbasierten Gruppen und Tabellen. Die KI-Antwort rendert `renderMarkdown` in
   `logic.js` (maskiert zuerst, keine Links, kein HTML); der Prompt verlangt Markdown.
 - **Einstellungen:** Zahnrad `#settings-link` im Kopf, Seite `#tab-einstellungen` unter `#/einstellungen` (kein Reiter: `isSettings` in `app.js`, alle Reiter `aria-selected=false`, Zahnrad `aria-current=page`). Karte KI-Analyse mit Übersicht `#ai-summary` (`renderSummary` in `setup.js`), „Bearbeiten“ öffnet den Dialog, „Einwilligung widerrufen“ sendet `{ consent: false }`. Textschlüssel `prefs.*` (nicht `settings.*`, das gehört zu den Lauf-Einstellungen). Neue Einstellungsbereiche als weitere Karte in `.prefs-grid`. Darstellung/Sprache und Standardwerte stehen in `js/prefs.js`: Theme über `aem-cockpit-theme` (fehlt = System), Sprache über `aem-cockpit-lang`, Standardwerte über `aem-cockpit-run-defaults` (`parseRunDefaults`/`applyRunDefaults` in `logic.js`, angewendet nach `loadPrefs` in `app.js`, `updateSnapshots`/`baselineOther` dann immer aus). app.js setzt Theme und Sprache über die Ereignisse `pref-theme`/`pref-lang` und meldet `theme-change`.
 - **Ablauf:** `onRoute` lädt die gespeicherten KI-Auswertungen (`GET /api/run/:id/analysis/saved`) und startet sofort die regelbasierte

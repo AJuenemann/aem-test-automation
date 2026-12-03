@@ -485,11 +485,11 @@ export default {
   'export.result': 'Result',
   'export.resultValue': '{failed} of {total} tests failed',
   'export.created': 'Report created',
-  'export.rules': 'Rule-based evaluation',
+  'export.rules': 'Rule-based evaluation (details)',
   'export.col.test': 'Test',
   'export.col.file': 'File',
   'export.col.facts': 'Finding',
-  'export.ai': 'AI evaluations',
+  'export.ai': 'AI evaluation (latest)',
   'export.aiNone': 'No AI evaluation is saved for this run.',
 
   // --- Side by side and zoom -------------------------------------------------
