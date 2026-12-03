@@ -340,10 +340,14 @@ test.describe('Cockpit: Prompt und Schutz der Daten', { tag: '@unit' }, () => {
       expect(sys).toContain('never use the internal cause names');
     }
     const de = buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t });
-    for (const h of ['## Das Wichtigste', '## Was wir gesehen haben', '## Einordnung', '## Nächste Schritte', 'Sicher ein Problem', 'Vermutlich harmlos']) expect(de).toContain(h);
+    for (const h of ['## Das Wichtigste', '## Was wir gesehen haben', '## Einordnung', '## Nächste Schritte', 'Sicher ein Problem', 'Test nicht aussagekräftig']) expect(de).toContain(h);
     const en = buildPrompt(analysisOf([item()]), { lang: 'en', redact: (t) => t });
     for (const h of ['## Key points', '## What we saw', '## Assessment', '## Next steps']) expect(en).toContain(h);
     expect(en).not.toContain('## Das Wichtigste');
+    // Wechselnde Inhalte sind ein Testproblem, nie „harmlos“.
+    expect(de).toContain('Never call such a result harmless');
+    expect(de).not.toContain('Vermutlich harmlos');
+    expect(en).toContain('Test not reliable');
   });
 
   test('Fehlerdetail: nur bei nicht visuellen Tests im Prompt, geschwärzt und gekürzt', () => {

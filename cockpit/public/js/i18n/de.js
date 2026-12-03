@@ -478,11 +478,11 @@ export default {
   'export.result': 'Ergebnis',
   'export.resultValue': '{failed} von {total} Tests fehlgeschlagen',
   'export.created': 'Bericht erstellt',
-  'export.rules': 'Regelbasierte Auswertung',
+  'export.rules': 'Regelbasierte Auswertung (Details)',
   'export.col.test': 'Test',
   'export.col.file': 'Datei',
   'export.col.facts': 'Befund',
-  'export.ai': 'KI-Auswertungen',
+  'export.ai': 'KI-Auswertung (neueste)',
   'export.aiNone': 'Zu diesem Lauf ist keine KI-Auswertung gespeichert.',
 
   // --- Seite an Seite und Zoom ---------------------------------------------------

@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 306 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 307 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -551,7 +551,7 @@ Zusätzlich: Zeitlimit, optional Screenshots (standardmäßig aus; bei API-Diens
   Prompt verlangt Alltagssprache, nur belegte Aussagen (kein Erfinden von Ursachen, Seiten oder Zahlen), die Herkunft jeder Aussage
   („Zu sehen“ im Screenshot, „Gemessen“ aus den Zahlen, „Vermutung“ höchstens einmal je Test), keine allgemeinen Prüflisten und höchstens
   drei konkrete nächste Schritte. Feste Gliederung: Das Wichtigste, Was wir gesehen haben, Einordnung (Sicher ein Problem, Unklar,
-  Vermutlich harmlos), Nächste Schritte. Ohne Screenshots sagt die Antwort das zu Beginn, und die Karte weist vorab darauf hin.
+  Test nicht aussagekräftig), Nächste Schritte. Ohne Screenshots sagt die Antwort das zu Beginn, und die Karte weist vorab darauf hin.
   Bei Funktionstests geht die volle Fehlermeldung mit (z. B. „Wall-Dienst antwortet mit HTTP 500, vorher 200“).
 - **Fehlerhafte Bildabrufe:** Visuelle Publish-Tests halten fehlgeschlagene Bildabrufe (Status ab 400, abgebrochene Verbindung;
   Pfad ohne Host und Abfrage) als `failed-requests.json` am fehlgeschlagenen Test fest. Die KI-Analyse nennt sie als Beleg für
@@ -579,7 +579,8 @@ Zusätzlich: Zeitlimit, optional Screenshots (standardmäßig aus; bei API-Diens
   50) mit Zeitpunkt, Dienst, Modell, Bildanzahl und Stand der regelbasierten Auswertung. Die Ansicht zeigt sie in jedem Modus,
   die Historie markiert Läufe mit „n KI-Auswertung(en)“. Löscht man den Lauf, verschwinden sie mit.
 - **Download:** „Als Markdown herunterladen“ liefert einen Bericht (`fehleranalyse_<umgebung>_<JJJJMMTT-HHMM>_<id>.md`) mit
-  Kopfdaten, den Ursachengruppen samt Tabelle und allen gespeicherten KI-Auswertungen. Lokale Pfade sind geschwärzt. Die Sprache
+  Kopfdaten, **zuerst der neuesten KI-Auswertung** (ältere stehen nicht darin) und danach den Ursachengruppen samt Tabelle als Detail.
+  Lokale Pfade sind geschwärzt. Die Sprache
   folgt der Oberfläche.
 
 ## Testfälle

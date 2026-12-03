@@ -112,8 +112,8 @@ function itemData(item: AnalysisItem, o: PromptOptions) {
 const round = (n: number) => Number(n.toFixed(2));
 
 const HEADINGS = {
-  de: { key: 'Das Wichtigste', seen: 'Was wir gesehen haben', verdict: 'Einordnung', next: 'Nächste Schritte', sure: 'Sicher ein Problem', unclear: 'Unklar', harmless: 'Vermutlich harmlos', none: 'Keine Schritte nötig.' },
-  en: { key: 'Key points', seen: 'What we saw', verdict: 'Assessment', next: 'Next steps', sure: 'Definitely a problem', unclear: 'Unclear', harmless: 'Probably harmless', none: 'No steps needed.' },
+  de: { key: 'Das Wichtigste', seen: 'Was wir gesehen haben', verdict: 'Einordnung', next: 'Nächste Schritte', sure: 'Sicher ein Problem', unclear: 'Unklar', harmless: 'Test nicht aussagekräftig', none: 'Keine Schritte nötig.' },
+  en: { key: 'Key points', seen: 'What we saw', verdict: 'Assessment', next: 'Next steps', sure: 'Definitely a problem', unclear: 'Unclear', harmless: 'Test not reliable', none: 'No steps needed.' },
 } as const;
 
 /** Prompt (ohne Systemanweisung) aus der regelbasierten Analyse. */
@@ -143,8 +143,8 @@ export function buildPrompt(analysis: Analysis, o: PromptOptions): string {
     `Format as Markdown with exactly these headings: "## ${H.key}", "## ${H.seen}", "## ${H.verdict}", "## ${H.next}". No tables, no code fences.`,
     `"${H.key}": two or three plain sentences for a manager: how many tests failed, what is the main problem, how sure you are.`,
     `"${H.seen}": one bullet per test or per set of tests with the same finding (name the tests, then the finding). Each bullet states concrete differences with the source marker (Zu sehen / Gemessen / Vermutung). Mention what is missing, moved or changed, and where on the page, naming visible headings or texts. Combine tests with the same finding in one bullet.`,
-    `"${H.verdict}": three short lists in this order, leave out empty ones: "${H.sure}" (a clearly visible difference), "${H.unclear}" (cannot be judged from the data), "${H.harmless}" (only if the pictures show nothing but content that changes by nature, such as rotating slider images or news lists). Give a reason in one short clause for each entry.`,
-    `"${H.next}": at most three bullets, each concrete and following from a finding. Write "${H.none}" if nothing is needed.`,
+    `"${H.verdict}": three short lists in this order, leave out empty ones: "${H.sure}" (a clearly visible difference), "${H.unclear}" (cannot be judged from the data), "${H.harmless}" (only if the pictures show that the difference lies in content that changes by nature, such as news lists or rotating slider images). Never call such a result harmless or no problem: a test that fails because content changes on its own gives false alarms and hides real findings, so say that the comparison cannot give a reliable result for this area and that the test, not the website, needs adjusting. Give a reason in one short clause for each entry.`,
+    `"${H.next}": at most three bullets, each concrete and following from a finding (for an unreliable test: name the test and the changing area to be excluded or adjusted). Write "${H.none}" if nothing is needed.`,
     ...(files.length
       ? ['The files listed under "images" in the data block below are screenshots in the working directory (baseline = before the upgrade, capture = after, diff = changed pixels in red). Use the read tool to open the baseline and the capture of every listed test before you write anything.']
       : []),
