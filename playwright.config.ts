@@ -83,6 +83,12 @@ export default defineConfig({
   snapshotPathTemplate:
     '{testDir}/__snapshots__/' + baselineEnv + '/{testFilePath}/{arg}{ext}',
 
+  // Nie still Baselines schreiben (04.12.2026): Playwrights Standard `missing` legte eine fehlende Baseline aus der aktuellen
+  // Aufnahme an. Nach dem Upgrade wurde so der Nach-Stand zum „Vorher-Stand“ (DEV, link/teasermixed/teaseroverview, 01.12. und
+  // 04.12.2026). Fehlt eine Baseline, ist der Test jetzt rot. Schreiben nur ausdrücklich: --update-snapshots=… (Cockpit
+  // „Baselines aktualisieren“, npm run baseline:visual / baseline:firefox / update-snapshots).
+  updateSnapshots: 'none',
+
   use: {
     baseURL: resolveBaseUrl(),
     // Sichtbaren Lauf optional verlangsamen (PWA_SLOWMO ms pro Aktion).

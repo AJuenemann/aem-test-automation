@@ -341,7 +341,7 @@ export default {
   'analysis.class.functional.desc': 'A step or check of the test failed. It is not an image comparison.',
   'analysis.class.functional.rec': 'Look at the message and the trace. If several tests fail the same way, there is usually a common cause.',
   'analysis.class.baselineMissing.name': 'Baseline missing',
-  'analysis.class.baselineMissing.desc': 'This test has no baseline. Playwright only stored the capture, nothing was compared.',
+  'analysis.class.baselineMissing.desc': 'This test has no baseline. Nothing was compared, and no baseline is created silently (only with “Update baselines”).',
   'analysis.class.baselineMissing.rec': 'A baseline is only meaningful as the before state. Do not regenerate it after the upgrade. Choose the baselines of another environment for the comparison instead.',
   'analysis.class.environment.name': 'Environment',
   'analysis.class.environment.desc': 'The page was unreachable or too slow (network, VPN, service).',

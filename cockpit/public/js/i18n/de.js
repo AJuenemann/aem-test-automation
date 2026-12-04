@@ -334,7 +334,7 @@ export default {
   'analysis.class.functional.desc': 'Ein Schritt oder eine Prüfung des Tests ist gescheitert. Es ist kein Bildvergleich.',
   'analysis.class.functional.rec': 'Meldung und Trace ansehen. Schlagen mehrere Tests gleich fehl, steckt meist eine gemeinsame Ursache dahinter.',
   'analysis.class.baselineMissing.name': 'Baseline fehlt',
-  'analysis.class.baselineMissing.desc': 'Für diesen Test gibt es keine Baseline. Playwright hat nur die Aufnahme abgelegt, verglichen wurde nichts.',
+  'analysis.class.baselineMissing.desc': 'Für diesen Test gibt es keine Baseline. Verglichen wurde nichts, und es wird auch keine Baseline still angelegt (nur mit „Baselines aktualisieren“).',
   'analysis.class.baselineMissing.rec': 'Eine Baseline ist nur als Vorher-Stand aussagekräftig. Nach dem Upgrade nicht neu erzeugen. Stattdessen die Baselines einer anderen Umgebung als Vergleich wählen.',
   'analysis.class.environment.name': 'Umgebung',
   'analysis.class.environment.desc': 'Die Seite war nicht erreichbar oder zu langsam (Netz, VPN, Dienst).',

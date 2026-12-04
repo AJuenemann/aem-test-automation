@@ -32,6 +32,10 @@ betroffene Services (siehe Priorisierung).
   weitere Referenzdateien entstehen jetzt auf DEV und TEST. **Nach dem Upgrade nicht neu erzeugen** (weder
   „Baselines aktualisieren" noch `npm run baseline:visual` noch `npm run capture-dialogs`), sonst geht der
   Vorher-Stand verloren.
+- **Baselines entstehen nie still (seit 04.12.2026):** `playwright.config.ts` setzt `updateSnapshots: 'none'`. Fehlt eine
+  Baseline, ist der Test rot („A snapshot doesn't exist“). Vorher galt Playwrights Standard `missing`: Jeder normale Lauf legte
+  fehlende Baselines aus der aktuellen Aufnahme an, nach dem Upgrade also aus dem Nach-Stand (DEV `link`, `teasermixed`,
+  `teaseroverview` am 01.12. und 04.12.2026, beide Male verworfen). Unit-Test `snapshot-default.spec.ts`.
 - Visuelle Baselines (Vorher-Stand) erzeugen: Cockpit „Baselines aktualisieren"
   oder `npm run baseline:visual`. Immer `--update-snapshots=all`: Ohne Modus gilt
   `changed`, das überschreibt nur Baselines, deren Vergleich fehlschlägt. Kleine
@@ -95,7 +99,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 318 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 320 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -126,8 +130,6 @@ und einer neuen Aufnahme, wenn er sich während des Screenshots verschiebt; vorh
   „Unsupported dimensions requested“ (TEST: 200). Das würde die vier Layout-Abweichungen (Teaser, Messe, Slider klein, Startseite) und IMG-1
   erklären. **Nicht selbst geprüft.** Vorschläge: Befund lesend prüfen und für JET festhalten, Regel „Bild fehlt“ in der Fehleranalyse,
   fehlerhafte Bildabrufe im Test mitschreiben, Smoketest auf eine Rendition. Entscheidung offen.
-- Drei ungetrackte Baselines `tests/__snapshots__/dev/components/visual-publish.spec.ts/{link,teasermixed,teaseroverview}.png`, vermutlich
-  nach dem Upgrade ohne Bilder entstanden. Nicht einchecken; Löschen erst nach Sichtung durch den Nutzer.
 - Offene Frage: Karte „KI-Analyse“ in der Fehleranalyse über statt unter den Ursachengruppen?
 
 
@@ -154,7 +156,7 @@ und einer neuen Aufnahme, wenn er sich während des Screenshots verschiebt; vorh
   ungleich 6.5.25.0, Kennung LTS oder 6.6 (`/system/console/status-productinfo.json`). Java laut JET (27.11.2026):
   Laufzeit Java 21, der Fraunhofer-Code wird für Java 11 kompiliert (daher „Java 11" in FHGWCMS-2415). Nach dem
   Upgrade in der Systeminfo der Konsole gegenprüfen. **Nach dem Upgrade (30.11.2026) DEV:** `6.5.3.LTS`, Java 21.0.13.1, Oak 2.4.0. Erster Lauf: `docs/DEV-nach-upgrade-20261130.md`
-  (272 grün, Publish-Agent auf DEV deaktiviert, mit JET klären).
+  (272 grün, Publish-Agent auf DEV deaktiviert; seit 01.12.2026 12:42 wieder aktiv, Warteschlange frei, geprüft 04.12.2026).
 - **Nach dem Upgrade nichts neu erzeugen**, bei Abweichungen gegen den Tag vergleichen
   (`git diff vorher-stand-dev-20261126 -- tests/__snapshots__/dev fixtures`, für TEST `vorher-stand-test-20261130`).
 - **TEST-Replication (JET, 27.11.2026):** Blockiert, weil für den Publisher eine falsche URL konfiguriert ist (Publish
@@ -334,6 +336,11 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   die volle Meldung (`errorDetail`, ≤ 2000 Zeichen, im Prompt ≤ 1200): Vorher sah die KI nur „Abweichungen (6)“ statt der Einzelbefunde.
   Die Karte „KI-Analyse“ weist vorab darauf hin, wenn Screenshots möglich, aber aus sind (`setup.imagesPossible`). Geprüft mit Kiro gegen
   den Lauf von 18:06 (26 s): nennt fehlende Bilder je Seite, Wall-Dienst HTTP 500, fehlende Kurstreffer.
+- **Projektdokumente für Fraunhofer (04.12.2026):** Quelle liegt im Projektordner (eine Ebene über dem Repo), Kopien in `docs/projekt/`
+  (Testplan, Manuelle Testfälle, Testübersicht). Testplan v0.9 bereinigt (Redundanzen, Technik, Verlauf entfernt; 13 auf 10 Seiten), der frühere
+  Anhang ist die eigene „Testübersicht“ (v0.2, Stand je Test getrennt für TEST und DEV). PDFs: `npx --yes marked@18.4.0 --gfm` nach HTML,
+  dann Chromium `page.pdf` im Format Letter, Schrift 9,5 pt (Tabellen 8 pt), Ränder 0,55/0,6 in; so entspricht die Seitenzahl den
+  früheren PDFs. Regeln: `.kiro/steering/arbeitsweise.md` (Version hochzählen, wenn verschickt; verschickte PDFs nie überschreiben).
 - **Fehlerhafte Bildabrufe (02.12.2026):** `fixtures/failed-requests.ts` hört in der Fixture `publishPage` auf Bildantworten ab 400 und
   `requestfailed` (Ressourcentyp `image` oder Pfad mit `.img.`/Bildendung), speichert Pfad ohne Host und Abfrage (≤ 30) und hängt bei
   nicht bestandenem Test `failed-requests.json` an. `analyzeRun` liest sie (Form geprüft), der Prompt trägt `failedImageRequests`.
@@ -347,7 +354,21 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   vergleicht den Rest gegen die unveränderte Baseline (`fixtures/region-compare.ts`: `rect` für feste Kachel, `zones` für Listen
   wechselnder Länge). Kein Neuerzeugen der Baselines nötig. Startseiten-Newsbox liest den RSS-Feed der Produktion (Author DEV und TEST, 03.12.2026:
   `/content/zv/de/jcr:content/contentPar/teaser_overview_1/teaserPar/newsbox`, `rsslink` `https://www.fraunhofer.de/de/rss/presse.rss`;
-  ebenso der erste Block der Samples-Seite `teaser-newsbox`): ändert sich ohne Import. An JET gemeldet. Presse-Liste ist interner Inhalt. Messen-Liste kippt spätestens nach dem 15.01.2027. Neue Seiten mit Liste:
+  ebenso der erste Block der Samples-Seite `teaser-newsbox`): ändert sich ohne Import. An JET gemeldet.
+  **JET (03.12.2026):** DEV und TEST haben den Produktionsinhalt eingespielt bekommen, samt der dort von der Redaktion konfigurierten
+  Feed-Adressen. Gewollt (nah am Produktionsverhalten), aber dadurch nicht konsistent; ein Konzept für Testinhalte gibt es nicht. Der Feed
+  wird vermutlich stündlich oder täglich abgerufen und zwischengespeichert, je Komponente konfigurierbar (nicht im Code geprüft). Für unsere
+  Tests unerheblich, solange der Listeninhalt nicht verglichen wird. Fällt die Produktion aus, bleibt die Liste vermutlich leer und der Test
+  meldet „keine Einträge“ (nicht geprüft).
+  **Suche nach weiteren Feeds (03.12.2026, Author DEV und TEST, alle 44 Seiten der Bildvergleiche):** Externer Feed nur in den bekannten
+  Newsboxen (Startseite, Newsticker-Samples). `/content/zv/de/presse` hat `cq:redirectTarget` `/content/zv/de/presse-newsroom`: Publish leitet weiter
+  (302 auf `/zv/de/presse-newsroom.html`), der Bildvergleich REAL „Presse / Newsroom“ prüft also `presse-newsroom`. Die alte Seite `presse`
+  (Titel „Presse und Medien“, zuletzt veröffentlicht 2021) enthält eine Newsbox mit Produktions-Feed, wird aber nie angezeigt. `presse-newsroom`
+  hat keinen Feed, nur die Komponente „Newsroom“ (interne Liste) und Links (RSS, Bluesky, LinkedIn, Mastodon), die nur verlinken. Weitere
+  Weiterleitungen gibt es unter den 45 geprüften Seiten nicht. „Teaser gemischt“ und
+  „Teaser-Übersicht“ (Samples) haben eine Newsbox „Aktuelles“ mit `rsslink=https://publish/content/samples/de/components/rss/presse-feed.rss`:
+  Der Host `publish` löst nicht auf, die Box bleibt leer (auch im Vorher-Stand, also kein Befund der Migration, aber ein Mangel der Samples).
+  Intern dynamisch, ohne Feed: Filterliste (Messen), „Newsroom“ und „Social Media Wall“ (Samples). Presse-Liste ist interner Inhalt. Messen-Liste kippt spätestens nach dem 15.01.2027. Neue Seiten mit Liste:
   `dynamic` am Eintrag ergänzen (Selektoren per Diag gegen Publish prüfen).
   **Befund 03.12.2026 (DEV):** `failed-requests.json` zeigt HTTP 400 für `…/image.img.2col.large.jpg/…` (Startseite, Presse): Das ist
   die Rendition, die fehlt. Früher auch `…vimg.thumb.48.png` (Download-Vorschau).

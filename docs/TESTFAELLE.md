@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 318 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 320 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -1114,6 +1114,15 @@ Sprachversionen.
   vollständige Liste ohne Meldung, fehlender Bereich, leere Liste (Standard: mindestens ein Eintrag; `minItems: 0` erlaubt eine leere Liste, z. B. Messen ohne künftige Termine, der Test bleibt grün und gibt eine Warnung aus: Annotation „Warnung“ und Zeile im Live-Log), Eintrag ohne Titel oder Link, kaputtes Bild, eigene Selektoren.
 - **Nicht abgedeckt**: der Lauf gegen die echten Seiten (siehe REAL-1..9, am 03.12.2026 gegen DEV: Messen grün, Startseite und
   Presse rot wegen fehlender Bilder, HTTP 400 bei `…img.2col.large.jpg`).
+- **Erwartet**: alle Fälle grün.
+
+### UNIT-SNAPSHOT — Baselines nur ausdrücklich schreiben (`tests/unit/snapshot-default.spec.ts`, ab 04.12.2026)
+- **Zweck**: Kein Lauf ohne ausdrückliches Flag legt eine fehlende Baseline an (sonst würde nach dem Upgrade der Nach-Stand zum
+  Vorher-Stand). Ohne AEM.
+- **Fälle** (2): Standard der Config ist `none` und gilt für einen Lauf ohne Flag; die Skripte zum Erzeugen (`baseline:visual`,
+  `update-snapshots`, `baseline:firefox`) setzen den Schreibmodus ausdrücklich.
+- **Gegenprobe** (DEV, 04.12.2026): „Link (Linkliste)“ ohne Baseline und ohne Flag ist rot („A snapshot doesn't exist“), es wird
+  keine Datei angelegt.
 - **Erwartet**: alle Fälle grün.
 
 ### UNIT-BILDABRUFE — Fehlerhafte Bildabrufe (`tests/unit/failed-requests.spec.ts`, ab 02.12.2026)

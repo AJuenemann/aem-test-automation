@@ -1,6 +1,6 @@
 # Manuelle Testfälle: Migration auf AEM 6.5 LTS
 
-Arbeitsdokument zum Testplan (Kapitel 5). Version 0.5, Stand 02.12.2026, Entwurf.
+Arbeitsdokument zum Testplan (Kapitel 5). Version 0.6, Stand 04.12.2026, Entwurf.
 
 ## Hinweise zur Durchführung
 
@@ -38,7 +38,6 @@ Ergebnisfelder je Test: **DEV:** Ergebnis / Datum / Tester. **TEST:** Ergebnis /
 - **Benötigt:** – (Testbereich `/content/fhgtest` genügt).
 - **Status:** **Bereit.**
 - **Vorher-Stand nötig:** Teilweise: „wie vorher" ist ein Urteil. Ladezeiten vor dem TEST-Upgrade auf TEST notieren.
-- **Hinweis DEV:** Der Publish-Agent auf DEV ist deaktiviert (Testplan Kapitel 12, Nr. 17). Schritt 3 (Veröffentlichen) ist auf DEV erst nach der Klärung aussagekräftig.
 - **Ziel:** Die Redaktionsoberfläche verhält sich wie vorher.
 - **Vorbedingung:** Anmeldung, Testbereich `/content/fhgtest`.
 - **Schritte:**
