@@ -1,10 +1,10 @@
 // Reiter „Ergebnisse": Lauf starten, Live-Stream, Kernaussage, Filter, Ergebnisliste.
 import {
-  $, $$, state, esc, icon, api, emit, on, toast, baseRunFields, currentEnvironment, apiError, envShort, contentLangAttr, testTitle,
+  $, $$, state, esc, icon, api, emit, on, toast, currentEnvironment, apiError, envShort, contentLangAttr, testTitle,
 } from './core.js';
 import { t, tn, hasKey, locale, getLang } from './i18n.js';
 import {
-  groupRows, statusKind, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash,
+  groupRows, statusKind, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash, rerunPlan, rerunHint,
 } from './logic.js';
 
 const view = {
@@ -327,6 +327,20 @@ function renderFilters(rows) {
 /** Gefilterte Zeilen der aktuellen Ansicht (gleiches Prädikat wie renderGroups). */
 const filteredRows = (rows) => (view.filter === 'all' ? [] : rows.filter((r) => statusKind(r) === view.filter));
 
+/** Hinweistexte zum Neustart-Plan (Historie und Ergebnisansicht gemeinsam). */
+export const rerunHintText = (plan) =>
+  rerunHint(plan).map((h) => (h.plural ? tn(h.key, h.n) : t(h.key, { n: h.n }))).join(' ');
+
+/**
+ * Plan für die gefilterten Tests: Umgebung und Einstellungen aus dem Historien-Eintrag des angezeigten Laufs
+ * (`view.runId` → `state.runs`), die Auswahl aus den gefilterten Zeilen. Kein Eintrag = nicht wiederholbar.
+ */
+function filteredPlan({ tests, projects }) {
+  const run = state.runs.find((r) => r.id === view.runId);
+  if (!run) return { runnable: [], skippedNoSelection: 0, skippedNoEnv: 1, noSettings: 0, blocked: null };
+  return rerunPlan([{ ...run, originalRequest: { tests, projects } }], state.environments);
+}
+
 /** Button „N … Tests erneut starten": nur bei aktivem Filter. */
 function renderRerun(rows) {
   const btn = $('#res-rerun-filtered');
@@ -335,15 +349,17 @@ function renderRerun(rows) {
   if (btn.hidden) return;
   const mixed = req.mixesFirefox;
   const running = !!active.id;
+  const plan = filteredPlan(req);
   btn.textContent = tn(`res.rerun.${view.filter}`, req.tests.length);
-  btn.disabled = mixed || running;
-  btn.title = running ? t('res.rerun.title.running') : mixed ? t('res.rerun.title.mixed') : '';
+  btn.disabled = mixed || running || !plan.request;
+  btn.title = running ? t('res.rerun.title.running') : mixed ? t('res.rerun.title.mixed') : rerunHintText(plan);
 }
 
 async function rerunFiltered() {
-  const { tests, projects, mixesFirefox } = rerunRequestFromRows(filteredRows(view.report?.rows || []));
-  if (!tests.length || mixesFirefox || active.id) return;
-  const res = await startRunRequest({ ...baseRunFields(), tests, projects });
+  const req = rerunRequestFromRows(filteredRows(view.report?.rows || []));
+  const { request } = filteredPlan(req);
+  if (!req.tests.length || req.mixesFirefox || active.id || !request) return;
+  const res = await startRunRequest(request);
   if (!res.ok) toast(res.error, 'error');
 }
 
@@ -465,5 +481,9 @@ export function init() {
   });
   $('#run-capture').addEventListener('click', runCapture);
   on('lang-change', render);
+  // Historie und Umgebungsliste kommen asynchron: Sperre und Hinweis des gefilterten Neustarts nachziehen.
+  const refreshRerun = () => view.runId && renderRerun(view.report?.rows || []);
+  on('history-loaded', refreshRerun);
+  on('env-change', refreshRerun);
   render();
 }

@@ -99,7 +99,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 320 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 344 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -274,6 +274,15 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   (Browser-Speicher des UI-Mode) hakt er nur das erste Projekt der Config an; das war `unit` bzw. `setup` (nur der
   Login). Mit `--ui` setzt die Config `PW_UI_MODE=1` und stellt `chromium` an den Anfang. Die Umgebung wählt das
   Cockpit dafür über eigene Radio-Buttons in „Werkzeuge", unabhängig vom Testlauf.
+- **Neustart nutzt das Original (04.12.2026)**: „Neu starten (n)" in „Frühere Läufe" und „Gefilterte Tests erneut starten"
+  (Ergebnisansicht) übernehmen Umgebung, Modus, Tempo, Smoketest und `baselineFrom` des Originallaufs; „Baselines aktualisieren"
+  ist immer aus. Eine Umgebungswahl im Testlauf ist nicht nötig und wirkt nicht. Die reine Funktion `rerunPlan(runs, environments)`
+  in `logic.js` (bewusst ohne UI-Parameter) liefert `request` oder den Sperrgrund `blocked`: `mixedProfile` (verschiedene
+  Umgebung/Einstellungen), `mixedSettings` (teils ohne `settings`), `noSettings` (alle ohne `settings`, auch einzeln: Läufe vor dem
+  19.11.2026 sind nicht wiederholbar, Annahme 2.12 noch vom Nutzer zu bestätigen). Läufe ohne ermittelbare Umgebung zählen als nicht
+  wiederholbar (`skippedNoEnv`), nie ersetzt durch die UI-Umgebung. `rerunHint` liefert die Hinweise für den `title`
+  (`rerunHintText` in `results.js`). `results.js` findet den Lauf der Ansicht über `view.runId` → `state.runs` (Historie lädt
+  neu und meldet `history-loaded`, dann zeichnet sich der Button neu). `baseRunFields()` gilt nur noch für Testlauf und Capture.
 - **Testliste im Cockpit** wird bei geänderten Test-, Config- oder Bereichsdateien (`categories.json`) neu geladen (`newestCatalogSource`).
 - Tests: `tests/unit/cockpit-ui-logic.spec.ts` (Logik, Token-Kontrast) und
   `tests/unit/cockpit-ui.spec.ts` (Browser gegen gemockte API). Neue Farben in
@@ -383,7 +392,10 @@ Jeder über das Cockpit gestartete Lauf ist vollständig in `cockpit/runs/<id>/`
 
 ```
 cockpit/runs/<id>/
-  meta.json      ← id, startedAt, environment, selection, status, summary (inkl.
+  meta.json      ← id, startedAt, environment, environmentId (Kennung aus
+                   environments.json, ab 04.12.2026; ältere Läufe werden über das
+                   Label zugeordnet, bei Mehrdeutigkeit oder fehlendem Label gilt
+                   der Lauf als nicht wiederholbar), selection, status, summary (inkl.
                    flaky = instabil, ab 19.11.2026), sizeBytes,
                    originalRequest (Auswahl), settings (headed, slowMo, repeatEach,
                    workers, smokeGate, updateSnapshots; ab 19.11.2026)

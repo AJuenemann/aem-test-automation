@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 320 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 344 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -939,13 +939,14 @@ Sprachversionen.
   - **Historie/Baseline** (`sortRunsNewestFirst`, `baselinePath`, `runSettingsFrom`): sortiert Läufe
     neueste zuerst; löst Baseline-Pfade gemäß `snapshotPathTemplate` je Umgebung auf;
     speichert die Lauf-Einstellungen, das Tempo nur im sichtbaren Lauf (headless = 0).
+    `startRun` schreibt die Kennung der Umgebung (`environmentId`) in `meta.json` (Quelltext-Prüfung).
 - **Erwartet**: alle Fälle grün; die Cockpit-Logik ist unabhängig von einer echten
   AEM-Umgebung abgesichert.
 
 ### UNIT-UI-LOGIK — Logik und Kontrast des neuen Cockpits (`tests/unit/cockpit-ui-logic.spec.ts`)
 - **Zweck**: sichert die DOM-freie Logik der neuen Oberfläche (`cockpit/public/js/logic.js`)
   und die Lesbarkeit der Farbpalette (`cockpit/public/tokens.css`) ab. Kein AEM, kein Browser.
-- **Fälle** (17):
+- **Fälle** (26):
   - **Theme** (`resolveTheme`): gespeicherte Wahl schlägt die Systemeinstellung, sonst gilt das System.
   - **Auswahl**: Testschlüssel trennt Geschwister mit gleicher Datei und Zeile; `env:`-Tag schränkt
     die Umgebung ein; Unit-only erzwingt Headless; Suche über Titel, Suite, Bereich, Tags.
@@ -954,6 +955,14 @@ Sprachversionen.
     fehlgeschlagen", „Alle 4 Tests bestanden", abgebrochen, leer); Formate für Dauer und Größe.
   - **Gefilterte Tests erneut starten** (`rerunRequestFromRows`, 01.12.2026): Wiederholungen zählen einmal, Login (`setup`) und
     Zeilen ohne Datei oder Zeile fallen weg, Firefox allein gibt `['firefox']`, Firefox mit anderem Projekt wird als gemischt erkannt.
+  - **Neustart-Plan** (`rerunPlan`, `rerunHint`, 04.12.2026, 9 Fälle): Umgebung und Einstellungen nur aus den Läufen, nie aus der
+    Oberfläche (kein UI-Parameter); `updateSnapshots` immer `false`. Einheitliches Profil liefert die Anforderung (Modus, Tempo,
+    Smoketest, `baselineFrom`). Zusammenführen: Tests ohne Duplikate, Projekte vereint, `grep` nur bei genau einem Lauf.
+    Uneinheitlich in Umgebung, Modus, Tempo, Smoketest oder `baselineFrom`: `mixedProfile`. `baselineFrom` fehlt, leer oder gleich der
+    eigenen Umgebung gilt als „keins". Läufe ohne Einstellungen: `noSettings` (einzeln und mehrfach), mit anderen gemischt
+    `mixedSettings`; nie eine Anforderung. Umgebung über Kennung, sonst Label, sonst übersprungen (nie eine andere Umgebung, auch nicht
+    bei leerer Umgebungsliste). Läufe ohne Testauswahl werden übersprungen. Hinweisreihenfolge (`rerunHint`). Eigenschaftstest mit
+    300 Zufallsmengen von Läufen (festes Seed).
   - **Historie**: Bereich statt Dateinamen (`runAreaLabel`, Dateinamen nur als Ersatz und Tooltip),
     Kernaussage wie in der Detailansicht (`runHeadline`), Lauf-Label (max. 3 Dateien), Einstellungs-Kurztext, Gruppierung nach Monat und
     Tag (aktueller Monat offen, „Heute"/„Gestern").
@@ -965,7 +974,7 @@ Sprachversionen.
 - **Zweck**: prüft die Oberfläche im Browser gegen einen lokalen Server, der `cockpit/public`
   ausliefert und `/api/*` mit festen Daten beantwortet. Kein AEM, kein Login, kein echter Lauf;
   gelöscht oder gestartet wird nichts.
-- **Fälle** (23):
+- **Fälle** (37):
   - **Firefox und fremde Baselines** (30.11.2026): Der Bereich „Firefox" steht eigen am Ende, Firefox-Tests lassen sich
     nicht mit anderen mischen und fehlen bei „Alle auswählen", der Lauf geht nur ins Projekt `firefox`. „Bildvergleiche
     gegen die Baselines von TEST" folgt der gewählten Umgebung, sperrt „Baselines aktualisieren", die Anforderung trägt
@@ -994,6 +1003,17 @@ Sprachversionen.
   - **Gefilterte Tests erneut starten** (01.12.2026): Bei „Alle“ ist der Button verborgen, bei „Fehlgeschlagen“ nennt er die Anzahl
     („1 fehlgeschlagenen Test erneut starten“); der Klick sendet nur diese Tests (Datei, Zeile, Titel), ihr Projekt und die
     gewählte Umgebung.
+  - **Neu starten aus „Frühere Läufe"** (04.12.2026, 7 Fälle): Der Lauf startet ohne Umgebungswahl in Schritt 2 auf der Umgebung des
+    Originals. Andere UI-Umgebung, UI-Modus und „Baselines aktualisieren" schlagen nicht durch (`updateSnapshots: false`, auch wenn
+    der Originallauf aktualisiert hat). Modus, Tempo, Smoketest und `baselineFrom` stammen vom Original. Gesperrt mit Grund im
+    `title` und ohne Anforderung: Läufe auf DEV und TEST (`mixedProfile`), Läufe teils mit, teils ohne Einstellungen (`mixedSettings`),
+    einzelner Lauf und mehrere Läufe ohne Einstellungen (`noSettings`), Lauf mit nicht auflösbarer Umgebung (nie die UI-Umgebung).
+  - **Gefilterte Tests erneut starten, Original** (04.12.2026, 4 Fälle): Ohne Umgebungswahl und mit anderer UI-Umgebung läuft der
+    Neustart auf der Umgebung des Originals mit dessen Einstellungen, `updateSnapshots: false` und den gefilterten Tests. Gesperrt mit
+    Grund im `title`: Lauf ohne Einstellungen, Lauf mit nicht auflösbarer Umgebung.
+  - **Erhalt beim Neustart** (04.12.2026, 3 Fälle): Testlauf ohne Umgebung bleibt gesperrt, mit Umgebung gelten die UI-Werte
+    einschließlich „Baselines aktualisieren". Gleiche Läufe werden zusammengeführt (Tests ohne Duplikate, Projekte vereint, `grep` nur
+    bei genau einem); Läufe ohne Testauswahl werden übersprungen und nicht gezählt. Der gefilterte Neustart ist bei aktivem Lauf gesperrt.
   - **Laufender Lauf** (ab 26.11.2026): Wer während eines Laufs einen früheren Lauf ansieht, behält Anzeige
     „läuft" und Hinweis mit „Zum aktiven Lauf" (zurück mit Log). Endet der Lauf dabei, bleibt die Ansicht,
     die Historie aktualisiert sich. Der laufende Lauf steht sofort in der Historie.
@@ -1006,6 +1026,8 @@ Sprachversionen.
 - **Zweck**: sichert die Zweisprachigkeit der neuen Oberfläche ab (Sprachwahl, Wörterbücher,
   Umschalten). Kein AEM, kein Login. Dateinamen, Fehlertexte und Playwright-Texte bleiben
   unübersetzt. Die Testnamen kommen als englische Annotation aus den Tests (siehe UNIT-TITLES-EN).
+  Die Hinweise zum Neustart (`history.rerun.mixedProfile`, `.mixedSettings`, `.noSettings`, `.noEnv`) sind Schlüsselfamilien
+  und stehen in beiden Wörterbüchern (Vollständigkeits- und Plural-Prüfung; Fallzahl unverändert).
 - **Fälle** (33, davon 13 im Browser gegen den lokalen Mock-Server):
   - **Sprachwahl** (`resolveLang`): Systemsprache `de*` → DE, sonst EN, die gespeicherte Wahl gewinnt.
   - **Kern**: Platzhalter, Fallback (DE, dann Schlüssel), Plural, Locale; Formatierer

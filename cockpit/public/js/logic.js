@@ -67,6 +67,84 @@ export function rerunRequestFromRows(rows) {
   return { tests, projects: list, mixesFirefox: list.includes('firefox') && list.length > 1 };
 }
 
+/** Lauf mit gespeicherter Testauswahl (sonst nichts zu wiederholen). */
+const hasSelection = (run) => {
+  const o = run?.originalRequest;
+  return !!o && ((o.tests?.length || 0) > 0 || (o.projects?.length || 0) > 0);
+};
+
+/**
+ * Plan für „Neu starten" und „Gefilterte Tests erneut starten": Umgebung und Einstellungen kommen nur aus den
+ * gespeicherten Läufen, nie aus der Oberfläche (bewusst kein UI-Parameter). `updateSnapshots` ist immer false.
+ * Umgebung: zuerst `environmentId`, sonst das Label, sonst nicht auflösbar (Lauf wird übersprungen).
+ * Läufe ohne `settings` lassen sich nicht wiederholen und nicht mit anderen mischen.
+ * @returns {{ runnable: object[], skippedNoSelection: number, skippedNoEnv: number, noSettings: number, blocked: null|'mixedSettings'|'noSettings'|'mixedProfile', request?: object }}
+ */
+export function rerunPlan(runs, environments) {
+  const byLabel = (r) => { const m = environments.filter((e) => e.label === r.environment); return m.length === 1 ? m[0] : undefined; };
+  const resolve = (r) => (r.environmentId && environments.find((e) => e.id === r.environmentId)) || byLabel(r);
+  const withSel = runs.filter(hasSelection);
+  const resolved = withSel.map((run) => ({ run, env: resolve(run) }));
+  const R = resolved.filter((x) => x.env);
+  const plan = {
+    runnable: R.map((x) => x.run),
+    skippedNoSelection: runs.length - withSel.length,
+    skippedNoEnv: withSel.length - R.length,
+    noSettings: R.filter((x) => !x.run.settings).length,
+    blocked: null,
+  };
+  if (plan.noSettings) {
+    plan.blocked = plan.noSettings < R.length ? 'mixedSettings' : 'noSettings';
+    return plan;
+  }
+  if (!R.length) return plan;
+  const profile = ({ run, env }) => {
+    const s = run.settings;
+    const from = s.baselineFrom && s.baselineFrom !== env.env ? s.baselineFrom : '';
+    return JSON.stringify([env.id, !!s.headed, s.slowMo || 0, !!s.smokeGate, from]);
+  };
+  if (new Set(R.map(profile)).size > 1) {
+    plan.blocked = 'mixedProfile';
+    return plan;
+  }
+  const { env, run: first } = R[0];
+  const seen = new Set();
+  const tests = [];
+  for (const { run } of R) {
+    for (const t of run.originalRequest.tests || []) {
+      const key = testKey(t.file, t.line, t.title);
+      if (!seen.has(key)) { seen.add(key); tests.push(t); }
+    }
+  }
+  const projects = [...new Set(R.flatMap(({ run }) => run.originalRequest.projects || []))];
+  // grep nur übernehmen, wenn genau ein Lauf einen hat.
+  const greps = R.map(({ run }) => run.originalRequest.grep).filter(Boolean);
+  const s = first.settings;
+  plan.request = {
+    environment: env,
+    headed: !!s.headed,
+    slowMo: s.slowMo,
+    smokeGate: !!s.smokeGate,
+    baselineFrom: s.baselineFrom && s.baselineFrom !== env.env ? s.baselineFrom : undefined,
+    workers: 1,
+    updateSnapshots: false,
+    tests: tests.length ? tests : undefined,
+    projects: projects.length ? projects : undefined,
+    grep: greps.length === 1 ? greps[0] : undefined,
+  };
+  return plan;
+}
+
+/** Hinweise zum Plan als `{ key, n, plural }` (Reihenfolge: Sperrgrund, ohne Umgebung, ohne Testauswahl). */
+export function rerunHint(plan) {
+  const out = [];
+  if (plan.blocked === 'mixedProfile' || plan.blocked === 'mixedSettings') out.push({ key: `history.rerun.${plan.blocked}` });
+  if (plan.blocked === 'noSettings') out.push({ key: 'history.rerun.noSettings', n: plan.noSettings, plural: true });
+  if (plan.skippedNoEnv) out.push({ key: 'history.rerun.noEnv', n: plan.skippedNoEnv, plural: true });
+  if (plan.skippedNoSelection) out.push({ key: 'history.rerun.skipped', n: plan.skippedNoSelection });
+  return out;
+}
+
 /** Erlaubte Umgebungen aus den Tags `env:<id>`. Leer = überall. */
 export function allowedEnvsOf(test) {
   return (test.tags || [])

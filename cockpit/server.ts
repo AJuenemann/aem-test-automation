@@ -502,6 +502,7 @@ async function startRun(req: RunRequest): Promise<{ id: string; uiMode?: boolean
     id,
     startedAt: new Date().toISOString(),
     environment: req.environment?.label,
+    environmentId: req.environment?.id,
     selection,
     status: 'running',
     originalRequest: {
