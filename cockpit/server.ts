@@ -908,6 +908,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
   const pathname = url.pathname;
 
+  // Alle API-Routen nur vom eigenen Rechner: Host-Prüfung gegen DNS-Rebinding, Origin-Prüfung gegen fremde Webseiten
+  // (sonst könnte eine Webseite per text/plain-POST Läufe starten, Seiten löschen oder den Dienst beenden).
+  if (pathname.startsWith('/api/') && !isLocalRequest(req.headers)) {
+    return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+  }
+
   // ---- API ----
   if (pathname === '/api/tests' && req.method === 'GET') {
     const force = url.searchParams.get('refresh') === '1';
