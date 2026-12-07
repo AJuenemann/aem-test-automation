@@ -430,6 +430,12 @@ dezent daneben. Funktionen:
   zwischendurch selbst etwas, folgt das Ergebnis in einer eigenen `↳`-Zeile. Bei
   Fehlern stehen die ersten Zeilen der Meldung direkt darunter. Am Ende kommt die
   Gesamtdauer.
+  **Live-Stand** (seit 07.12.2026): Über dem Log steht beim aktiven Lauf eine Karte mit „N von M Tests fertig", Balken, Zählern
+  (bestanden, fehlgeschlagen, übersprungen), dem laufenden Test und der Liste der Tests (Fehlschläge zuerst). Sie wird im Browser aus dem
+  Live-Log berechnet (`parseRunProgress`, `liveRunView` in `logic.js`) und baut sich nach einem Neuladen aus dem Log-Puffer des Servers
+  wieder auf. Das Log selbst ist zugeklappt und öffnet sich bei Blocker, Verbindungsverlust oder fehlendem Bericht. Beim ersten
+  fehlgeschlagenen Test zeigt die Kopfzeile „Tests laufen, mit Fehlern" (rot). Bildvergleiche und Fehleranalyse gibt es erst nach dem Ende,
+  weil Playwright die Artefakte erst dann schreibt.
   Die Statuszeile zeigt dazu „läuft seit m:ss · letzte Ausgabe vor m:ss" als
   Lebenszeichen bei langen Headless-Tests. Nach einem Reload zählt sie ab dem
   echten Laufstart.

@@ -991,7 +991,12 @@ Sprachversionen.
 - **Zweck**: prüft die Oberfläche im Browser gegen einen lokalen Server, der `cockpit/public`
   ausliefert und `/api/*` mit festen Daten beantwortet. Kein AEM, kein Login, kein echter Lauf;
   gelöscht oder gestartet wird nichts.
-- **Fälle** (37):
+- **Fälle** (39):
+  - **Live-Stand in Ergebnisse** (07.12.2026): Beim aktiven Lauf zeigt die Karte „Live-Stand" aus dem Live-Log: „N von M Tests fertig" mit
+    Balken, bestanden, fehlgeschlagen, übersprungen, den laufenden Test und die Liste der Tests (Fehlschläge zuerst, dann der laufende Test).
+    Das Live-Log bleibt zugeklappt. Beim ersten Fehlschlag wechselt die Kopfzeile auf „Tests laufen, mit Fehlern" (rot, Icon und Text), der
+    Fehlerzähler ist hervorgehoben; Pille und Abbrechen bleiben. Nach dem Ende verschwindet die Karte, die Ergebnisliste übernimmt.
+    Verbindungsverlust klappt das Log auf. Logik: `liveRunView` (Unit-Test in `agent-chat.spec.ts`: Reihenfolge, `failing`, Retry, Abbruch, leer).
   - **Firefox und fremde Baselines** (30.11.2026): Der Bereich „Firefox" steht eigen am Ende, Firefox-Tests lassen sich
     nicht mit anderen mischen und fehlen bei „Alle auswählen", der Lauf geht nur ins Projekt `firefox`. „Bildvergleiche
     gegen die Baselines von TEST" folgt der gewählten Umgebung, sperrt „Baselines aktualisieren", die Anforderung trägt

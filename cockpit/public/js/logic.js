@@ -954,6 +954,23 @@ export function parseRunProgress(log) {
   };
 }
 
+/**
+ * Anzeigemodell des Live-Stands aus `parseRunProgress`: `failing` (mindestens ein Test fehlgeschlagen), `percent` und
+ * `items` mit Fehlschlägen zuerst, dann dem laufenden Test, dann den übrigen in Reihenfolge des Laufs (stabil).
+ */
+export function liveRunView(progress) {
+  const p = progress || {};
+  const rank = (x) => (x.status === 'failed' ? 0 : x.status === 'running' ? 1 : 2);
+  const items = (p.items || []).map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map(({ x }) => x);
+  const total = p.total || 0;
+  return {
+    failing: (p.failed || 0) > 0,
+    percent: total ? Math.min(100, Math.round(((p.done || 0) / total) * 100)) : 0,
+    current: p.current || '',
+    items,
+  };
+}
+
 /** Fortschritt aus einem fertigen Bericht (`/api/run/:id/report`), z. B. nach dem Neuladen. Login zählt nicht. */
 export function progressFromReport(report) {
   const rows = (report?.rows || []).filter((r) => r.project !== 'setup');

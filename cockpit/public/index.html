@@ -278,6 +278,15 @@
               <div class="progress" id="res-progress" hidden><span></span></div>
             </div>
 
+            <!-- Live-Stand: nur beim aktiven Lauf, gespeist aus dem Live-Log (parseRunProgress). -->
+            <section id="res-live" class="res-live card" aria-label="Live-Stand des Laufs" data-i18n-aria-label="res.live.aria" hidden>
+              <progress id="live-bar" aria-label="Fortschritt des Testlaufs" data-i18n-aria-label="res.live.bar"></progress>
+              <p class="res-live-line"><span id="live-summary"></span> <span id="live-counts" class="res-live-counts"></span></p>
+              <p id="live-current" class="res-live-current"></p>
+              <h3 id="live-list-title" class="res-live-title"></h3>
+              <ul id="live-list" class="res-live-list" aria-labelledby="live-list-title"></ul>
+            </section>
+
             <div id="res-blocker" class="banner banner-fail" role="alert" hidden></div>
             <div id="res-notice" class="banner banner-info" role="status" hidden></div>
             <div id="res-capture" class="banner banner-warn" hidden>

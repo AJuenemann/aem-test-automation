@@ -287,6 +287,22 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 .res-head-actions { display: flex; gap: var(--space-2); }
 .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--surface-sunken); }
 .progress span { display: block; width: 35%; height: 100%; background: var(--accent); animation: slide 1.4s ease-in-out infinite; }
+.res-head[data-status="running-failing"] .res-status { background: var(--fail-bg); color: var(--fail); }
+/* Live-Stand des aktiven Laufs (Muster wie .chat-run). */
+.res-live { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); }
+.res-live[hidden] { display: none; }
+.res-live p, .res-live h3 { margin: 0; }
+.res-live progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.res-live-line { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: baseline; font-weight: 600; }
+.res-live-counts { display: flex; gap: var(--space-3); flex-wrap: wrap; font-weight: 400; color: var(--text-muted); }
+.res-live-counts .is-failing { color: var(--fail); background: var(--fail-bg); font-weight: 700; padding: 0 8px; border-radius: 999px; }
+.res-live-title { font-size: var(--fs-sm); color: var(--text-muted); font-weight: 600; }
+.res-live-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow-y: auto; }
+.res-live-item { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--fs-sm); }
+.res-live-item.pass > .icon { color: var(--pass); }
+.res-live-item.fail > .icon { color: var(--fail); }
+.res-live-item.muted > .icon { color: var(--text-muted); }
+.res-live-reason { display: block; color: var(--text-muted); }
 
 .banner {
   display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4);
