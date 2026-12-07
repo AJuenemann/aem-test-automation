@@ -307,22 +307,23 @@ function savedHtml(m) {
   let html = '';
   if (m.savedTo) {
     // Nach einer Intensiv-Analyse wird kein weiterer Intensiv-Knopf angeboten; bei einem Lauf ohne Fehler gibt es nichts zu vertiefen.
-    const deep = !m.deep && m.savedTo.failed !== 0 ? ` ${deepButton(m.savedTo.runId)}` : '';
-    html += `<p class="hint chat-saved">${icon('check')}<span>${esc(t(m.deep ? 'chat.saved.toDeep' : 'chat.saved.to', { run: runText(m.savedTo) || m.savedTo.runId.slice(0, 8) }))}</span>`
-      + ` ${tabLink(analysisHash(m.savedTo.runId), t('chat.saved.open'))}${deep}</p>`;
+    const deep = !m.deep && m.savedTo.failed !== 0 ? deepButton(m.savedTo.runId) : '';
+    const open = tabLink(analysisHash(m.savedTo.runId), t('chat.saved.open'), 'btn btn-sm btn-link');
+    html += `<div class="chat-saved"><p class="hint">${icon('check')}<span>${esc(t(m.deep ? 'chat.saved.toDeep' : 'chat.saved.to', { run: runText(m.savedTo) || m.savedTo.runId.slice(0, 8) }))}</span></p>`
+      + `<div class="chat-saved-actions">${deep}${open}</div></div>`;
   } else if (m.notSaved === 'multiple') {
-    html += `<p class="hint chat-saved">${icon('info')}<span>${esc(t('chat.saved.multiple'))}</span></p>`;
+    html += `<div class="chat-saved"><p class="hint">${icon('info')}<span>${esc(t('chat.saved.multiple'))}</span></p></div>`;
   }
   for (const ref of m.savedRefs || []) {
     const label = t('chat.saved.ref', { when: when(ref.entry.createdAt), service: ref.entry.service || '', run: runText(ref) });
-    html += `<details class="chat-saved-ref card">
+    html += `<details class="chat-saved-ref">
       <summary>${icon('history')}<span>${esc(label)}${ref.entry.mode === 'intensive' ? ` · ${esc(t('chat.saved.deep'))}` : ''}</span></summary>
       <div class="md">${linkTestNames(renderMarkdown(ref.entry.text || ''), testsOf(ref.runId))}</div>
       ${affectedHtml(ref.runId)}
-      <div class="tool-actions">
+      <div class="chat-saved-actions">
         <button type="button" class="btn" data-reeval="${esc(ref.runId)}"${chat.busy ? ' disabled' : ''}>${esc(t('chat.saved.reeval'))}</button>
         ${ref.failed === 0 ? '' : deepButton(ref.runId)}
-        ${tabLink(analysisHash(ref.runId), t('chat.saved.open'))}
+        ${tabLink(analysisHash(ref.runId), t('chat.saved.open'), 'btn btn-sm btn-link')}
       </div>
     </details>`;
   }
@@ -723,6 +724,11 @@ export function init() {
   });
   // Aufklapp-Zustand der Testliste merken (toggle steigt nicht auf, daher in der Capture-Phase).
   root.addEventListener('toggle', (e) => {
+    // Gespeicherte Auswertung aufgeklappt: in den sichtbaren Bereich des Verlaufs scrollen, sonst liegt der Text unterhalb.
+    if (e.target?.classList?.contains('chat-saved-ref') && e.target.open) {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      e.target.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+    }
     const id = e.target?.dataset?.run;
     if (id && chat.runs[id]) { chat.runs[id].listOpen = e.target.open; save(); }
     const step = chat.messages[Number(e.target?.dataset?.steps)];

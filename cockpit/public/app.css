@@ -603,8 +603,8 @@ html.popup .cmp-scroll, html.popup .cmp-stage { max-height: calc(100vh - 260px);
 .chat-controls { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
 .chat-controls .hint { margin: 0; }
 /* Zwei Spalten, sobald es einen Vorschlag oder Lauf gibt; darunter (schmal) einspaltig mit dem Laufbereich oben. */
-.chat-layout { display: grid; grid-template-columns: minmax(0, 820px); gap: var(--space-4); align-items: start; }
-.chat-layout[data-side="on"] { grid-template-columns: minmax(0, 820px) minmax(300px, 1fr); }
+.chat-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.chat-layout[data-side="on"] { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
 .chat-side { position: sticky; top: var(--space-4); display: grid; gap: var(--space-3); max-height: calc(100vh - 2 * var(--space-4)); overflow-y: auto; align-content: start; }
 .chat-side[hidden] { display: none; }
 .chat-side > h3 { margin: 0; font-size: var(--fs-lg); }
@@ -706,8 +706,14 @@ html.popup .cmp-scroll, html.popup .cmp-stage { max-height: calc(100vh - 260px);
 .chat-run-links { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .chat-run-links .icon, .chat-run-cmp .icon { width: 14px; height: 14px; margin-left: 3px; vertical-align: -2px; }
 .chat-run-cmp { font-size: var(--fs-sm); }
-.chat-saved { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin: var(--space-2) 0 0; }
+.chat-saved { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.chat-saved > p { display: flex; gap: var(--space-2); align-items: center; margin: 0; }
 .chat-saved .icon { color: var(--pass); }
-.chat-saved-ref { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); }
+/* Knöpfe und Sprung zur Fehleranalyse in einer Reihe: Knöpfe links, der Sprung rechts, im selben Stil. */
+.chat-saved-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-top: var(--space-2); }
+.chat-saved-actions .btn-link { margin-left: auto; color: var(--link); font-weight: 600; text-decoration: none; }
+.chat-saved-actions .btn-link:hover { text-decoration: underline; }
+/* Gespeicherte Auswertung: flach unter der Antwort, keine zweite Karte in der Sprechblase. */
+.chat-saved-ref { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .chat-saved-ref summary { cursor: pointer; font-weight: 600; display: flex; gap: var(--space-2); align-items: center; }
-.chat-saved-ref .md { padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.chat-saved-ref .md { padding-top: var(--space-2); }
