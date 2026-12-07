@@ -157,6 +157,10 @@ und einer neuen Aufnahme, wenn er sich während des Screenshots verschiebt; vorh
   Laufzeit Java 21, der Fraunhofer-Code wird für Java 11 kompiliert (daher „Java 11" in FHGWCMS-2415). Nach dem
   Upgrade in der Systeminfo der Konsole gegenprüfen. **Nach dem Upgrade (30.11.2026) DEV:** `6.5.3.LTS`, Java 21.0.13.1, Oak 2.4.0. Erster Lauf: `docs/DEV-nach-upgrade-20261130.md`
   (272 grün, Publish-Agent auf DEV deaktiviert; seit 01.12.2026 12:42 wieder aktiv, Warteschlange frei, geprüft 04.12.2026).
+- **Ausnahmen mit Freigabe des Nutzers (07.12.2026, nur DEV, Ursache der Produktionsinhalt, kein Upgrade-Befund):** Baselines
+  `teaser.png`, `tradefair.png` (Xing-Symbol im Fußbereich entfernt), die fehlenden `link.png`, `teaseroverview.png`, `teasermixed.png` und der Eintrag „alle Kurse“ in
+  `fixtures/references/dev/course-search.json` (Kursreihenfolge geändert) stammen aus dem Nach-Stand. Details in `docs/TESTFAELLE.md`
+  (COMP-VIS, COURSE-1). Social Media Wall (HTTP 500) ist ein erfasster Defekt nach dem Upgrade, die Referenz bleibt.
 - **Nach dem Upgrade nichts neu erzeugen**, bei Abweichungen gegen den Tag vergleichen
   (`git diff vorher-stand-dev-20261126 -- tests/__snapshots__/dev fixtures`, für TEST `vorher-stand-test-20261130`).
 - **TEST-Replication (JET, 27.11.2026):** Blockiert, weil für den Publisher eine falsche URL konfiguriert ist (Publish
