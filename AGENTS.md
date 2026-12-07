@@ -286,6 +286,11 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   wiederholbar (`skippedNoEnv`), nie ersetzt durch die UI-Umgebung. `rerunHint` liefert die Hinweise für den `title`
   (`rerunHintText` in `results.js`). `results.js` findet den Lauf der Ansicht über `view.runId` → `state.runs` (Historie lädt
   neu und meldet `history-loaded`, dann zeichnet sich der Button neu). `baseRunFields()` gilt nur noch für Testlauf und Capture.
+- **Live-Stand der Ergebnisansicht (07.12.2026)**: `#res-live` in `index.html`, Logik in `results.js` (`live`, `scheduleLive`, `paintLive`). Das Log
+  (`live.text`) geht pro Bild durch `parseRunProgress` und `liveRunView` (Fehlschläge zuerst, dann laufender Test). Anzeigezustand
+  `running-failing` (nur Kopfzeile, abgeleitet, nicht gespeichert; Pille, Tab-Punkt und `run-state` bleiben `running`). `#res-log` ist beim Start
+  zu und öffnet bei Blocker, fehlendem Bericht oder Verbindungsverlust. Der Server bleibt unverändert (Backlog 256 KB, nach F5 kann der Zähler bei sehr langen Fehlerausgaben zu niedrig stehen;
+  der Endstand kommt aus dem Bericht). Texte `res.live.*` (Familie `res.live.item.` dynamisch), Tests in `cockpit-ui.spec.ts` und `agent-chat.spec.ts`.
 - **Testliste im Cockpit** wird bei geänderten Test-, Config- oder Bereichsdateien (`categories.json`) neu geladen (`newestCatalogSource`).
 - Tests: `tests/unit/cockpit-ui-logic.spec.ts` (Logik, Token-Kontrast) und
   `tests/unit/cockpit-ui.spec.ts` (Browser gegen gemockte API). Neue Farben in

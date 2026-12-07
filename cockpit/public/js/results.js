@@ -4,7 +4,7 @@ import {
 } from './core.js';
 import { t, tn, hasKey, locale, getLang } from './i18n.js';
 import {
-  groupRows, statusKind, runFromHash, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash, analysisTestHash, rerunPlan, rerunHint, shouldAutoOpenAnalysis,
+  groupRows, statusKind, runFromHash, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash, analysisTestHash, rerunPlan, rerunHint, shouldAutoOpenAnalysis, parseRunProgress, liveRunView,
 } from './logic.js';
 
 const view = {
@@ -32,6 +32,12 @@ let ticker = null;
 let lastLogAt = 0;
 
 const shortEnv = envShort;
+
+/**
+ * Live-Stand des aktiven Laufs: Log-Text, daraus abgeleiteter Fortschritt (parseRunProgress) und Anzeigemodell (liveRunView).
+ * Nur Ableitung aus dem Log, nichts wird gespeichert. Nach einem Neuladen baut das Backlog des Servers den Stand neu auf.
+ */
+const live = { text: '', progress: null, model: null, lastCurrent: '', frame: 0, listHtml: '' };
 
 // ---------------------------------------------------------------------------
 // Lauf starten / abbrechen / streamen
@@ -82,7 +88,9 @@ function beginView(id, { envLabel = '', startedAt = null, settings = null, navig
     : null;
   state.activeRunId = id;
   $('#log').textContent = '';
-  $('#res-log').open = true;
+  // Der Live-Stand ist die Hauptansicht, das Log bleibt zugeklappt (bei Blocker oder Verbindungsverlust klappt es auf).
+  $('#res-log').open = false;
+  resetLive();
   showActive();
   emit('run-started', { id });
 }
@@ -114,6 +122,8 @@ function stream(id) {
     const logEl = $('#log');
     logEl.textContent += text;
     logEl.scrollTop = logEl.scrollHeight;
+    live.text += text;
+    scheduleLive();
     emit('run-log', { id, text });
   });
   es.addEventListener('done', async (e) => {
@@ -133,7 +143,8 @@ function stream(id) {
       if (view.runId === id) {
         if (info.blocker) showBlocker(info.blocker, info.blockerInfo);
         else if (rep?.blocker) showBlocker(rep.blocker, rep.blockerInfo);
-        if (rep) $('#res-log').open = false;
+        // Log nur bei Blocker oder ohne Bericht aufklappen, sonst zu (der Bericht ist die Ansicht).
+        $('#res-log').open = !rep || !!(info.blocker || rep.blocker);
         render();
         // Ein Klick weniger: bei Fehlschlägen gleich zur Fehleranalyse (regelbasiert, ohne KI), wenn der Nutzer noch hier ist.
         autoOpen = shouldAutoOpenAnalysis({
@@ -161,6 +172,7 @@ function stream(id) {
     if (shown) {
       view.status = 'failed';
       view.noticeKey = 'res.notice.lost';
+      $('#res-log').open = true;
     } else {
       toast(t('res.notice.lost'), 'error');
     }
@@ -262,9 +274,63 @@ function renderBlocker() {
   el.textContent = show ? blockerMessage(view.blocker) : '';
 }
 
-/** Anzeigestatus: running | passed | failed | flaky | cancelled | idle. */
+function resetLive() {
+  if (live.frame) cancelAnimationFrame(live.frame);
+  Object.assign(live, { text: '', progress: null, model: null, lastCurrent: '', frame: 0, listHtml: '' });
+}
+
+/** Parst das Log höchstens einmal pro Bild (viele kleine Chunks) und zeichnet danach. */
+function scheduleLive() {
+  if (live.frame) return;
+  live.frame = requestAnimationFrame(() => {
+    live.frame = 0;
+    const wasFailing = !!live.model?.failing;
+    live.progress = parseRunProgress(live.text);
+    live.model = liveRunView(live.progress);
+    // Erster Fehlschlag (oder Retry grün): Kopfzeile neu, sie zeichnet auch die Live-Karte.
+    if (viewingActive() && live.model.failing !== wasFailing) render();
+    else paintLive();
+  });
+}
+
+// Icons und Klassen wie `ITEM_ICON` der Chat-Karte (chat.js); dort ohne den laufenden Test.
+const LIVE_ICON = { passed: ['check', 'pass'], failed: ['x', 'fail'], skipped: ['skip', 'muted'], interrupted: ['stop', 'muted'], running: ['activity', 'muted'] };
+
+function liveItemHtml(x) {
+  const [ico, cls] = LIVE_ICON[x.status] || LIVE_ICON.failed;
+  const reason = x.status === 'skipped'
+    ? `<span class="res-live-reason">${esc(x.reason ? t('res.live.reason', { reason: x.reason }) : t('res.live.noReason'))}</span>` : '';
+  return `<li class="res-live-item ${cls}">${icon(ico)}<span><span lang="de">${esc(x.title)}</span>`
+    + ` <span class="muted">· ${esc(t(`res.live.item.${x.status}`))}${x.duration ? ` · ${esc(x.duration)}` : ''}</span>${reason}</span></li>`;
+}
+
+/** Zeichnet die Live-Karte aus dem zuletzt berechneten Stand. Einzelne Teile werden gesetzt, die Liste behält ihre Scroll-Position. */
+function paintLive() {
+  const show = viewingActive() && view.status === 'running';
+  $('#res-live').hidden = !show;
+  if (!show) return;
+  const pr = live.progress || parseRunProgress('');
+  const m = live.model || liveRunView(pr);
+  const bar = $('#live-bar');
+  if (pr.total) { bar.max = pr.total; bar.value = pr.done; } else { bar.removeAttribute('max'); bar.removeAttribute('value'); }
+  $('#live-summary').textContent = pr.total ? t('res.live.progress', { done: pr.done, total: pr.total }) : t('res.live.starting');
+  $('#live-counts').innerHTML = pr.done
+    ? `<span>${esc(t('res.live.passed', { n: pr.passed }))}</span>`
+      + `<span${pr.failed ? ' class="is-failing"' : ''}>${esc(t('res.live.failed', { n: pr.failed }))}</span>`
+      + `<span>${esc(t('res.live.skipped', { n: pr.skipped }))}</span>`
+    : '';
+  // Zwischen zwei Tests bleibt der zuletzt gestartete stehen, statt die Zeile kurz zu leeren.
+  if (m.current) live.lastCurrent = m.current;
+  const title = m.current || live.lastCurrent;
+  $('#live-current').innerHTML = title ? `${esc(t('res.live.current'))} <span lang="de">${esc(title)}</span>` : esc(t('res.live.preparing'));
+  $('#live-list-title').textContent = t('res.live.list');
+  const html = m.items.map(liveItemHtml).join('');
+  if (html !== live.listHtml) { live.listHtml = html; $('#live-list').innerHTML = html; }
+}
+
+/** Anzeigestatus: running | running-failing | passed | failed | flaky | cancelled | idle. */
 function displayStatus() {
-  if (view.status === 'running') return 'running';
+  if (view.status === 'running') return viewingActive() && live.model?.failing ? 'running-failing' : 'running';
   if (view.status === 'cancelled') return 'cancelled';
   const s = view.report?.summary;
   if (s) {
@@ -290,7 +356,7 @@ function metaText(now = Date.now()) {
   return parts.join(' · ');
 }
 
-const STATUS_ICON = { running: 'activity', passed: 'check', failed: 'x', flaky: 'alert', cancelled: 'skip' };
+const STATUS_ICON = { running: 'activity', 'running-failing': 'x', passed: 'check', failed: 'x', flaky: 'alert', cancelled: 'skip' };
 
 function render() {
   const has = view.runId !== null;
@@ -299,20 +365,22 @@ function render() {
   if (!has) return;
 
   const st = displayStatus();
+  const isRun = st === 'running' || st === 'running-failing';
   const head = $('#res-head');
   head.dataset.status = st;
   $('#res-status-ico').innerHTML = icon(STATUS_ICON[st] || 'skip');
   const s = view.report?.summary;
-  $('#res-title').textContent = st === 'running'
-    ? t('res.title.running')
+  $('#res-title').textContent = isRun
+    ? t(st === 'running-failing' ? 'res.title.runningFailing' : 'res.title.running')
     : headline(s, view.status) || (view.status === 'failed' ? t('res.title.failed') : view.status === 'passed' ? t('res.title.passed') : t('res.title.done'));
   $('#res-meta').textContent = metaText();
-  $('#res-progress').hidden = st !== 'running';
-  $('#res-cancel').hidden = st !== 'running';
+  // Der unbestimmte Balken der Kopfzeile nur ohne Live-Karte (früherer Lauf mit Status „läuft“), nie zwei Balken zugleich.
+  $('#res-progress').hidden = !isRun || viewingActive();
+  $('#res-cancel').hidden = !isRun;
   $('#open-report').href = view.runId ? `/report/${view.runId}/` : '/report';
   // Fehleranalyse: sobald mindestens ein Test fehlgeschlagen ist und der Lauf zu Ende ist.
   const analysisLink = $('#open-analysis');
-  analysisLink.hidden = !(s?.failed > 0 && st !== 'running' && view.runId);
+  analysisLink.hidden = !(s?.failed > 0 && !isRun && view.runId);
   if (!analysisLink.hidden) analysisLink.href = analysisHash(view.runId);
 
   const notice = $('#res-notice');
@@ -325,6 +393,7 @@ function render() {
   renderBlocker();
 
   $('#res-log').hidden = !view.live;
+  paintLive();
 
   const rows = view.report?.rows || [];
   renderCapture(rows);
@@ -333,7 +402,7 @@ function render() {
   renderGroups(rows);
 
   // Während eines Laufs meldet der Ticker den Zustand, nicht der angezeigte Lauf.
-  if (!active.id) emit('run-state', { running: st === 'running', status: st, elapsed: '' });
+  if (!active.id) emit('run-state', { running: isRun, status: isRun ? 'running' : st, elapsed: '' });
 }
 
 function renderCapture(rows) {

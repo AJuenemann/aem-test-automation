@@ -471,6 +471,26 @@ test.describe('Assistent: Logik der Oberfläche (logic.js)', { tag: '@unit', ann
     expect(L.parseRunProgress('')).toMatchObject({ total: 0, done: 0, items: [] });
   });
 
+  test('Live-Stand (liveRunView): Fehlschläge zuerst, dann laufender Test, `failing` folgt dem Ergebnis', () => {
+    const at = (n: number, extra = '') => `[${n}/5] [unit] › tests/unit/a.spec.ts:${n}:3 › A › T${n} @unit${extra}`;
+    const head = 'Running 5 tests\n';
+    const none = L.liveRunView(L.parseRunProgress(`${head}${at(1)}  ✓ 1.0s\n${at(2)}  ✓ 1.0s\n${at(3)}`));
+    expect(none).toMatchObject({ failing: false, percent: 40, current: 'T3' });
+    expect(none.items.map((x: { title: string }) => x.title)).toEqual(['T3', 'T1', 'T2']);
+
+    const first = L.liveRunView(L.parseRunProgress(`${head}${at(1)}  ✓ 1.0s\n${at(2)}  ✘ 2.0s\n${at(3)}  ✓ 1.0s\n${at(4)}  ✘ 1.0s\n${at(5)}`));
+    expect(first.failing).toBe(true);
+    expect(first.items.map((x: { title: string }) => x.title)).toEqual(['T2', 'T4', 'T5', 'T1', 'T3']);
+
+    // Retry: erst ✘, dann ✓ desselben Tests: `failing` springt zurück.
+    const retried = `${head}${at(1)}  ✘ 1.0s\n${at(1, ' (Wiederholung 1)')}  ✓ 0.5s\n`;
+    expect(L.liveRunView(L.parseRunProgress(`${head}${at(1)}  ✘ 1.0s\n`)).failing).toBe(true);
+    expect(L.liveRunView(L.parseRunProgress(retried)).failing).toBe(false);
+
+    expect(L.liveRunView(L.parseRunProgress(`${head}${at(1)}  ⊘ abgebrochen 3.0s\n`))).toMatchObject({ failing: false, percent: 20 });
+    expect(L.liveRunView(L.parseRunProgress(''))).toMatchObject({ failing: false, percent: 0, current: '', items: [] });
+  });
+
   test('Fortschritt aus dem Bericht (progressFromReport): Login zählt nicht, Grund bleibt', () => {
     const p = L.progressFromReport({ rows: [
       { title: 'Login', project: 'setup', status: 'passed', durationMs: 100 },

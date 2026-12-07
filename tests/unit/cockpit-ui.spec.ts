@@ -453,6 +453,62 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Einstellungen', { tag: '
     await expect(page.locator('.run-entry')).toHaveCount(1);
   });
 
+  test('Ergebnisse: Live-Stand zählt mit, der erste Fehlschlag färbt die Kopfzeile, das Log bleibt zu', async ({ page }) => {
+    activeOn = true;
+    await open(page, '#/ergebnisse');
+    await expect.poll(() => activeStream !== null).toBe(true);
+    const send = (text: string) => activeStream!.write(`event: log\ndata: ${JSON.stringify(text)}\n\n`);
+    const line = (n: number) => `[${n}/3] [unit] › tests/unit/a.spec.ts:${n}:3 › Suite › Test ${n} @unit`;
+    const head = page.locator('#res-head');
+
+    // Vor dem ersten Test: Live-Karte da, Log zu, nur ein Balken (der der Karte).
+    await expect(page.locator('#res-live')).toBeVisible();
+    await expect(page.locator('#live-summary')).toHaveText('Lauf startet …');
+    await expect(page.locator('#res-log')).not.toHaveAttribute('open', '');
+    await expect(page.locator('#res-progress')).toBeHidden();
+
+    send(`Running 3 tests using 1 worker\n${line(1)}  ✓ 1.0s\n${line(2)}`);
+    await expect(page.locator('#live-summary')).toHaveText('1 von 3 Tests fertig');
+    await expect(page.locator('#live-counts')).toContainText('1 bestanden');
+    await expect(page.locator('#live-current')).toContainText('Test 2');
+    await expect(page.locator('#live-list li')).toHaveCount(2);
+    await expect(page.locator('#live-bar')).toHaveAttribute('value', '1');
+    await expect(page.locator('#res-title')).toHaveText('Tests laufen…');
+    await expect(head).toHaveAttribute('data-status', 'running');
+
+    // Erster Fehlschlag: Kopfzeile rot mit Text, Fehlerzähler hervorgehoben, der Fehlschlag steht oben.
+    send(`  ✘ 2.0s\n${line(3)}`);
+    await expect(page.locator('#res-title')).toHaveText('Tests laufen, mit Fehlern');
+    await expect(head).toHaveAttribute('data-status', 'running-failing');
+    await expect(page.locator('#live-counts .is-failing')).toHaveText('1 fehlgeschlagen');
+    await expect(page.locator('#live-list li').first()).toContainText('Test 2');
+    await expect(page.locator('#live-list li').first()).toContainText('fehlgeschlagen');
+    await expect(page.locator('#run-pill')).toBeVisible();
+    await expect(page.locator('#res-cancel')).toBeVisible();
+    await expect(page.locator('#res-log')).not.toHaveAttribute('open', '');
+
+    // Ende: Live-Karte weg, die Ergebnisliste übernimmt.
+    activeOn = false;
+    activeStream!.end('event: done\ndata: {"status":"passed"}\n\n');
+    activeStream = null;
+    await expect(page.locator('#res-live')).toBeHidden();
+    await expect(page.locator('.trow')).toHaveCount(1);
+    await expect(page.locator('#res-title')).not.toHaveText(/Tests laufen/);
+  });
+
+  test('Ergebnisse: Verbindungsverlust klappt das Log auf', async ({ page }) => {
+    activeOn = true;
+    await open(page, '#/ergebnisse');
+    await expect.poll(() => activeStream !== null).toBe(true);
+    await expect(page.locator('#res-log')).not.toHaveAttribute('open', '');
+    activeOn = false;
+    activeStream!.end();
+    activeStream = null;
+    await expect(page.locator('#res-notice')).toBeVisible();
+    await expect(page.locator('#res-log')).toHaveAttribute('open', '');
+    await expect(page.locator('#res-live')).toBeHidden();
+  });
+
   test('Firefox: eigene Kategorie, nicht mit anderen Tests mischbar, „Alle auswählen" nimmt sie nicht mit', async ({ page }) => {
     ffOn = true;
     await open(page);
