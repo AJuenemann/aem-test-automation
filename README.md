@@ -474,7 +474,7 @@ dezent daneben. Funktionen:
   fehlenden Referenz-Fixtures erscheint ein gelbes Banner mit „Capture jetzt
   ausführen"-Button.
 - **Artefakt-Icons**: 🔍 Trace (öffnet trace.playwright.dev direkt),
-  🖼️ Screenshot, 🎥 Video, 📋 Fehler-Kontext (öffnet als gerendertes Markdown),
+  🖼️ Screenshot, 🎥 Video,
   🎯 Baseline, 👁️ Aufnahme, 🆚 Diff. Tooltip beim Hovern zeigt den Namen.
 - **Aufräum-Task** (eigener Abschnitt in der Konfig-Spalte „Testseiten
   aufräumen"): durchsucht **alle Umgebungen** (DEV und TEST, unabhängig von der

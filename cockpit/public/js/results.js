@@ -2,7 +2,7 @@
 import {
   $, $$, state, esc, icon, api, emit, on, toast, currentEnvironment, apiError, envShort, contentLangAttr, testTitle, autoAnalysisEnabled,
 } from './core.js';
-import { t, tn, hasKey, locale, getLang } from './i18n.js';
+import { t, tn, hasKey, locale } from './i18n.js';
 import {
   groupRows, statusKind, runFromHash, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash, analysisTestHash, rerunPlan, rerunHint, shouldAutoOpenAnalysis, parseRunProgress, liveRunView,
 } from './logic.js';
@@ -294,7 +294,7 @@ function scheduleLive() {
 }
 
 // Icons und Klassen wie `ITEM_ICON` der Chat-Karte (chat.js); dort ohne den laufenden Test.
-const LIVE_ICON = { passed: ['check', 'pass'], failed: ['x', 'fail'], skipped: ['skip', 'muted'], interrupted: ['stop', 'muted'], running: ['activity', 'muted'] };
+const LIVE_ICON = { passed: ['check', 'pass'], failed: ['x', 'fail'], skipped: ['skip', 'muted'], interrupted: ['stop', 'muted'], running: ['activity', 'muted'], retrying: ['activity', 'muted'] };
 
 function liveItemHtml(x) {
   const [ico, cls] = LIVE_ICON[x.status] || LIVE_ICON.failed;
@@ -312,11 +312,11 @@ function paintLive() {
   const pr = live.progress || parseRunProgress('');
   const m = live.model || liveRunView(pr);
   const bar = $('#live-bar');
-  if (pr.total) { bar.max = pr.total; bar.value = pr.done; } else { bar.removeAttribute('max'); bar.removeAttribute('value'); }
-  $('#live-summary').textContent = pr.total ? t('res.live.progress', { done: pr.done, total: pr.total }) : t('res.live.starting');
-  $('#live-counts').innerHTML = pr.done
+  if (pr.total) { bar.max = pr.total; bar.value = m.done; } else { bar.removeAttribute('max'); bar.removeAttribute('value'); }
+  $('#live-summary').textContent = pr.total ? t('res.live.progress', { done: m.done, total: pr.total }) : t('res.live.starting');
+  $('#live-counts').innerHTML = m.done
     ? `<span>${esc(t('res.live.passed', { n: pr.passed }))}</span>`
-      + `<span${pr.failed ? ' class="is-failing"' : ''}>${esc(t('res.live.failed', { n: pr.failed }))}</span>`
+      + `<span${m.failed ? ' class="is-failing"' : ''}>${esc(t('res.live.failed', { n: m.failed }))}</span>`
       + `<span>${esc(t('res.live.skipped', { n: pr.skipped }))}</span>`
     : '';
   // Zwischen zwei Tests bleibt der zuletzt gestartete stehen, statt die Zeile kurz zu leeren.
@@ -468,7 +468,6 @@ function artifactInfo(name) {
   const map = [
     ['trace', 'activity', 'artifact.trace'],
     ['video', 'video', 'artifact.video'],
-    ['error-context', 'file', 'artifact.error-context'],
     ['rendered-page-diff', 'compare', 'artifact.diff'],
     ['rendered-page-expected', 'image', 'artifact.expected'],
     ['rendered-page-actual', 'image', 'artifact.actual'],
@@ -490,7 +489,6 @@ function artifactLink(a) {
   let href = a.url;
   // trace.playwright.dev lädt Traces per URL. Der Server setzt dafür den CORS-Header.
   if (lower.includes('trace')) href = `https://trace.playwright.dev/?trace=${window.location.origin}${a.url}`;
-  else if (lower.includes('error-context')) href = `/view-md?file=${encodeURIComponent(a.url)}&lang=${getLang()}`;
   return `<a class="artifact" href="${esc(href)}" target="_blank" rel="noopener">${icon(ic)}${esc(label)}</a>`;
 }
 
@@ -537,10 +535,12 @@ function rowHtml(row) {
   const h = rowHead(row);
   let body = '';
   const de = contentLangAttr();
+  if (row.errorFromRetry) body += `<p class="muted">${esc(t('res.row.flakyError'))}</p>`;
   if (row.errorSummary) body += `<p class="err-summary"${de}>${esc(row.errorSummary)}</p>`;
   if (row.errorDetail && row.errorDetail !== row.errorSummary) body += `<pre class="err-detail"${de}>${esc(row.errorDetail)}</pre>`;
   if (row.skipReason) body += `<p class="skip-reason"${de}>${esc(row.skipReason)}</p>`;
-  const arts = (row.attachments || []).filter((a) => a.url).map(artifactLink).join('');
+  // Der Fehler-Kontext von Playwright (error-context.md) ist für Nutzer ohne Wert und wird nicht angezeigt.
+  const arts = (row.attachments || []).filter((a) => a.url && a.name !== 'error-context').map(artifactLink).join('');
   if (arts) body += `<div class="artifacts">${arts}</div>`;
   if (!body) body = `<p class="muted">${esc(t('res.row.noDetails'))}</p>`;
   return `<details class="trow st-${kind}"><summary>${h.ico}${h.title}${h.badge}${h.meta}${icon('chevron', 'chev')}</summary>` +

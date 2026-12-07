@@ -1410,61 +1410,6 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return sendJson(res, 200, result);
   }
 
-  // Markdown-Viewer: rendert eine .md-Datei aus cockpit/runs/ als gestylte HTML-Seite.
-  // Nutzt marked.js via CDN — kein Download, kein Build-Step.
-  if (pathname === '/view-md' && req.method === 'GET') {
-    const fileUrl = decodeURIComponent(url.searchParams.get('file') ?? '');
-    // Sprache der Seite (additiv): ?lang=en, sonst Deutsch wie bisher.
-    const en = url.searchParams.get('lang') === 'en';
-    const runsPrefix = '/files/runs/';
-    if (!fileUrl.startsWith(runsPrefix)) {
-      return sendText(res, 400, en ? 'Invalid path.' : 'Ungültiger Pfad.');
-    }
-    const parts = fileUrl.slice(runsPrefix.length).split('/');
-    const runId = parts[0];
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runId)) {
-      return sendText(res, 400, en ? 'Invalid run ID.' : 'Ungültige Lauf-ID.');
-    }
-    const rel = parts.slice(1).join(path.sep);
-    const abs = path.resolve(path.join(RUNS_DIR, runId), rel);
-    if (!abs.startsWith(path.join(RUNS_DIR, runId) + path.sep) || !existsSync(abs)) {
-      return sendText(res, 404, en ? 'File not found.' : 'Datei nicht gefunden.');
-    }
-    const mdContent = await fs.readFile(abs, 'utf-8');
-    // JSON.stringify sichert den Markdown-Inhalt gegen alle Sonderzeichen ab.
-    const html = `<!DOCTYPE html>
-<html lang="${en ? 'en' : 'de'}">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${en ? 'Error context' : 'Fehler-Kontext'}</title>
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <style>
-    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 860px;
-           margin: 32px auto; padding: 0 20px; color: #1f2430; line-height: 1.6; }
-    h1,h2,h3 { margin: 1.4em 0 0.4em; }
-    pre { background: #f1f5f9; padding: 14px 16px; border-radius: 8px;
-          overflow-x: auto; font-size: 13px; }
-    code { background: #f1f5f9; padding: 2px 5px; border-radius: 4px; font-size: 13px; }
-    pre code { background: none; padding: 0; }
-    blockquote { border-left: 3px solid #dde1e7; margin: 0; padding-left: 16px; color: #6b7280; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border: 1px solid #dde1e7; padding: 6px 12px; }
-    th { background: #f1f5f9; }
-  </style>
-</head>
-<body>
-  <div id="md"></div>
-  <script>
-    document.getElementById('md').innerHTML = marked.parse(${JSON.stringify(mdContent)});
-  </script>
-</body>
-</html>`;
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-    res.end(html);
-    return;
-  }
-
   // Aufräum-Task: verwaiste Testseiten auf ALLEN Umgebungen auflisten. Ist eine
   // Umgebung nicht erreichbar (z.B. VPN), erscheint ein Hinweis, die übrigen
   // werden trotzdem durchsucht.

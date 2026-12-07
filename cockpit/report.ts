@@ -49,6 +49,8 @@ export interface ReportRow {
   errorSummary?: string;
   /** Vollständige Fehlermeldung zum Ausklappen. */
   errorDetail?: string;
+  /** true: Meldung und Anhänge stammen aus dem fehlgeschlagenen Versuch eines instabilen Tests (das Endergebnis ist bestanden). */
+  errorFromRetry?: boolean;
   attachments: ReportAttachment[];
 }
 
@@ -197,12 +199,17 @@ export function buildReportView(raw: RawReport): ReportView {
         // nicht bestanden hat (sonst fehlt die Ursache für den Blocker-Hinweis).
         if (test.projectName === 'setup' && status === 'passed') continue;
 
+        // Instabil (erst im Retry bestanden): Meldung und Anhänge des fehlgeschlagenen Versuchs zeigen, sonst bleibt „instabil“ ohne Befund.
+        const failedAttempt = status === 'passed' && results.length > 1
+          ? [...results].reverse().find((r) => ['failed', 'timedOut'].includes(normalizeStatus(r.status)))
+          : undefined;
+        const source = failedAttempt ?? result;
         const errorMessage =
-          result.error?.message ??
-          result.errors?.[0]?.message ??
+          source.error?.message ??
+          source.errors?.[0]?.message ??
           undefined;
 
-        const attachments: ReportAttachment[] = (result.attachments ?? [])
+        const attachments: ReportAttachment[] = (source.attachments ?? [])
           .filter((a) => typeof a.path === 'string' && a.path !== '')
           .map((a) => ({
             name: a.name ?? 'attachment',
@@ -237,6 +244,7 @@ export function buildReportView(raw: RawReport): ReportView {
           skipReason,
           errorSummary: errorMessage ? firstMeaningfulLine(errorMessage) : undefined,
           errorDetail: errorMessage ? stripAnsi(errorMessage).trim() : undefined,
+          ...(failedAttempt && errorMessage ? { errorFromRetry: true } : {}),
           attachments,
         });
       }

@@ -43,6 +43,11 @@ export function statusLabel(status: TestResult['status']): string {
   }
 }
 
+/** Folgt auf diesen Versuch noch eine Wiederholung? Dann ist ein Fehlschlag (noch) nicht das Ergebnis des Tests. */
+export function retryFollows(status: TestResult['status'], retry: number, retries: number): boolean {
+  return (status === 'failed' || status === 'timedOut') && retry < retries;
+}
+
 /** Login-Schritt (Projekt `setup`): Vorbedingung, kein Testfall. */
 function isLogin(test: TestCase): boolean {
   return test.parent.project()?.name === 'setup';
@@ -102,6 +107,8 @@ export default class LiveReporter implements Reporter {
     } else {
       process.stdout.write(`  ↳ ${outcome} · ${test.title}\n`);
     }
+    // Der Live-Stand der Oberfläche zählt diesen Fehlschlag erst, wenn keine Wiederholung mehr folgt.
+    if (retryFollows(result.status, result.retry, test.retries)) process.stdout.write('    Wiederholung folgt\n');
     if (result.status === 'skipped') {
       const reason = test.annotations.find((a) => a.type === 'skip')?.description;
       if (reason) process.stdout.write(`    Grund: ${reason}\n`);

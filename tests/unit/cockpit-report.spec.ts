@@ -128,6 +128,36 @@ test.describe('Cockpit: buildReportView', { tag: '@unit' }, () => {
     ]);
   });
 
+  test('Instabiler Test zeigt Meldung und Anhänge des fehlgeschlagenen Versuchs, ein stabiler Test nichts', () => {
+    const trace = { name: 'trace', path: '/tmp/trace.zip', contentType: 'application/zip' };
+    const view = buildReportView({
+      suites: [{ specs: [
+        { title: 'Instabil', file: 'a.spec.ts', tests: [{ projectName: 'chromium', status: 'flaky', results: [
+          { status: 'timedOut', duration: 30000, error: { message: 'page.goto: net::ERR_TIMED_OUT at https://x' }, attachments: [trace] },
+          { status: 'passed', duration: 42000 },
+        ] }] },
+        { title: 'Zweimal rot, dann grün', file: 'b.spec.ts', tests: [{ projectName: 'chromium', status: 'flaky', results: [
+          { status: 'failed', duration: 1, error: { message: 'erster' } },
+          { status: 'failed', duration: 1, error: { message: 'zweiter' } },
+          { status: 'passed', duration: 1 },
+        ] }] },
+        { title: 'Stabil', file: 'c.spec.ts', tests: [{ projectName: 'chromium', status: 'expected', results: [{ status: 'passed', duration: 1 }] }] },
+        { title: 'Endgültig rot', file: 'd.spec.ts', tests: [{ projectName: 'chromium', status: 'unexpected', results: [
+          { status: 'failed', duration: 1, error: { message: 'a' } },
+          { status: 'failed', duration: 1, error: { message: 'b' } },
+        ] }] },
+      ] }],
+    });
+    const [flaky, twice, stable, red] = view.rows;
+    expect(flaky).toMatchObject({ status: 'passed', flaky: true, durationMs: 42000, errorFromRetry: true, errorSummary: 'page.goto: net::ERR_TIMED_OUT at https://x' });
+    expect(flaky.attachments.map((a) => a.name)).toEqual(['trace']);
+    expect(twice).toMatchObject({ flaky: true, errorFromRetry: true, errorDetail: 'zweiter' }); // der letzte fehlgeschlagene Versuch
+    expect(stable.errorSummary).toBeUndefined();
+    expect('errorFromRetry' in stable).toBe(false);
+    expect(red).toMatchObject({ status: 'failed', errorDetail: 'b' }); // endgültiger Fehlschlag: unverändert, kein Retry-Hinweis
+    expect('errorFromRetry' in red).toBe(false);
+    expect(view.summary).toMatchObject({ failed: 1, flaky: 2 });
+  });
   test('Login (setup) erscheint nur, wenn er nicht bestanden hat', () => {
     const withLogin = (status: string) => ({
       suites: [

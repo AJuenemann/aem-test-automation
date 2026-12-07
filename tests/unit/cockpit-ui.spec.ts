@@ -74,6 +74,8 @@ let activeOn = false;
 // Eigene Historie für die Neustart-Tests (null = nur RUN); Berichte liefert der Mock für jede dieser Kennungen.
 let runsOverride: Array<Record<string, unknown>> | null = null;
 let activeStream: import('node:http').ServerResponse | null = null;
+// Eigener Bericht für den Lauf RUN (null = REPORT).
+let reportOverride: unknown = null;
 
 test.beforeAll(async () => {
   server = createServer(async (req, res) => {
@@ -107,7 +109,7 @@ test.beforeAll(async () => {
       case '/api/baselines': return json({ environments: [], entries: [] });
       case '/api/cleanup/list':
         return json({ playgrounds: ['/content/fhgtest'], environments: [{ id: 'dev', label: 'DEV', pages: ['level1-x-20261119-101010-abcd'], warnings: [] }] });
-      case `/api/run/${RUN.id}/report`: return json(REPORT);
+      case `/api/run/${RUN.id}/report`: return json(reportOverride ?? REPORT);
       case '/api/run': return json({ id: RUN.id }); // POST: Lauf starten
       case `/api/run/${RUN.id}/stream`:
         // Kurzer Lauf: eine Logzeile, dann „fertig".
@@ -123,7 +125,7 @@ test.beforeAll(async () => {
 test.afterAll(() => closeMock(server));
 // Der Auto-Sprung zur Fehleranalyse ist standardmäßig an. Die übrigen Tests bleiben in „Ergebnisse“; die Tests zum Sprung schalten ihn wieder an.
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('aem-cockpit-auto-analysis', 'off')); });
-test.beforeEach(() => { posts = []; runBodies = []; ffOn = false; serverStartId = 'srv-1'; activeOn = false; runsOverride = null; activeStream?.end(); activeStream = null; });
+test.beforeEach(() => { posts = []; runBodies = []; ffOn = false; serverStartId = 'srv-1'; activeOn = false; runsOverride = null; reportOverride = null; activeStream?.end(); activeStream = null; });
 
 // Startseite ist der Assistent; diese Tests beginnen im Reiter „Testlauf“.
 async function open(page: Page, hash = '#/testlauf') {
@@ -494,6 +496,56 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Einstellungen', { tag: '
     await expect(page.locator('#res-live')).toBeHidden();
     await expect(page.locator('.trow')).toHaveCount(1);
     await expect(page.locator('#res-title')).not.toHaveText(/Tests laufen/);
+  });
+
+  test('Ergebnisse: Fehlschlag mit anstehender Wiederholung ist noch kein Fehler', async ({ page }) => {
+    activeOn = true;
+    await open(page, '#/ergebnisse');
+    await expect.poll(() => activeStream !== null).toBe(true);
+    const send = (text: string) => activeStream!.write(`event: log\ndata: ${JSON.stringify(text)}\n\n`);
+    const line = (n: number, rest = '') => `[${n}/2] [unit] › tests/unit/a.spec.ts:${n}:3 › Suite › Test ${n} @unit${rest}`;
+    const head = page.locator('#res-head');
+
+    // Erster Versuch scheitert, der Reporter kündigt die Wiederholung an.
+    send(`Running 2 tests using 1 worker\n${line(1)}  ✓ 1.0s\n${line(2)}  ✘ Timeout 30.0s\n    Wiederholung folgt\n    Error: Timeout\n`);
+    await expect(page.locator('#live-summary')).toHaveText('1 von 2 Tests fertig');
+    await expect(page.locator('#live-list li').first()).toContainText('wird wiederholt');
+    await expect(page.locator('#res-title')).toHaveText('Tests laufen…');
+    await expect(head).toHaveAttribute('data-status', 'running');
+    await expect(page.locator('#live-counts .is-failing')).toHaveCount(0);
+
+    // Während der Wiederholung bleibt es dabei, nach dem grünen Ergebnis steht der Test unter „bestanden“.
+    send(line(2, ' (Wiederholung 1)'));
+    await expect(page.locator('#live-current')).toContainText('Test 2');
+    await expect(page.locator('#res-title')).toHaveText('Tests laufen…');
+    send('  ✓ 42.0s\n');
+    await expect(page.locator('#live-summary')).toHaveText('2 von 2 Tests fertig');
+    await expect(page.locator('#live-counts')).toContainText('2 bestanden');
+    await expect(page.locator('#live-counts .is-failing')).toHaveCount(0);
+    await expect(head).toHaveAttribute('data-status', 'running');
+  });
+
+  test('Ergebnisse: instabiler Test zeigt Fehler des ersten Versuchs mit Screenshot und Trace, aber ohne Fehler-Kontext', async ({ page }) => {
+    reportOverride = {
+      summary: { passed: 1, failed: 0, skipped: 0, flaky: 1, total: 1, durationMs: 42000 },
+      rows: [{
+        level: 'regression', title: 'globale suche', file: 'regression/a.spec.ts', project: 'chromium', status: 'passed', flaky: true, retryCount: 1, durationMs: 42000,
+        errorFromRetry: true, errorSummary: 'page.goto: net::ERR_TIMED_OUT', errorDetail: 'page.goto: net::ERR_TIMED_OUT\nCall log',
+        attachments: [
+          { name: 'screenshot', url: '/files/x.png' }, { name: 'trace', url: '/files/t.zip' }, { name: 'error-context', url: '/files/runs/e/error-context.md' },
+        ],
+      }],
+    };
+    await open(page, '#/ergebnisse');
+    await page.locator('.run-entry').click();
+    const row = page.locator('.trow');
+    await expect(row).toHaveCount(1);
+    await row.locator('summary').click();
+    await expect(row).toContainText('Fehler im fehlgeschlagenen Versuch');
+    await expect(row).toContainText('page.goto: net::ERR_TIMED_OUT');
+    await expect(row.getByRole('link', { name: 'Screenshot' })).toBeVisible();
+    await expect(row.getByRole('link', { name: 'Trace' })).toBeVisible();
+    await expect(row.getByRole('link', { name: /Fehler-Kontext/ })).toHaveCount(0);
   });
 
   test('Ergebnisse: Verbindungsverlust klappt das Log auf', async ({ page }) => {

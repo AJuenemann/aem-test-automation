@@ -130,6 +130,13 @@ und einer neuen Aufnahme, wenn er sich während des Screenshots verschiebt; vorh
   „Unsupported dimensions requested“ (TEST: 200). Das würde die vier Layout-Abweichungen (Teaser, Messe, Slider klein, Startseite) und IMG-1
   erklären. **Nicht selbst geprüft.** Vorschläge: Befund lesend prüfen und für JET festhalten, Regel „Bild fehlt“ in der Fehleranalyse,
   fehlerhafte Bildabrufe im Test mitschreiben, Smoketest auf eine Rendition. Entscheidung offen.
+- **Fehler-Kontext (`error-context.md`) für die Cockpit-KI (Nutzer, 07.12.2026, nur Idee, nicht umgesetzt):** Die Datei schreibt Playwright 1.65.0 bei jedem Fehler
+  selbst (kein Schalter in `errorContext.js` gefunden, Aufrufer nicht gelesen), 415 Dateien, zusammen etwa 12 MB. Das Cockpit zeigt sie nicht an. Meldung, Testort und Call-Log
+  hat die KI schon (`evidence.ts`). Neu wäre nur das **Seitenabbild** (Struktur der Seite beim Fehler, Abschnitt `# Page snapshot`) und die Testquelle. Stand der Läufe: 249 von 415 Dateien
+  haben ein Seitenabbild, fast alle aus den Bildvergleichen auf Publish (dort sind Screenshot und Diff die bessere Quelle), Größe im Median etwa 33.000 Zeichen, höchstens knapp 100.000
+  (grob 8.000 bis 25.000 Token je Test). Es sind Seitentexte aus AEM: vor dem Versand schwärzen (`redact`) und kürzen. Nutzen am ehesten bei Funktionstests auf dem Author
+  (Dialog oder Button fehlt, Selektor findet nichts). **Auslöser zum Prüfen:** Bei einem echten Funktionsfehler bleibt die KI-Auswertung ratlos. Dann nur das gekürzte, geschwärzte
+  Seitenabbild dieses einen Tests in `evidence.ts` mitgeben und vergleichen. Der Anhang bleibt für Nutzer ausgeblendet (siehe „Kein Fehler-Kontext im Cockpit“).
 
 
 **Vorher-Stand ist gesichert** (Stand 25.11.2026, DEV und TEST laufen AEM 6.5.25.0):
@@ -290,7 +297,14 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   (`live.text`) geht pro Bild durch `parseRunProgress` und `liveRunView` (Fehlschläge zuerst, dann laufender Test). Anzeigezustand
   `running-failing` (nur Kopfzeile, abgeleitet, nicht gespeichert; Pille, Tab-Punkt und `run-state` bleiben `running`). `#res-log` ist beim Start
   zu und öffnet bei Blocker, fehlendem Bericht oder Verbindungsverlust. Der Server bleibt unverändert (Backlog 256 KB, nach F5 kann der Zähler bei sehr langen Fehlerausgaben zu niedrig stehen;
-  der Endstand kommt aus dem Bericht). Texte `res.live.*` (Familie `res.live.item.` dynamisch), Tests in `cockpit-ui.spec.ts` und `agent-chat.spec.ts`.
+  der Endstand kommt aus dem Bericht). Fehlschlag mit anstehender Wiederholung: `live-reporter.ts` schreibt „Wiederholung folgt“, `parseRunProgress` setzt `retryPending`, `liveRunView` zeigt den Test als `retrying` und
+  zählt ihn weder als fehlgeschlagen noch als fertig (Chat-Karte unverändert). Texte `res.live.*` (Familie `res.live.item.` dynamisch), Tests in `cockpit-ui.spec.ts` und `agent-chat.spec.ts`.
+- **Instabile Tests mit Befund (07.12.2026)**: `buildReportView` (`report.ts`) nimmt bei „erst im Retry bestanden“ Meldung und Anhänge (Trace, Screenshot, Video)
+  aus dem **letzten fehlgeschlagenen Versuch** (`errorFromRetry`), Status, Dauer und Zähler bleiben die des Endergebnisses. Die Ergebnisliste zeigt sie mit
+  dem Hinweis `res.row.flakyError`. Vorher stand „Keine weiteren Details“ (Lauf `bb586720…`). Fehleranalyse, Blocker-Erkennung und Zähler nutzen weiter nur fehlgeschlagene Zeilen.
+- **Kein Fehler-Kontext im Cockpit (07.12.2026)**: Playwrights `error-context.md` (englisch, enthält einen Prompt für KI-Assistenten, Fehlermeldung und Testquelle
+  doppeln die Ergebniszeile) hat für Nutzer keinen Wert. Die Ergebnisliste zeigt den Anhang nicht mehr (`a.name !== 'error-context'` in `rowHtml`), der Viewer `/view-md`
+  ist entfernt. Die Datei bleibt unverändert im Lauf-Ordner und im nativen Playwright-Report. Kein Cockpit-Code (Analyse, Testlotse, Intensiv-Analyse) liest sie. Wirkt nach Neustart des Servers.
 - **Testliste im Cockpit** wird bei geänderten Test-, Config- oder Bereichsdateien (`categories.json`) neu geladen (`newestCatalogSource`).
 - Tests: `tests/unit/cockpit-ui-logic.spec.ts` (Logik, Token-Kontrast) und
   `tests/unit/cockpit-ui.spec.ts` (Browser gegen gemockte API). Neue Farben in
