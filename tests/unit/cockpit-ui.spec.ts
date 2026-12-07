@@ -1,15 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
+import { servePublic, listenMock, closeMock } from './mock-cockpit.js';
 import { createServer, type Server } from 'node:http';
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 
 /**
  * Browser-Tests des neuen Cockpits gegen einen kleinen lokalen Server: er liefert
  * cockpit/public aus und beantwortet /api/* mit festen Daten. Kein AEM, kein Login,
  * kein echter Lauf. Gelöscht oder gestartet wird nichts auf einer Umgebung.
  */
-const PUBLIC = path.resolve(process.cwd(), 'cockpit/public');
-const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
 const ENVS = [
   { id: 'dev', label: 'DEV (Entwicklung)', env: 'dev', baseUrl: 'https://dev.example' },
@@ -118,23 +115,12 @@ test.beforeAll(async () => {
         res.write('event: log\ndata: "Lauf…\\n"\n\n');
         res.end('event: done\ndata: {"status":"failed"}\n\n');
         return;
-      default: {
-        const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-        const abs = path.resolve(PUBLIC, rel);
-        if (!abs.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
-        try {
-          const body = await fs.readFile(abs);
-          res.writeHead(200, { 'content-type': MIME[path.extname(abs)] || 'application/octet-stream' });
-          return res.end(body);
-        } catch { res.writeHead(404); return res.end(); }
-      }
+      default: return servePublic(res, url.pathname);
     }
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const addr = server.address();
-  base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+  base = await listenMock(server);
 });
-test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
+test.afterAll(() => closeMock(server));
 // Der Auto-Sprung zur Fehleranalyse ist standardmäßig an. Die übrigen Tests bleiben in „Ergebnisse“; die Tests zum Sprung schalten ihn wieder an.
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('aem-cockpit-auto-analysis', 'off')); });
 test.beforeEach(() => { posts = []; runBodies = []; ffOn = false; serverStartId = 'srv-1'; activeOn = false; runsOverride = null; activeStream?.end(); activeStream = null; });

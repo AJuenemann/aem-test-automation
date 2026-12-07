@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
+import { servePublic, listenMock, closeMock } from './mock-cockpit.js';
+import { quiet } from './quiet.js';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { promises as fs, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   SettingsError, isComplete, mergeSettings, parseSettings, toPublic, type AnalysisSettings, type SettingsPatch,
@@ -10,8 +12,6 @@ import {
  * Browser-Tests der KI-Einrichtung und der KI-Karte der Fehleranalyse. Der Mock-Dienst nutzt die echte
  * Prüfung aus cockpit/settings.ts (mergeSettings), speichert aber nur im Speicher. Kein AEM, kein KI-Dienst.
  */
-const PUBLIC = path.resolve(process.cwd(), 'cockpit/public');
-const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const PRESETS = (JSON.parse(readFileSync(path.resolve(process.cwd(), 'cockpit/analysis/presets.json'), 'utf-8')) as { presets: unknown[] }).presets;
 
 const RUN_ID = '11111111-1111-4111-8111-111111111111';
@@ -83,23 +83,12 @@ test.beforeAll(async () => {
           }
         }
         return json(view());
-      default: {
-        const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-        const abs = path.resolve(PUBLIC, rel);
-        if (!abs.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
-        try {
-          const body = await fs.readFile(abs);
-          res.writeHead(200, { 'content-type': MIME[path.extname(abs)] || 'application/octet-stream' });
-          return res.end(body);
-        } catch { res.writeHead(404); return res.end(); }
-      }
+      default: return servePublic(res, url.pathname);
     }
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const addr = server.address();
-  base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+  base = await listenMock(server);
 });
-test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
+test.afterAll(() => closeMock(server));
 test.beforeEach(() => {
   current = parseSettings('');
   location = { path: DEFAULT_PATH, isDefault: true, fixed: false, notIgnored: false };
@@ -511,7 +500,7 @@ test.describe('Cockpit: Regelbasierte Auswertung sofort, KI-Analyse auf Klick', 
     await open(page, `#/ergebnisse/analyse/${RUN_ID}`);
     await expect(page.locator('.agroup')).toHaveCount(1);
     await expect(AI_RUN(page)).toBeVisible();
-    await page.waitForTimeout(300);
+    await quiet(page, 300);
     expect(aiCalls()).toHaveLength(0);
   });
 

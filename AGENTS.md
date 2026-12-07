@@ -99,7 +99,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 449 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 456 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -339,7 +339,11 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   `COCKPIT_SETTINGS_FILE`). Endpunkte `GET/PUT /api/settings/analysis`, `POST /api/settings/analysis/test`. Regeln: keine
   Zeilenumbrüche in Werten (sonst Einschleusen fremder Variablen), https Pflicht (http nur Loopback), atomar schreiben mit 600,
   Schlüssel nur maskiert nach außen, Einwilligung gilt nur für das Ziel (`targetOf`), Schlüssel wird bei Zielwechsel ohne neuen
-  gelöscht, Zeigerdatei nicht in ausgelieferte Ordner (`servedDirs`). `isLocalRequest` prüft Host und Origin (DNS-Rebinding).
+  gelöscht, Zeigerdatei nicht in ausgelieferte Ordner (`servedDirs`). `isLocalRequest` prüft Host und Origin (DNS-Rebinding); seit 07.12.2026 am Anfang von `handle()` für **alle** `/api/`-Routen (vorher nur Einstellungen und Chat, `/api/run`, `/api/cleanup/delete`, `/api/shutdown` waren für fremde Webseiten offen). Test: `cockpit-server.spec.ts` (echter Dienst). Unit-Tests: `npm run test:unit` (4 Worker). Wartezeiten für „passiert nichts mehr“ nur über `quiet()` in `tests/unit/quiet.ts`.
+- **Maß für Cockpit-Tests (Audit 07.12.2026):** Das Cockpit ist ein Hilfsmittel; etwa 80 % des Codes im Repo sind Cockpit und seine Tests, der AEM-Testcode
+  nur rund 5.200 Zeilen. Deshalb: Neue Cockpit-Funktionen bekommen Logiktests (`logic.js`, reine Module, schnell). Browser-Tests nur für Abläufe, die schon
+  einmal kaputt waren; Mock-Server der Browser-Tests über `tests/unit/mock-cockpit.ts`, ihre Antworten gegen den echten Dienst in `cockpit-server.spec.ts` halten.
+  In neuen Tests Zustand prüfen (Element, Attribut, Zahl), nicht ganze Sätze (`toHaveText`); bestehende Textprüfungen nur beim Anfassen umstellen.
   `analysisTarget` in `logic.js` spiegelt `targetOf`; `cockpit-settings.spec.ts`/`cockpit-ui-logic.spec.ts` halten beides gleich.
 - **KI:** `analysis/providers.ts` (Anthropic Messages, OpenAI Chat Completions, CLI), `prompt.ts` (Schwärzung, Prompt, Bildausschnitte),
   Endpunkt `POST /api/run/:id/analysis/ai`. Eine Anfrage zugleich (`aiBusy`). Weiterleitungen sind gesperrt, CLI ohne Shell im leeren

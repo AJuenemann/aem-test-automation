@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 07.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 449 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 456 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -778,7 +778,7 @@ Sprachversionen.
   (z. B. „Energie" 23.592 Treffer, nur PDF 6.919, alle Sprachen 27.845, ohne „Solar" 19.694), Wartezeit 0,3 bis 1,6 s.
 
 ### UNIT-BASELINE — Baselines einer anderen Umgebung (`tests/unit/baseline-from.spec.ts`, ab 30.11.2026)
-- **Zweck**: `BASELINE_FROM` (DEV gegen die Baselines von TEST) darf nie schreiben. Lädt nur die Config (`--list`).
+- **Zweck**: `BASELINE_FROM` (DEV gegen die Baselines von TEST) darf nie schreiben. Lädt nur die Config, im selben Prozess (Umgebung und Kommandozeile gesetzt, danach zurückgesetzt).
 - **Fälle** (4): gültiger Wert lädt; jedes Update-Flag (`--update-snapshots`, `=all`, `=missing`, `-u`) bricht ab, `=none` nicht;
   ohne Wert oder mit der eigenen Umgebung bleibt das Aktualisieren erlaubt; ungültiger Wert bricht ab.
 - **Einsatz 30.11.2026**: 10 neue Komponentenseiten auf DEV gegen die TEST-Baselines: 10 von 10 grün, im Repo nichts geändert.
@@ -1052,7 +1052,7 @@ Sprachversionen.
   unübersetzt. Die Testnamen kommen als englische Annotation aus den Tests (siehe UNIT-TITLES-EN).
   Die Hinweise zum Neustart (`history.rerun.mixedProfile`, `.mixedSettings`, `.noSettings`, `.noEnv`) sind Schlüsselfamilien
   und stehen in beiden Wörterbüchern (Vollständigkeits- und Plural-Prüfung; Fallzahl unverändert).
-- **Fälle** (33, davon 13 im Browser gegen den lokalen Mock-Server):
+- **Fälle** (26, davon 11 im Browser gegen den lokalen Mock-Server; am 07.12.2026 um 6 Browser-Tests gekürzt, siehe unten):
   - **Sprachwahl** (`resolveLang`): Systemsprache `de*` → DE, sonst EN, die gespeicherte Wahl gewinnt.
   - **Kern**: Platzhalter, Fallback (DE, dann Schlüssel), Plural, Locale; Formatierer
     (Kernaussage, Einstellungen, Bereiche, „Heute"/„Gestern", Monat) auch auf Englisch;
@@ -1070,13 +1070,14 @@ Sprachversionen.
     und gewinnt gegen die Systemsprache, bleibt auch nach einem Neustart des Dienstes; „Wie das System“ folgt der
     Browsersprache und entfernt den Rest der früheren Neustart-Regel; der Tab-Titel (Hover im Browsertab)
     folgt Reiter und Sprache (`Results · AEM Test Cockpit` / `Testlauf · AEM Test-Cockpit`), auch nach Reload;
-    Beenden-Dialog; Testlauf behält Auswahl, offene
-    Kategorie und Umgebung; Ergebnisse (Kernaussage, Blocker per Code, Durchlauf, Datum) und
-    Historie (Auswahl bleibt); Werkzeuge (Aufräum-Ergebnis, Hinweis per Code, Auswahl bleibt);
+    Testlauf behält Auswahl, offene Kategorie und Umgebung;
     in EN steht kein deutscher Anzeigetext mehr in allen Reitern, Schritten und Dialogen;
     Testnamen erscheinen in EN englisch (ohne `lang`-Attribut), ohne englischen Namen, Fehlertexte
     und Dateinamen deutsch mit `lang="de"`; die Suche findet Original und Übersetzung, das
     deutsche Original bleibt Schlüssel für Auswahl und `--grep`.
+- **Gekürzt 07.12.2026** (Doppelungen, das Wörterbuch ist über die statischen Fälle abgesichert): Beenden-Dialog, Ergebnisse
+  (Kernaussage/Blocker/Durchlauf/Datum), Historie-Auswahl, Werkzeuge, Meldung beim Umgebungswechsel und die deutsche Gegenprobe
+  im Browser. Der Fall „in EN kein deutscher Anzeigetext“ prüft weiter Reiter, Schritte, Aufräum-Ergebnis und Ergebnisansicht.
 - **Dazu erweitert**: `cockpit-report.spec.ts` (+1 am 01.12.2026: `line` der Ergebniszeile; zuvor +4: `detectBlockerInfo`, `blockerText`,
   `repeatIndex`/`repeatTotal`), `cockpit-catalog.spec.ts` (+1: `labelEn`/`descriptionEn` additiv).
   `cockpit-ui.spec.ts` nagelt die Sprache auf `de-DE` fest.
@@ -1097,6 +1098,20 @@ Sprachversionen.
     eigene Instanz wird wie bisher ersetzt.
 - **Erwartet**: alle Fälle grün.
 
+### UNIT-SERVER — Echter Cockpit-Dienst und Schutz vor fremden Webseiten (`tests/unit/cockpit-server.spec.ts`, ab 07.12.2026)
+- **Zweck**: Die Browser-Tests laufen gegen einen nachgebauten Server. Dieser Test startet den echten Dienst
+  (`cockpit/server.ts`, freier Port, kein AEM) und prüft die Antwortformen, auf die sich die Oberfläche verlässt. Dazu
+  der Schutz vor Aufrufen aus fremden Webseiten: Alle `/api/`-Routen prüfen Host (DNS-Rebinding) und Origin (`isLocalRequest`).
+  Vorher galt das nur für Einstellungen und Chat; `/api/run`, `/api/cleanup/delete` und `/api/shutdown` waren offen.
+- **Fälle** (7): `ping`/`status`/`environments`/`runs` (Form); Testkatalog (Bereiche, Dateien, Tests mit Titel, Datei, Zeile,
+  Projekten, Tags); unbekannter Pfad; POST mit fremdem Origin (`text/plain`) auf vier Routen = 403; fremder Host = 403
+  auch bei GET; Origin mit anderem Port = 403; fremder Aufruf beendet den Dienst nicht, eigener (gleicher Origin) schon.
+- **Erwartet**: alle Fälle grün.
+### UNIT-AGENT-CLIENT — HTTP-Client des Agenten (`tests/unit/agent-client.spec.ts`, ab 07.12.2026)
+- **Zweck**: `cockpit/agent/client.ts` gegen einen lokalen Testserver (alle anderen Agent-Tests nutzen einen Stub).
+- **Fälle** (6): GET ohne Body; POST mit JSON-Body, ohne Body `{}`; leere Antwort; HTTP-Fehler (Meldung des Cockpits, sonst
+  Statusnummer); kein JSON in der Antwort; Dienst nicht erreichbar (Adresse und `npm run cockpit` in der Meldung).
+- **Erwartet**: alle Fälle grün.
 ### UNIT-TITLES-EN — Englische Testnamen (`tests/unit/titles-en.spec.ts`, ab 19.11.2026)
 - **Zweck**: Jeder Test hat einen englischen Anzeigenamen und jede Suite einen englischen Suite-Namen
   für das Cockpit (Sprache EN). Der Titel im Test bleibt deutsch (Quelle für `--grep`, Baselines,

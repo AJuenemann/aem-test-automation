@@ -1,15 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
+import { servePublic, listenMock, closeMock } from './mock-cockpit.js';
+import { quiet } from './quiet.js';
 import { createServer, type Server } from 'node:http';
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import { PNG } from 'pngjs';
 
 /**
  * Browser-Tests der Fehleranalyse gegen einen kleinen lokalen Server (wie cockpit-ui.spec.ts):
  * Er liefert cockpit/public aus und beantwortet /api/* mit festen Daten. Kein AEM, kein echter Lauf.
  */
-const PUBLIC = path.resolve(process.cwd(), 'cockpit/public');
-const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
 const FAIL_ID = '11111111-1111-4111-8111-111111111111';
 const OK_ID = '33333333-3333-4333-8333-333333333333';
@@ -130,23 +128,12 @@ test.beforeAll(async () => {
       case `/api/run/${NOEXP_ID}/analysis`: analysisCalls++; return json(oneItem({ actual: '/img/actual.png', diff: '/img/diff.png' }));
       case `/api/run/${MISSING_ID}/analysis`: analysisCalls++; return json(oneItem({ expected: '/img/fehlt.png', actual: '/img/actual.png', diff: '/img/diff.png' }));
       case `/api/run/${NEW_ID}/analysis`: analysisCalls++; return json({ error: 'Kein Report für diesen Lauf.', code: 'report.missing' }, 404);
-      default: {
-        const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-        const abs = path.resolve(PUBLIC, rel);
-        if (!abs.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
-        try {
-          const body = await fs.readFile(abs);
-          res.writeHead(200, { 'content-type': MIME[path.extname(abs)] || 'application/octet-stream' });
-          return res.end(body);
-        } catch { res.writeHead(404); return res.end(); }
-      }
+      default: return servePublic(res, url.pathname);
     }
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const addr = server.address();
-  base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+  base = await listenMock(server);
 });
-test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
+test.afterAll(() => closeMock(server));
 
 test.beforeEach(() => { analysisCalls = 0; requests = []; chatBodies = []; deepSaved = false; });
 
@@ -318,7 +305,7 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     await expect(page.locator('.agroup')).toHaveCount(2);
     const pages = context.pages().length;
     await button.press('Enter'); // per Tastatur, ebenfalls ohne Auf- oder Zuklappen
-    await page.waitForTimeout(400);
+    await quiet(page, 400);
     await expect(second).not.toHaveAttribute('open', '');
     expect(context.pages().length).toBe(pages);
   });

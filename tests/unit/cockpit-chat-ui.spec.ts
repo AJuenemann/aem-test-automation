@@ -1,13 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { servePublic, listenMock, closeMock } from './mock-cockpit.js';
+import { quiet } from './quiet.js';
 import { createServer, type Server } from 'node:http';
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 /**
  * Reiter „Assistent“ im Browser gegen einen kleinen Mock-Server (wie cockpit-ui.spec.ts). Kein AEM, kein echter
  * Agent, kein echter Lauf.
  */
-const PUBLIC = path.resolve(process.cwd(), 'cockpit/public');
-const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const ENVS = [{ id: 'dev', label: 'DEV (Entwicklung)', env: 'dev', baseUrl: 'https://dev.example' }];
 const RUN_ID = '33333333-3333-4333-8333-333333333333';
 const PROPOSAL = { id: 'p1', environment: 'dev', files: ['smoke.spec.ts'], projects: ['smoke'], repeatEach: 1, smokeGate: false, preview: 'npx playwright test smoke.spec.ts' };
@@ -137,24 +135,14 @@ test.beforeAll(async () => {
           { classId: 'functional', items: [{ title: 'Sites lädt', key: 'smoke.spec.ts|Sites lädt|smoke|', visual: false, errorSummary: 'Timeout 5000ms exceeded.\nzweite Zeile', attachments: {} }] },
         ] });
       case `/api/run/${RUN_ID}/report`: return json({ summary: { total: 0, passed: 0, failed: 0, skipped: 0, flaky: 0, durationMs: 0 }, rows: [] });
-      default: {
+      default:
         if (url.pathname.startsWith('/api/')) return json({});
-        const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-        const abs = path.resolve(PUBLIC, rel);
-        if (!abs.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
-        try {
-          const data = await fs.readFile(abs);
-          res.writeHead(200, { 'content-type': MIME[path.extname(abs)] || 'application/octet-stream' });
-          return res.end(data);
-        } catch { res.writeHead(404); return res.end(); }
-      }
+        return servePublic(res, url.pathname);
     }
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const addr = server.address();
-  base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+  base = await listenMock(server);
 });
-test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
+test.afterAll(() => closeMock(server));
 test.beforeEach(() => {
   chatBodies = []; runBodies = []; streamRes?.end(); streamRes = null; logSoFar = ''; activeId = null; runsMeta = []; cancelPosts = 0; sessionExists = true; failAuto = 0; holdDeep = null; failDeep = false;
   engines = [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, available: true }, { id: 'claude-code', label: 'Claude Code', verified: false, available: false }];
@@ -334,7 +322,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     await expect(card.getByRole('link', { name: 'Gespeicherte Auswertung' })).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN_ID}`);
     // Aufklapp-Zustand bleibt nach dem Ende, und es folgt keine zweite Auswertung.
     await expect(page.locator('.chat-run-list')).toHaveAttribute('open', '');
-    await page.waitForTimeout(300);
+    await quiet(page, 300);
     expect(autoTurns()).toHaveLength(1);
     await expect(page).toHaveURL(/#\/assistent$/);
   });
@@ -350,7 +338,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     await expect(page.locator('.chat-run-note')).toHaveText(
       'Der Lauf wurde abgebrochen. Deshalb gibt es keinen vollständigen Bericht und keine Auswertung. Bis zum Abbruch fertig: 3 von 3 Tests (siehe Liste).',
     );
-    await page.waitForTimeout(300);
+    await quiet(page, 300);
     expect(autoTurns()).toHaveLength(0);
     expect(chatBodies).toHaveLength(1);
   });
@@ -382,7 +370,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     await expect(page.locator('.chat-run-status')).toHaveText('fehlgeschlagen');
     await page.reload();
     await expect(page.locator('.chat-agent').last()).toContainText('Auswertung');
-    await page.waitForTimeout(400);
+    await quiet(page, 400);
     expect(autoTurns()).toHaveLength(1);
   });
 
@@ -396,7 +384,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     streamRes = null;
     await page.reload();
     await expect(page.locator('.chat-run-note')).toContainText('Der Lauf wurde abgebrochen.');
-    await page.waitForTimeout(300);
+    await quiet(page, 300);
     expect(autoTurns()).toHaveLength(0);
 
     sessionExists = false;

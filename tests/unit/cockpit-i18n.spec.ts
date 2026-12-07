@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
+import { PUBLIC, servePublic, listenMock, closeMock } from './mock-cockpit.js';
 import { createServer, type Server } from 'node:http';
-import { promises as fs, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -9,10 +10,8 @@ import { pathToFileURL } from 'node:url';
  * Läuft ohne AEM. Der Browser-Teil nutzt einen kleinen lokalen Server mit festen API-Daten
  * (wie cockpit-ui.spec.ts). Testtitel, Dateinamen und Playwright-Texte bleiben bewusst unübersetzt.
  */
-const PUBLIC = path.resolve(process.cwd(), 'cockpit/public');
 const COCKPIT = path.resolve(process.cwd(), 'cockpit');
 const JS = path.join(PUBLIC, 'js');
-const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let I: any; // js/i18n.js
@@ -167,7 +166,7 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
   test('Pluralformen: zu jedem .one gibt es ein .other', () => {
     for (const dict of [DE, EN]) {
       for (const k of Object.keys(dict).filter((n) => n.endsWith('.one'))) {
-        expect(dict[`${k.slice(0, -4)}.other`], `${k} ohne .other`).toBeTruthy();
+        expect(dict[`${k.slice(0, -4)}.other`]?.trim().length ?? 0, `${k} ohne .other`).toBeGreaterThan(0);
       }
     }
   });
@@ -329,23 +328,12 @@ test.beforeAll(async () => {
           }],
         });
       case `/api/run/${RUN_ID}/report`: return json(REPORT);
-      default: {
-        const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-        const abs = path.resolve(PUBLIC, rel);
-        if (!abs.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
-        try {
-          const body = await fs.readFile(abs);
-          res.writeHead(200, { 'content-type': MIME[path.extname(abs)] || 'application/octet-stream' });
-          return res.end(body);
-        } catch { res.writeHead(404); return res.end(); }
-      }
+      default: return servePublic(res, url.pathname);
     }
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const addr = server.address();
-  base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+  base = await listenMock(server);
 });
-test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
+test.afterAll(() => closeMock(server));
 
 // Startseite ist der Assistent; diese Tests beginnen im Reiter „Testlauf“.
 async function open(page: Page, hash = '#/testlauf') {
@@ -500,18 +488,6 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page.locator('#active-chips .chip').first()).toContainText('Smoketest: 1');
   });
 
-  test('Umgebungswechsel meldet den entfernten Test in der aktiven Sprache', async ({ page }) => {
-    await open(page);
-    await switchLang(page);
-    const group = page.locator('.cat-group', { hasText: 'Integration test' });
-    await group.locator('.cat-head').click();
-    await group.getByRole('checkbox', { name: /LDAP-Import/ }).check();
-    await page.getByRole('button', { name: 'Choose environment' }).click();
-    await page.locator('#env-cards .choice', { hasText: 'TEST' }).click();
-    await page.locator('#env-cards .choice', { hasText: 'DEV' }).click();
-    await expect(page.locator('#toast')).toHaveText('1 test is not available in DEV and was removed from the selection.');
-  });
-
   test('Englisch: kein deutscher Anzeigetext in allen Reitern, Schritten und Dialogen', async ({ page }) => {
     await open(page);
     await switchLang(page);
@@ -525,67 +501,6 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     const texts = await allTexts(page);
     const hit = texts.match(GERMAN);
     expect(hit, `Deutsches Wort in der englischen Oberfläche: ${hit?.[0]}`).toBeNull();
-  });
-
-  test('Deutsch: Gegenprobe, die Wörterbuchtexte erscheinen', async ({ page }) => {
-    await open(page);
-    const texts = await allTexts(page);
-    expect(texts).toContain('Testlauf vorbereiten');
-    expect(texts).toContain('Einstellungen');
-  });
-
-  test('Ergebnisse: Kernaussage, Filter, Durchlauf, Historie und Blocker wechseln die Sprache', async ({ page }) => {
-    await open(page, '#/ergebnisse');
-    const entry = page.locator('.run-entry').first();
-    await entry.click();
-    await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
-    await expect(page.locator('#res-blocker')).toContainText('Umgebungs-Blocker: Smoketest fehlgeschlagen (Login ok)');
-    await expect(page.locator('.trow').first()).toContainText('Durchlauf 2/3');
-
-    await switchLang(page);
-    await expect(page.locator('#res-title')).toHaveText('1 of 3 tests failed');
-    await expect(page.locator('#res-blocker')).toContainText('Environment blocker: Smoke test failed (Login ok)');
-    await expect(page.locator('.trow').first()).toContainText('Repetition 2/3');
-    await expect(page.locator('.trow').first()).toContainText('retried 1×');
-    await expect(page.getByRole('button', { name: /^Failed/ })).toBeVisible();
-    await expect(page.locator('.run-entry .run-sub')).toContainText('1 of 3 tests failed');
-    await expect(page.locator('.runs-total')).toHaveText('1 run · 2.0 KB total');
-    await expect(page.locator('#res-meta')).toContainText(RUN_START.toLocaleDateString('en-US', { dateStyle: 'medium' }));
-    await expect(page.locator('.rgroup-head h3')).toHaveText('Smoke test');
-
-    await switchLang(page);
-    await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
-    await expect(page.locator('#res-meta')).toContainText(RUN_START.toLocaleDateString('de-DE', { dateStyle: 'medium' }));
-  });
-
-  test('Ergebnisse: Auswahl in der Historie bleibt beim Umschalten', async ({ page }) => {
-    await open(page, '#/ergebnisse');
-    await page.locator('.run-entry .run-cb').check();
-    await expect(page.locator('#runs-delete')).toHaveText('1 löschen (2,0 KB)');
-    await switchLang(page);
-    await expect(page.locator('.run-entry .run-cb')).toBeChecked();
-    await expect(page.locator('#runs-delete')).toHaveText('Delete 1 (2.0 KB)');
-    await expect(page.locator('#runs-rerun')).toHaveText('Run again (1)');
-  });
-
-  test('Werkzeuge: Aufräum-Ergebnis, Hinweis und Bestätigung wechseln die Sprache, Auswahl bleibt', async ({ page }) => {
-    await open(page, '#/einstellungen');
-    await page.locator('#cleanup-scan').click();
-    await expect(page.locator('.cleanup-env')).toHaveText('DEV: 1 Testseite');
-    await expect(page.locator('#cleanup-result')).toContainText('Hinweis: /content/dam/fhgtest nicht lesbar (HTTP 404).');
-    await page.locator('.cleanup-cb').uncheck();
-    await switchLang(page);
-    await expect(page.locator('.cleanup-env')).toHaveText('DEV: 1 test page');
-    await expect(page.locator('#cleanup-result')).toContainText('Note: /content/dam/fhgtest is not readable (HTTP 404).');
-    await expect(page.locator('#cleanup-result')).toContainText('Searched under /content/fhgtest.');
-    await expect(page.locator('.cleanup-cb')).not.toBeChecked();
-    await expect(page.locator('#cleanup-scan')).toHaveText('Find test pages');
-    await expect(page.locator('.uimode-env legend')).toHaveText('Environment (UI Mode only, the test run stays unchanged)');
-    // Die Umgebungswahl des UI-Mode übersteht den Sprachwechsel.
-    await page.getByRole('radio', { name: 'TEST' }).check();
-    await switchLang(page);
-    await expect(page.getByRole('radio', { name: 'TEST' })).toBeChecked();
-    await expect(page.locator('#open-uimode')).toBeEnabled();
   });
 
   test('Testinhalte sind als Deutsch ausgezeichnet, solange die Oberfläche Englisch ist', async ({ page }) => {
@@ -632,13 +547,4 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page.locator('.test-name')).toHaveText(['Login ok', 'Seite laden']);
   });
 
-  test('Beenden-Dialog erscheint in der aktiven Sprache', async ({ page }) => {
-    await open(page);
-    await switchLang(page);
-    await page.locator('#shutdown').click();
-    await expect(page.locator('#confirm-title')).toHaveText('Quit application?');
-    await expect(page.locator('#confirm-ok')).toHaveText('Quit');
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await expect(page.locator('#confirm-dialog')).toBeHidden();
-  });
 });

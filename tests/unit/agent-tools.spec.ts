@@ -236,7 +236,7 @@ test.describe('Agent: MCP-Server', { tag: '@unit' }, () => {
     for (const t of tools) {
       expect(t.name).toMatch(/^[a-zA-Z][a-zA-Z0-9_]*$/); // Kiro verwirft sonst das Werkzeug
       expect(t.name.length).toBeLessThanOrEqual(64);
-      expect(t.description?.trim()).toBeTruthy();
+      expect(t.description?.trim().length ?? 0, `${t.name}: Beschreibung fehlt oder ist zu kurz`).toBeGreaterThanOrEqual(20);
     }
     expect(tools.map((t) => t.name)).toContain('get_status');
     expect(tools.map((t) => t.name)).not.toContain('start_run');

@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 449 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 456 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -151,7 +151,7 @@ npm run test:basics           # nur AEM-Basisfunktionen (Level 1)
 npm run test:components       # Komponenten: Dialoge, FAQ befüllen, visuelle Regression
 npm run test:integration      # Integrationstest: ACL-Tool + LDAP-Import
 npm run test:regression       # Regressionstest: Overlays, Fehlerseite, Sprachversionen
-npx playwright test --project=unit   # Unit-Tests (ohne AEM/Login)
+npm run test:unit            # Unit-Tests (ohne AEM/Login), 4 Worker, etwa 45 s
 npx playwright test --project=smoke  # nur Smoketest (Login + Vorstufe)
 npm run capture-dialogs       # Referenz-Fixtures der Komponenten-Dialoge erzeugen (Vorher-Stand)
 npm run baseline:visual       # ALLE visuellen Baselines erzeugen (Publish-URL/Env setzen)

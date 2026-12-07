@@ -12,6 +12,11 @@ import { parsePids, listeningPids, processInfo, isOwnCockpit, terminate, shortCo
 const ROOT = process.cwd();
 const TSX = path.join(ROOT, 'node_modules', '.bin', 'tsx');
 const hasLsof = (() => { try { execFileSync('lsof', ['-v'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+// Ohne lsof (ausser unter Windows, das der Port-Schutz nicht unterstützt) ist die Umgebung unvollständig: rot statt still übersprungen.
+function requireLsof(): void {
+  test.skip(process.platform === 'win32', 'Port-Schutz nur unter macOS und Linux.');
+  expect(hasLsof, 'lsof fehlt, der Port-Schutz kann nicht geprüft werden.').toBe(true);
+}
 
 const children: ChildProcess[] = [];
 const extraPids: number[] = [];
@@ -138,7 +143,7 @@ test.describe('Port-Prüfung: Bausteine', { tag: '@unit' }, () => {
   });
 
   test('Lauschender Prozess: Port, PID, Kommandozeile und Arbeitsverzeichnis werden gefunden', async () => {
-    test.skip(!hasLsof, 'lsof nicht verfügbar.');
+    requireLsof();
     const port = await freePort();
     const child = spawn('node', ['-e', `require('net').createServer().listen(${port},'127.0.0.1');setInterval(()=>{},1000)`], { cwd: '/tmp', stdio: 'ignore' });
     children.push(child);
@@ -153,7 +158,7 @@ test.describe('Port-Prüfung: Bausteine', { tag: '@unit' }, () => {
 });
 
 test.describe('Port-Prüfung: Start des Cockpits', { tag: '@unit' }, () => {
-  test.skip(!hasLsof, 'lsof nicht verfügbar.');
+  requireLsof();
   test.setTimeout(120_000);
 
   test('Freier Port: normaler Start, kein Eingriff', async () => {

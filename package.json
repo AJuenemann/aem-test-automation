@@ -7,6 +7,7 @@
   "scripts": {
     "test": "playwright test",
     "test:headed": "playwright test --headed",
+    "test:unit": "playwright test --project=unit --workers=4",
     "test:ui": "playwright test --ui",
     "test:basics": "playwright test tests/basics --grep @level1",
     "test:components": "playwright test tests/components/dialog.spec.ts tests/components/visual-publish.spec.ts tests/components/component-authoring.spec.ts tests/basics/visual-regression.spec.ts",

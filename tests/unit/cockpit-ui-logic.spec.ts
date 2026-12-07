@@ -226,6 +226,7 @@ test.describe('Design-Tokens: Kontrast (WCAG AA)', { tag: '@unit' }, () => {
         expect(t[fg], `Token --${fg} fehlt`).toBeTruthy();
         expect(t[bg], `Token --${bg} fehlt`).toBeTruthy();
         const ratio = L.contrastRatio(t[fg], t[bg]);
+        expect(Number.isFinite(ratio), `--${fg} auf --${bg}: Farbwert nicht lesbar`).toBe(true); // NaN würde den Vergleich unten still bestehen lassen
         if (ratio < min) failures.push(`--${fg} auf --${bg}: ${ratio.toFixed(2)} (min. ${min})`);
       }
       expect(failures, failures.join('\n')).toEqual([]);
@@ -474,7 +475,7 @@ test.describe('Neustart-Plan (rerunPlan, rerunHint)', { tag: '@unit' }, () => {
     const p = L.rerunPlan([run({ originalRequest: {} }), run()], ENVS);
     expect(p).toMatchObject({ skippedNoSelection: 1 });
     expect(p.runnable).toHaveLength(1);
-    expect(p.request).toBeTruthy();
+    expect(p.request).toMatchObject({ updateSnapshots: false });
   });
   test('Hinweise: Reihenfolge Sperrgrund, ohne Umgebung, ohne Testauswahl', () => {
     const p = L.rerunPlan([run({ settings: undefined }), run({ environmentId: 'weg', environment: 'Weg' }), run({ originalRequest: {} })], ENVS);
@@ -503,7 +504,7 @@ test.describe('Neustart-Plan (rerunPlan, rerunHint)', { tag: '@unit' }, () => {
         expect(p.request.environment.id).toBe(R[0].environmentId);
         expect(p.request.headed).toBe(!!(R[0].settings as { headed: boolean }).headed);
       }
-      if (!p.blocked && R.length) expect(p.request).toBeTruthy();
+      if (!p.blocked && R.length) expect(p.request).toMatchObject({ updateSnapshots: false });
       expect(L.rerunPlan(runs, ENVS)).toEqual(p);
     }
   });
