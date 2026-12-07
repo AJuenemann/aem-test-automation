@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 344 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 401 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -292,7 +292,7 @@ auswählen → Umgebung wählen → Ausführung festlegen) und hat eine immer si
 Start-Leiste. Geschlossene Schritte zeigen ihre Auswahl als Zusammenfassung;
 Der Umschalter oben rechts wechselt zwischen „Assistent" (ein Schritt nach dem anderen) und „Alle Schritte" (alle zugleich). **Ergebnisse** zeigt die Kernaussage des
 Laufs („2 von 6 Tests fehlgeschlagen"), Fehlschläge zuerst, Statusfilter, Details
-und Artefakte je Test sowie rechts die früheren Läufe. **Werkzeuge** enthält Aufräumen,
+und Artefakte je Test sowie rechts die früheren Läufe. Die **Einstellungen** (Zahnrad) enthalten unter „Werkzeuge“ Aufräumen,
 Referenzbilder vergleichen und den Playwright UI-Mode. Die Oberfläche ist hell oder
 dunkel und deutsch oder englisch (US). Beides wählst du in den **Einstellungen** (Zahnrad oben rechts): jeweils „Wie das System“ (Standard; Sprache: Deutsch → DE, sonst EN) oder fest. Die Wahl gilt dauerhaft, auch nach einem Neustart von `npm run cockpit`. Testtitel und Playwright-Texte bleiben unübersetzt. Die Farbpalette steht zentral
 in `cockpit/public/tokens.css`.
@@ -582,6 +582,129 @@ Zusätzlich: Zeitlimit, optional Screenshots (standardmäßig aus; bei API-Diens
   Kopfdaten, **zuerst der neuesten KI-Auswertung** (ältere stehen nicht darin) und danach den Ursachengruppen samt Tabelle als Detail.
   Lokale Pfade sind geschwärzt. Die Sprache
   folgt der Oberfläche.
+
+## Assistent (Reiter im Cockpit)
+
+Der Reiter „Assistent“ ist der erste Reiter in der Kopfleiste und die Startseite des Cockpits. Er beantwortet Fragen zu Testläufen in einfacher Sprache, etwa „Was ist im
+letzten Lauf passiert?“. Er nutzt die Werkzeuge aus „Agent-Anbindung (MCP)“, startet auf Wunsch Läufe, zeigt ihren Fortschritt
+und wertet sie danach aus. Der Reiter wird dabei nicht verlassen.
+
+**Voraussetzung:** ein Agenten-Programm auf dem Rechner, auf dem das Cockpit läuft. Erprobt ist Kiro CLI (`kiro-cli`, einmal
+`kiro-cli login`). Claude Code (`claude`) ist vorbereitet, aber nicht erprobt (Auswahl zeigt „ungeprüft“). Nicht installierte
+Programme sind in der Auswahl gesperrt.
+
+**So funktioniert es**
+- Je Gespräch legt das Cockpit einen leeren Arbeitsordner im Temp-Verzeichnis an (`aem-cockpit-chat-<port>/<id>`, je Cockpit
+  getrennt; fehlt er, wird er vor der nächsten Nachricht neu angelegt), mit der
+  MCP-Konfiguration und einem eigenen Agentenprofil. Je Nachricht startet es das Programm darin (ohne Shell, Zeitlimit 240 s,
+  eine Nachricht zugleich). Folgenachrichten setzen das Gespräch fort. „Neues Gespräch“, Wechsel des Agenten oder ein
+  Neustart des Cockpits beginnen neu, die Ordner werden gelöscht.
+- Freigegeben sind nur die MCP-Werkzeuge. Shell und Dateizugriff lehnt das Programm ab (Kiro CLI geprüft).
+- **Läufe starten auf zwei Wegen.** Der MCP-Server läuft hier mit `AEM_AGENT_WRITE=propose`: `start_run` übergibt dem
+  Cockpit einen Vorschlag (Umgebung, Dateien, Kommandovorschau).
+  - Vorschlag: Unter der Antwort erscheint „Lauf starten“. Der Klick startet ihn im Reiter.
+  - Direktstart: Bittet der Mensch ausdrücklich darum („Lass den Smoketest auf DEV laufen“), setzt der Agent `explicit`. Ob
+    gestartet wird, entscheidet das Cockpit (`decideStart`): nur in einer Nachricht des Menschen, höchstens ein Lauf je
+    Nachricht, nur wenn kein Lauf aktiv ist. In automatischen Nachrichten (Auswertung) entsteht immer nur ein Vorschlag.
+  - Fehlen Umgebung oder Tests, fragt der Agent zuerst nach.
+  - Wiederholen („Lass den letzten Lauf erneut laufen“): Werkzeug `rerun_run` (nur im Assistenten). Es übernimmt genau die
+    gespeicherte Auswahl eines Laufs (`originalRequest` in `meta.json`: Einzeltests, Projekte, Filter), `latest` ist der
+    neueste beendete Lauf. Capture-Dateien und Firefox bleiben gesperrt.
+  - Beide Wege nutzen feste Werte: unsichtbar, ohne Baselines, ein Worker. Die Umgebung kommt aus `environments.json`, nie vom
+    Agenten.
+- **Fortschritt im Reiter:** Die Karte zeigt Balken, „x von y Tests fertig“, Zähler (bestanden, fehlgeschlagen, übersprungen),
+  den laufenden Test (zwischen zwei Tests bleibt der zuletzt gestartete stehen, damit die Karte ruhig bleibt), die Laufzeit
+  und „Lauf abbrechen“. Die aufklappbare Liste nennt jeden fertigen Test mit Ergebnis und
+  Dauer, bei übersprungenen Tests den Grund aus `test.skip(…)`. Quelle ist das Live-Log (`parseRunProgress` in `logic.js`).
+- **Direktlinks** auf der Karte (öffnen einen neuen Browser-Tab, das Gespräch bleibt): „Ergebnisse dieses Laufs“
+  (`#/ergebnisse/lauf/<id>`, zeigt genau diesen Lauf im Reiter „Ergebnisse“), bei Fehlern „Fehleranalyse mit Bildvergleich“
+  (`#/ergebnisse/analyse/<id>`) und in der Testliste je fehlgeschlagenem Bildtest „Bildvergleich“ (Einzelvergleich).
+- **Nach dem Ende** schickt der Reiter genau einmal eine Auswertungsnachricht (Zugart `auto`). Die Karte zeigt dabei deutlich
+  „Der Assistent wertet das Ergebnis jetzt aus …“, bei einem Fehler „Auswertung erneut anfordern“. Die Auswertung wird
+  dauerhaft am Lauf gespeichert (`analysis-ai.json`, Dienst „Assistent (Kiro CLI)“), wie eine KI-Analyse: sichtbar in der
+  Fehleranalyse (Link „Gespeicherte Auswertung“ bzw. „Fehleranalyse mit Bildvergleich“), in der Historie und im
+  Markdown-Bericht. Der Gesprächsverlauf selbst wird nicht dauerhaft gespeichert.
+- **Fragen zu einem Lauf** („Was war im letzten Lauf?“): Der Agent prüft zuerst günstig, ob es eine gespeicherte Auswertung
+  gibt (`get_saved_analysis` mit `brief`, nur die neueste, gekürzt). Gibt es eine, verweist er kurz darauf; das Cockpit zeigt
+  sie unter der Antwort zum Aufklappen, mit „Erneut auswerten“. Gibt es keine, wertet er aus, und das Cockpit speichert die
+  Antwort an genau diesem Lauf („Am Lauf gespeichert“). Welche Läufe gelesen wurden, meldet der MCP-Server
+  (`POST /api/chat/reads`), nicht das Modell. Betrifft eine Antwort mehrere Läufe (Vergleich), wird sie nicht gespeichert.
+  `latest` meint den neuesten beendeten Lauf. Der Agent erklärt das Ergebnis
+  und jeden übersprungenen Test mit seinem Grund. Nach einem **Abbruch** erscheint ein fester Hinweis: Es gibt keinen
+  vollständigen Bericht und keine Auswertung (Playwright schreibt beim Abbruch keinen `report.json`, geprüft 04.12.2026).
+- **Neuladen (F5):** Gespräch, Läufe und ausstehende Auswertungen liegen in `sessionStorage` (nur dieser Browser-Tab). Ein
+  laufender Lauf hängt sich wieder an, ein inzwischen beendeter zeigt seinen Endstand. Nach einem Neustart des Cockpits beginnt
+  das Gespräch neu (Hinweis im Reiter).
+- Endpunkte (additiv, nur vom eigenen Rechner): `GET /api/chat/engines`, `POST /api/chat` (Felder `message`, `sessionId`,
+  `engine`, `lang`, `kind` = `human` | `auto`; NDJSON-Strom: `session`, `tool`, `chunk`, `proposal`, `done` oder `error`),
+  `POST /api/chat/proposals` (nur vom MCP-Server; prüft den Vorschlag, startet ihn gegebenenfalls, Antwort
+  `{ id, started, runId?, startError? }`), `GET /api/chat/session/:id` (`{ exists }`), `POST /api/chat/reset`.
+- Restrisiko Direktstart: Liest der Agent in einer Nachricht des Menschen einen manipulierten Bericht, könnte er einen
+  erlaubten Lauf starten. Baselines, Capture-Läufe, sichtbarer Browser und Löschen bleiben immer gesperrt.
+- Datenschutz: Nachrichten, Testnamen und Fehlermeldungen gehen an den Dienst hinter dem gewählten Programm. Der Hinweis
+  steht im Reiter. Kiro lädt die globalen Steering-Dateien des Nutzers mit, sie beeinflussen den Stil.
+- Neuer Motor: Eintrag in `ENGINES` (`cockpit/agent/chat.ts`) mit Dateien und Argumenten. Vorher prüfen, dass Shell und
+  Dateizugriff abgelehnt werden, erst dann `verified: true`.
+
+## Agent-Anbindung (MCP)
+
+Ein KI-Agent (Kiro oder jeder andere MCP-Client) kann Testläufe ansehen, Fehler erklären und, wenn freigeschaltet, Läufe
+starten. Der MCP-Server `cockpit/agent/mcp.ts` ist nur eine Hülle um das Werkzeugregister `cockpit/agent/tools.ts`. Das Register
+ruft das laufende Cockpit (`127.0.0.1`) auf und nutzt dessen Lauflogik. Hintergrund und Entscheidung:
+[`docs/AGENT-RECHERCHE.md`](docs/AGENT-RECHERCHE.md).
+
+**Voraussetzung:** Das Cockpit läuft (`npm run cockpit`). Der MCP-Server bindet keinen Netzport (stdio).
+
+**Werkzeuge**
+
+| Werkzeug | Zweck |
+| --- | --- |
+| `get_status` | läuft gerade ein Lauf? |
+| `list_environments` | Umgebungen (Kennung für `start_run`) |
+| `list_tests` | Bereiche und Testdateien, mit `file` die einzelnen Tests |
+| `list_runs` | letzte Läufe |
+| `get_run_report` | Ergebnis eines Laufs (`runId` oder `latest`), standardmäßig nur Probleme, mit Umgebungs-Blocker |
+| `get_run_analysis` | regelbasierte Fehleranalyse (Ursachengruppen) |
+| `get_saved_analysis` | im Cockpit gespeicherte KI-Auswertungen |
+| `start_run`, `cancel_run` | nur mit `AEM_AGENT_WRITE=1`, immer mit Bestätigung |
+
+**Einrichtung in Kiro:** In `.kiro/settings/mcp.json` des Workspace (Ordner `AEM 6.5 LTS Migration`) oder in der Nutzer-Konfiguration
+eintragen. Pfade anpassen:
+
+```json
+{
+  "mcpServers": {
+    "aem-test-automation": {
+      "command": "/ABSOLUTER/PFAD/aem-test-automation/node_modules/.bin/tsx",
+      "args": ["/ABSOLUTER/PFAD/aem-test-automation/cockpit/agent/mcp.ts"],
+      "env": { "AEM_AGENT_WRITE": "0" },
+      "disabled": false
+    }
+  }
+}
+```
+
+Wichtig: nicht `npm run agent:mcp` als Befehl eintragen, außer mit `npm run --silent` (npm schreibt sonst eine Kopfzeile auf stdout
+und stört das Protokoll). Andere Clients (Claude Code, Cursor, Codex) nutzen denselben Befehl in ihrer MCP-Konfiguration.
+Wenn Kiro den Server nicht zeigt: Kiro-Panel, Reiter „MCP Servers“, und im Reiter „Output“ „Kiro - MCP Logs“ ansehen.
+
+**Läufe starten (Opt-in):** `AEM_AGENT_WRITE` auf `"1"` setzen. Dann gilt:
+- `start_run` nimmt `environment` (Kennung), `files` (Testdateien aus `list_tests`), optional `grep`, `repeatEach` (1 bis 5) und
+  `smokeGate`. Jedes andere Feld wird abgelehnt.
+- Es gibt kein Werkzeug und keine Option für `--update-snapshots`, Baselines, Referenzen, Capture-Läufe, sichtbaren Browser,
+  Aufräumen oder Löschen. Capture-Dateien (Tag `tooling`) und reine Firefox-Dateien sind gesperrt. Es läuft immer nur ein Lauf.
+- Bestätigung: Unterstützt der Client Elicitation, fragt er den Menschen direkt. Sonst liefert `start_run` eine Vorschau mit
+  `confirmToken` (einmalig, fünf Minuten). Der zweite Aufruf mit nur dem Token startet die gezeigte Anfrage. Grenze: Das Token
+  beweist keine menschliche Zustimmung. Ein Client, der Werkzeuge automatisch freigibt, kann es selbst einlösen. Schreibwerkzeuge
+  deshalb nur freischalten, wenn der Client Rückfragen stellt.
+
+**Sicherheit und Datenschutz**
+- Alle Ausgaben stehen als JSON zwischen `<data>`-Marken (`<` ist maskiert) und sind geschwärzt (Projekt- und Home-Pfad,
+  Zugangsdaten in Adressen, Bearer-Tokens, `AEM_PASSWORD`). Prompt-Injection über Fehlertexte ist damit gemindert, nicht ausgeschlossen.
+- Der Agent bekommt Testnamen und Fehlermeldungen, keine Bilder und keine Dateien. Sie gehen an den Anbieter des Clients. Die
+  Einwilligung der Fehleranalyse (Einstellungen) gilt nur für deren eigenen Aufruf, nicht für den Client.
+- Regeln für Agenten: `AGENTS.md`, Abschnitt „Agent-Nutzung“. Kiro lädt zusätzlich `.kiro/steering/aem-testsuite-agent.md`
+  (Workspace-Ebene) mit Hinweisen zu Ablauf und Erklärstil.
 
 ## Testfälle
 

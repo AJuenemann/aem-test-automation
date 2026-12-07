@@ -1,4 +1,4 @@
-// Reiter „Werkzeuge": Testseiten aufräumen, Referenzbilder vergleichen, UI-Mode.
+// Werkzeuge in den Einstellungen: Testseiten aufräumen, Referenzbilder vergleichen, UI-Mode.
 import {
   $, $$, state, esc, api, on, toast, confirmDialog, apiError, envLabel, envShort,
 } from './core.js';

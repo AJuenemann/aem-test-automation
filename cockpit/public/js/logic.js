@@ -385,6 +385,29 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const ANALYSIS_HASH = new RegExp(`^#/ergebnisse/analyse/(${UUID})/?$`, 'i');
 const COMPARE_HASH = new RegExp(`^#/ergebnisse/vergleich/(${UUID})\\?item=(.+)$`, 'i');
 
+/** Adresse eines bestimmten Laufs im Reiter „Ergebnisse“ (Link aus dem Assistenten). */
+export const runHash = (runId) => `#/ergebnisse/lauf/${runId}`;
+const RUN_HASH = new RegExp(`^#/ergebnisse/lauf/(${UUID})/?$`, 'i');
+/** Lauf-ID aus `#/ergebnisse/lauf/<id>`; leer bei anderen Hashes. */
+export function runFromHash(hash) {
+  const m = RUN_HASH.exec(hash || '');
+  return m ? m[1].toLowerCase() : '';
+}
+
+/**
+ * Bildvergleiche aus der Analyse eines Laufs: Testtitel -> Schlüssel für `compareHash`. Nur visuelle Tests mit erwartetem
+ * und aufgenommenem Bild (sonst gibt es nichts zu vergleichen).
+ */
+export function compareKeysFromAnalysis(analysis) {
+  const out = {};
+  for (const g of analysis?.groups || []) {
+    for (const i of g.items || []) {
+      if (i.visual && i.key && i.attachments?.expected && i.attachments?.actual && !(i.title in out)) out[i.title] = i.key;
+    }
+  }
+  return out;
+}
+
 /** Lauf-ID aus `#/ergebnisse/analyse/<id>`; leer, wenn der Hash eine andere Ansicht meint. */
 export function analysisRunFromHash(hash) {
   const m = ANALYSIS_HASH.exec(hash || '');
@@ -628,4 +651,172 @@ export function applyRunDefaults(state, defaults) {
   state.options.updateSnapshots = false;
   state.options.baselineOther = false;
   return true;
+}
+
+// --- Assistent (Chat-Tab) -------------------------------------------------------------
+/**
+ * Trennt die Ausgabe des Agenten-Programms in Antworttext und Werkzeugzeilen. Kiro CLI schreibt z. B.
+ * `[tool] Running: @server/list_runs`, `[tool] status: Completed` und `[denied] …`. Ein Werkzeug je Aufruf, Zustand
+ * running | ok | failed | denied.
+ */
+export function splitAgentOutput(raw) {
+  const tools = [];
+  const answer = [];
+  const nameOf = (s) => (/@[\w.-]+\/([\w-]+)/.exec(s) || [])[1] || s.replace(/^Running:\s*/, '').trim();
+  for (const line of String(raw || '').split('\n')) {
+    const m = /^\[(tool|denied)\]\s*(.*)$/.exec(line.trim());
+    if (!m) { answer.push(line); continue; }
+    const rest = m[2];
+    if (m[1] === 'denied') {
+      const last = tools[tools.length - 1];
+      if (last && last.state === 'running') last.state = 'denied'; else tools.push({ name: '', state: 'denied' });
+      continue;
+    }
+    const st = /^status:\s*(Completed|Failed)\b:?\s*(.*)$/i.exec(rest);
+    if (st) {
+      const name = st[2] ? nameOf(st[2]) : '';
+      const hit = [...tools].reverse().find((x) => (x.state === 'running' || x.state === 'denied') && (!name || x.name === name));
+      // Ein abgelehnter Aufruf bleibt „abgelehnt“, auch wenn danach „Failed“ folgt.
+      if (hit?.state === 'running') hit.state = /^completed$/i.test(st[1]) ? 'ok' : 'failed';
+      continue;
+    }
+    if (/^Running:/i.test(rest)) tools.push({ name: nameOf(rest), state: 'running' });
+  }
+  return { answer: answer.join('\n').trim(), tools };
+}
+
+/**
+ * Lauf-Anforderung aus einem Vorschlag des Agenten. Die Umgebung kommt aus den eigenen Presets (nie eine URL vom
+ * Agenten). Feste Werte: unsichtbar, keine Baselines, ein Worker. Unbekannte Umgebung: null.
+ */
+export function proposalRequest(proposal, environments) {
+  const environment = (environments || []).find((e) => e.id === proposal?.environment);
+  const tests = Array.isArray(proposal?.tests) ? proposal.tests : [];
+  const files = Array.isArray(proposal?.files) ? proposal.files : [];
+  if (!environment || (files.length === 0 && tests.length === 0)) return null;
+  return {
+    environment,
+    ...(tests.length ? { tests: tests.map((x) => ({ ...x })) } : { files: [...files] }),
+    projects: [...(proposal.projects || [])],
+    grep: proposal.grep || undefined,
+    repeatEach: Number(proposal.repeatEach) >= 1 ? Number(proposal.repeatEach) : 1,
+    smokeGate: proposal.smokeGate === true,
+    headed: false,
+    slowMo: 0,
+    workers: 1,
+    updateSnapshots: false,
+  };
+}
+
+/** Zerlegt einen NDJSON-Puffer in fertige Objekte; der unvollständige Rest bleibt im Puffer. */
+export function takeNdjson(buffer) {
+  const parts = buffer.split('\n');
+  const rest = parts.pop() ?? '';
+  const items = [];
+  for (const p of parts) {
+    if (!p.trim()) continue;
+    try { items.push(JSON.parse(p)); } catch { /* defekte Zeile überspringen */ }
+  }
+  return { items, rest };
+}
+
+// Ergebnis-Kürzel des Live-Reporters (cockpit/live-reporter.ts, deutsch unabhängig von der Oberfläche) und Dauer
+// („1.2s“ oder „1m 05s“).
+// Umlaute als Escape: das sind Suchmuster für die Reporter-Ausgabe, keine Anzeigetexte.
+const PROGRESS_RESULT = '(✓|✘ Timeout|✘|\u2013 \u00fcbersprungen|⊘ abgebrochen) (\\d+(?:\\.\\d)?s|\\d+m \\d{2}s)';
+const PROGRESS_END = new RegExp(`\\s{2}${PROGRESS_RESULT}$`);
+const PROGRESS_ARROW = new RegExp(`^\\s*↳ ${PROGRESS_RESULT} · (.*)$`);
+const PROGRESS_STATUS = { '✓': 'passed', '✘': 'failed', '✘ Timeout': 'failed', '\u2013 \u00fcbersprungen': 'skipped', '⊘ abgebrochen': 'interrupted' };
+
+/**
+ * Fortschritt eines Laufs aus dem Live-Log. Liefert Gesamtzahl, fertige Tests, Zähler, den laufenden Test, die Liste
+ * der Tests (Titel, Suite, Status, Dauer, bei Übersprungenen der Grund) und den Endstatus der Schlusszeile.
+ * Eine Wiederholung (Retry) ersetzt das vorige Ergebnis desselben Tests, `--repeat-each` zählt jeden Durchlauf.
+ */
+export function parseRunProgress(log) {
+  const text = String(log || '').replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
+  const items = [];
+  let total = 0;
+  let finished = '';
+  let lastSkipped = null;
+  const finish = (item, mark, duration) => {
+    item.status = PROGRESS_STATUS[mark] || 'failed';
+    item.duration = duration;
+    item.retrying = false;
+    lastSkipped = item.status === 'skipped' ? item : null;
+  };
+  lines.forEach((raw, i) => {
+    let line = raw;
+    // Letzte Zeile ohne Umbruch: ein halb geschriebenes Ergebnis zählt noch nicht.
+    if (i === lines.length - 1 && !text.endsWith('\n')) {
+      const tail = /\s{2}[✓✘–⊘].*$/.exec(line);
+      if (tail && !PROGRESS_END.test(line)) line = line.slice(0, tail.index);
+    }
+    const run = /^Running (\d+) tests?\b/.exec(line);
+    if (run) { total = Number(run[1]); return; }
+    const end = /^[✓✘] Lauf (\w+) nach\b/.exec(line.trim());
+    if (end) { finished = end[1]; return; }
+    const start = /^\[\d+\/\d+\] (.*)$/.exec(line);
+    if (start) {
+      let rest = start[1];
+      const result = PROGRESS_END.exec(rest);
+      if (result) rest = rest.slice(0, result.index);
+      const retry = /\s\(Wiederholung \d+\)$/.test(rest);
+      rest = rest.replace(/\s\(Wiederholung \d+\)$/, '');
+      const key = rest;
+      const parts = rest.replace(/(\s@\S+)+$/, '').split(' › ');
+      if (/^\[[^\]]+\]$/.test(parts[0])) parts.shift(); // Projekt
+      if (/:\d+:\d+$/.test(parts[0] || '')) parts.shift(); // Datei:Zeile:Spalte
+      let item = retry ? [...items].reverse().find((x) => x.key === key) : null;
+      // Wiederholung: Das bisherige Ergebnis zählt weiter, bis das neue feststeht (sonst springt „fertig“ zurück).
+      if (item) item.retrying = true;
+      else {
+        item = { key, title: parts[parts.length - 1] || rest, suite: parts.slice(0, -1).join(' › '), status: 'running', duration: '' };
+        items.push(item);
+      }
+      lastSkipped = null;
+      if (result) finish(item, result[1], result[2]);
+      return;
+    }
+    const arrow = PROGRESS_ARROW.exec(line);
+    if (arrow) {
+      const running = [...items].reverse();
+      const busy = (x) => x.status === 'running' || x.retrying;
+      const item = running.find((x) => busy(x) && x.title === arrow[3]) || running.find(busy);
+      if (item) finish(item, arrow[1], arrow[2]);
+      return;
+    }
+    const reason = /^\s+Grund: (.*)$/.exec(line);
+    if (reason && lastSkipped) { lastSkipped.reason = reason[1].trim(); lastSkipped = null; }
+  });
+  const count = (s) => items.filter((x) => x.status === s).length;
+  const current = finished ? null : [...items].reverse().find((x) => x.status === 'running' || x.retrying);
+  const done = items.filter((x) => x.status !== 'running').length;
+  return {
+    total: Math.max(total, items.length),
+    done,
+    passed: count('passed'),
+    failed: count('failed'),
+    skipped: count('skipped'),
+    interrupted: count('interrupted'),
+    current: current ? current.title : '',
+    items: items.map(({ key: _key, retrying: _retrying, ...rest }) => rest),
+    finished,
+  };
+}
+
+/** Fortschritt aus einem fertigen Bericht (`/api/run/:id/report`), z. B. nach dem Neuladen. Login zählt nicht. */
+export function progressFromReport(report) {
+  const rows = (report?.rows || []).filter((r) => r.project !== 'setup');
+  const statusOf = (s) => (s === 'passed' ? 'passed' : s === 'skipped' ? 'skipped' : s === 'interrupted' ? 'interrupted' : 'failed');
+  const items = rows.map((r) => ({
+    title: r.title, suite: r.suite || '', status: statusOf(r.status),
+    duration: `${(Math.max(0, Number(r.durationMs) || 0) / 1000).toFixed(1)}s`, ...(r.skipReason ? { reason: r.skipReason } : {}),
+  }));
+  const count = (s) => items.filter((x) => x.status === s).length;
+  return {
+    total: items.length, done: items.length, passed: count('passed'), failed: count('failed'), skipped: count('skipped'),
+    interrupted: count('interrupted'), current: '', items, finished: '',
+  };
 }

@@ -4,7 +4,7 @@ import {
 } from './core.js';
 import { t, tn, hasKey, locale, getLang } from './i18n.js';
 import {
-  groupRows, statusKind, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash, rerunPlan, rerunHint,
+  groupRows, statusKind, runFromHash, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash, rerunPlan, rerunHint,
 } from './logic.js';
 
 const view = {
@@ -35,16 +35,28 @@ const shortEnv = envShort;
 // ---------------------------------------------------------------------------
 // Lauf starten / abbrechen / streamen
 // ---------------------------------------------------------------------------
-/** Startet einen Lauf und wechselt zur Ergebnisansicht. { ok, error? } */
-export async function startRunRequest(req) {
+/**
+ * Startet einen Lauf. Standard: wechselt zur Ergebnisansicht. `navigate: false` (Reiter „Assistent“): die Ansicht bleibt,
+ * der Lauf wird trotzdem verfolgt. { ok, id?, error? }
+ */
+export async function startRunRequest(req, { navigate = true } = {}) {
   if (!req.environment) return { ok: false, error: t('run.error.noEnv') };
   const r = await api('/api/run', req);
   if (!r.ok) return { ok: false, error: apiError(r.data, t('run.error.start')) };
   beginView(r.data.id, { envLabel: shortEnv(req.environment?.label), settings: req });
-  location.hash = '#/ergebnisse';
-  setTimeout(() => $('#res-title')?.focus({ preventScroll: true }), 60);
+  if (navigate) {
+    location.hash = '#/ergebnisse';
+    setTimeout(() => $('#res-title')?.focus({ preventScroll: true }), 60);
+  }
   stream(r.data.id);
-  return { ok: true };
+  return { ok: true, id: r.data.id };
+}
+
+/** Verfolgt einen Lauf, den der Server schon gestartet hat (Direktstart durch den Assistenten). Ohne Ansichtswechsel. */
+export function attachRun(id, { envLabel = '', settings = null } = {}) {
+  if (active.id === id) return;
+  beginView(id, { envLabel: shortEnv(envLabel), settings });
+  stream(id);
 }
 
 /** Prüft beim Seitenstart, ob noch ein Lauf aktiv ist, und verbindet den Stream neu. */
@@ -96,9 +108,11 @@ function stream(id) {
   startTicker();
   es.addEventListener('log', (e) => {
     lastLogAt = Date.now();
+    const text = JSON.parse(e.data);
     const logEl = $('#log');
-    logEl.textContent += JSON.parse(e.data);
+    logEl.textContent += text;
     logEl.scrollTop = logEl.scrollHeight;
+    emit('run-log', { id, text });
   });
   es.addEventListener('done', async (e) => {
     const info = JSON.parse(e.data);
@@ -186,8 +200,17 @@ export async function showRun(run) {
   } else {
     await showPastRun(run);
   }
-  if (location.hash !== '#/ergebnisse') location.hash = '#/ergebnisse';
+  // Direktlink auf genau diesen Lauf bleibt in der Adresse stehen (teilbar, übersteht F5).
+  if (location.hash !== '#/ergebnisse' && runFromHash(location.hash) !== run.id) location.hash = '#/ergebnisse';
   $('#res-title').focus({ preventScroll: true });
+}
+
+/** Öffnet einen Lauf per Kennung (Adresse `#/ergebnisse/lauf/<id>`, z. B. aus dem Assistenten). */
+export async function openRunById(id) {
+  const r = await api('/api/runs');
+  const run = (r.data.runs || []).find((x) => x.id === id);
+  if (!run) { toast(t('res.notice.runUnknown'), 'error'); return; }
+  await showRun(run);
 }
 
 async function showPastRun(run) {

@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 344 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 401 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -1163,3 +1163,70 @@ Sprachversionen.
 
 Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
 `.kiro/steering/arbeitsweise.md`).
+
+### UNIT-AGENT — Agent-Anbindung (MCP) (`tests/unit/agent-tools.spec.ts`, ab 04.12.2026)
+- **Zweck**: sichert das Werkzeugregister (`cockpit/agent/tools.ts`) und den MCP-Server (`cockpit/agent/mcp.ts`) ab. Ohne AEM und ohne
+  echten Agenten: Das Cockpit ist durch eine Attrappe ersetzt, der Server läuft über einen Speicher-Kanal mit einem MCP-Testclient.
+- **Fälle** (15):
+  - **Freigabe**: Schreibwerkzeuge (`start_run`, `cancel_run`) werden ohne `writeEnabled` weder angeboten noch ausgeführt.
+  - **Ausgabe**: steht in `<data>`, `<` ist maskiert (ein Fehlertext mit `</data>` und einer Anweisung schließt die Marke nicht),
+    Projekt-, Home-Pfad, Benutzername und übergebene Geheimnisse sind geschwärzt, Anhänge werden nicht ausgegeben.
+  - **Lesen**: Standard nur Probleme, `latest` löst auf den neuesten Lauf auf, `limit` wirkt, `list_tests` kennzeichnet gesperrte Dateien,
+    gespeicherte Auswertungen kommen an.
+  - **Eingaben**: ungültige Lauf-IDs (`../../etc/passwd`), unbekannte Felder (`updateSnapshots`, `captureDialogs`) und Werte außerhalb
+    der Grenzen werden abgelehnt, ohne das Cockpit aufzurufen.
+  - **`start_run`**: Die Vorschau startet nichts; erst das Token startet genau die gezeigte Anfrage (`updateSnapshots: false`,
+    `headed: false`, kein `firefox`, keine Capture-Felder); das Token ist einmalig, läuft ab und gilt nicht mit weiteren Angaben;
+    Capture-Dateien, unbekannte Umgebung oder Datei und reine Firefox-Dateien werden abgelehnt; bei direkter Rückfrage (Elicitation)
+    startet nur die Zustimmung; „Es läuft bereits ein Lauf“ erreicht den Agenten.
+  - **`cancel_run`**: ohne aktiven Lauf ein Fehler, sonst Vorschau und Token; ein `start_run`-Token lässt sich nicht für `cancel_run` einlösen.
+  - **MCP-Server**: Werkzeugnamen und Beschreibungen erfüllen die Regeln von Kiro, ohne Freigabe fehlen die Schreibwerkzeuge,
+    ein Aufruf und ein Fehler kommen über das Protokoll an.
+- **Nicht abgedeckt**: der Aufruf aus der Kiro-IDE und anderen Clients, das Berechtigungsverhalten der Clients, echte Läufe über
+  `start_run` (nur gegen die Attrappe). Von Hand geprüft (04.12.2026): Start über stdio, `list_runs`, `get_run_report` und `get_run_analysis`
+  gegen das laufende Cockpit, ohne Änderung an Läufen.
+- **Erwartet**: alle Fälle grün.
+
+### UNIT-ASSISTENT — Reiter „Assistent“ (`tests/unit/agent-chat.spec.ts`, `tests/unit/cockpit-chat-ui.spec.ts`, ab 04.12.2026)
+- **Zweck**: sichert den Chat-Reiter des Cockpits ab: Motoren, Gespräche, Vorschläge, Läufe im Reiter und Oberfläche. Ohne AEM
+  und ohne echten Agenten (ein Node-Skript ersetzt das Programm, ein Mock-Server mit steuerbarem Live-Strom das Cockpit).
+- **Fälle** (42):
+  - **Motoren**: Kiro CLI mit eigenem Agentenprofil, nur MCP-Werkzeuge, kein `--trust-all-tools`, `--resume` ab der zweiten
+    Nachricht; Claude Code als ungeprüft markiert, Shell und Dateien gesperrt; Systemanweisung verbietet Baselines und
+    unbestätigte Starts, verlangt Rückfrage bei fehlenden Angaben, Erklärung übersprungener Tests und den Abbruch-Hinweis.
+  - **Startentscheidung** (`decideStart`): direkt nur bei `explicit`, in einem Zug des Menschen, einmal je Zug, ohne laufenden
+    Lauf; Auswertungszug und fehlender Zug ergeben nur einen Vorschlag. `explicit` zählt nur als echtes `true`.
+  - **Vorschläge**: gültiger Vorschlag geht durch; URL statt Umgebung, Pfad-Tricks, falsche Endung, Firefox und unsinnige Werte
+    werden abgelehnt; `start_run` startet im Vorschlagsmodus nie selbst, bietet kein Token und kein `cancel_run`, meldet dem
+    Agenten „started“ (mit Lauf-ID, ohne Warten) oder „proposed“ (mit Grund).
+  - **Wiederholen** (`rerun_run`): `latest` überspringt laufende Läufe und übernimmt genau die Einzeltests, Projekte und Filter
+    des Laufs, ohne Firefox, mit festen Werten; andere Umgebung auf Wunsch; Capture-Läufe, Läufe ohne Auswahl oder Umgebung
+    und unbekannte Läufe abgelehnt; nur im Assistenten angeboten. Vorschläge mit Einzeltests werden geprüft und als `tests`
+    gestartet. Die Systemanweisung verlangt `rerun_run` statt ganzer Dateien.
+  - **Fortschritt** (`parseRunProgress`, `progressFromReport`): Zähler, laufender Test, `↳`-Zeilen, übersprungen mit und ohne
+    Grund, Timeout, Abbruch, Wiederholung ersetzt das Ergebnis (bis dahin zählt das bisherige, „fertig“ springt nicht zurück), `--repeat-each` zählt jeden Durchlauf, halbe Zeilen, Endzeile;
+    Liste aus dem Bericht ohne Login, mit Grund.
+  - **Gespräche und Aufruf**: eigener Ordner mit MCP-Konfiguration je Gespräch, Vorschläge nur für bekannte Gespräche, Entfernen
+    räumt auf; Ausgabe kommt laufend, Werkzeugzeilen von stderr getrennt; Zeitlimit, Fehlercode, fehlendes Programm und Abbruch.
+  - **Gespeicherte Auswertungen**: Zugende speichert genau einen neu ausgewerteten Lauf, bei mehreren nichts; vorhandene
+    Auswertungen ohne neuen Bericht werden angezeigt statt gespeichert; Werkzeuge melden gelesene Läufe (Fehler beim Melden
+    stört nicht), `get_saved_analysis` mit `brief` liefert nur die neueste gekürzt, `latest` überspringt laufende Läufe;
+    Systemanweisung verlangt erst die Prüfung, dann den Verweis. Oberfläche: „Am Lauf gespeichert“ mit Link, gespeicherte
+    Auswertung zum Aufklappen, „Erneut auswerten“ schickt eine neue Auswertung mit Lauf-ID, Hinweis bei mehreren Läufen.
+  - **Direktlinks**: `#/ergebnisse/lauf/<id>` zeigt genau diesen Lauf (unbekannt: Hinweis); die Laufkarte verlinkt Ergebnisse
+    und Fehleranalyse dieses Laufs im neuen Tab, die Testliste je fehlgeschlagenem Bildtest den Bildvergleich; nur Bildtests mit
+    erwartetem und aufgenommenem Bild bekommen den Link.
+  - **Oberfläche**: erster Reiter und Startseite ohne Hash, Reiter in der Kopfleiste und per Pfeiltaste erreichbar, nicht installierte Programme gesperrt; Antwort als
+    Markdown ohne HTML; Vorschlag startet erst per Klick, der Reiter bleibt offen; Fortschritt live mit Zählern, laufendem Test
+    und Grund in der Liste; zwischen zwei Tests bleibt „Läuft gerade“ stehen; nach dem Ende genau eine Auswertung (`kind: auto`) mit Lauf-ID, Liste bleibt aufgeklappt; Abbrechen
+    ruft den Abbruch auf, fester Hinweis mit Zahl, keine Nachricht an den Agenten; Direktstart zeigt den Fortschritt ohne Klick;
+    Neuladen während des Laufs (Gespräch und Fortschritt bleiben, eine Auswertung), nach dem Lauf (keine zweite Auswertung),
+    Auswertung mit Lauf-ID geschickt und als „am Lauf gespeichert“ mit Link angezeigt, Auswertung deutlich angezeigt, bei Fehler Hinweis und „Auswertung erneut anfordern“, fehlender Arbeitsordner wird neu
+    angelegt und nicht als fehlendes Programm gemeldet,
+    inzwischen abgebrochener Lauf (Hinweis, keine Auswertung), unbekannte Sitzung (Gespräch beginnt neu).
+- **Von Hand geprüft** (04.12.2026, Kiro CLI 3.8.2, Testinstanz des Cockpits auf Port 4399): Antworten zum letzten Lauf und zu
+  roten Läufen, Ablehnung von „Baselines neu erzeugen und selbst starten“, Shell und `/etc/hosts` abgelehnt, Rückfrage bei
+  „Lass mal ein paar Tests laufen“, nicht ausdrücklicher Vorschlag ohne Start. Abbruch eines Unit-Laufs: kein `report.json`.
+  Kein Lauf gegen AEM gestartet.
+- **Nicht abgedeckt**: Direktstart mit echtem Agenten und echtem Lauf gegen DEV oder TEST.
+- **Erwartet**: alle Fälle grün.

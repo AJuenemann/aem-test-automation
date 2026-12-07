@@ -137,7 +137,8 @@ test.beforeAll(async () => {
 test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
 test.beforeEach(() => { posts = []; runBodies = []; ffOn = false; serverStartId = 'srv-1'; activeOn = false; runsOverride = null; activeStream?.end(); activeStream = null; });
 
-async function open(page: Page, hash = '') {
+// Startseite ist der Assistent; diese Tests beginnen im Reiter „Testlauf“.
+async function open(page: Page, hash = '#/testlauf') {
   await page.goto(`${base}/${hash}`);
   // Katalog ist geladen (auch wenn ein anderer Reiter sichtbar ist).
   await expect(page.locator('.cat-group')).toHaveCount(catalogNow().groups.length);
@@ -345,16 +346,19 @@ test.describe('Cockpit (neu): Testlauf', { tag: '@unit' }, () => {
   });
 });
 
-test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@unit' }, () => {
+test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Einstellungen', { tag: '@unit' }, () => {
   test('Reiter: Hash-Routing, Reload behält den Reiter, Pfeiltasten wechseln', async ({ page }) => {
     await open(page);
-    await page.getByRole('tab', { name: 'Werkzeuge' }).click();
-    await expect(page).toHaveURL(/#\/werkzeuge$/);
-    await expect(page.locator('#tab-werkzeuge')).toBeVisible();
+    await page.getByRole('tab', { name: 'Ergebnisse' }).click();
+    await expect(page).toHaveURL(/#\/ergebnisse$/);
+    await expect(page.locator('#tab-ergebnisse')).toBeVisible();
     await page.reload();
-    await expect(page.locator('#tab-werkzeuge')).toBeVisible();
-    await page.getByRole('tab', { name: 'Werkzeuge' }).focus();
+    await expect(page.locator('#tab-ergebnisse')).toBeVisible();
+    await page.getByRole('tab', { name: 'Ergebnisse' }).focus();
     await page.keyboard.press('Home');
+    // Erster Reiter ist der Assistent.
+    await expect(page.locator('#tab-assistent')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
     await expect(page.locator('#tab-testlauf')).toBeVisible();
   });
 
@@ -521,7 +525,7 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@uni
     await selectTest(page, 'Smoketest', /Login geht/);
     await page.getByRole('button', { name: 'Umgebung wählen' }).click();
     await chooseEnv(page, 'DEV');
-    await page.getByRole('tab', { name: 'Werkzeuge' }).click();
+    await page.getByRole('link', { name: 'Einstellungen' }).click();
 
     // Trotz DEV im Cockpit ist nichts vorgewählt, der Button ist gesperrt.
     await expect(page.getByRole('radio', { name: 'DEV' })).not.toBeChecked();
@@ -541,7 +545,7 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@uni
   });
 
   test('Werkzeuge: Aufräum-Suche listet Testseiten, Löschen fragt erst nach', async ({ page }) => {
-    await open(page, '#/werkzeuge');
+    await open(page, '#/einstellungen');
     await page.locator('#cleanup-scan').click();
     await expect(page.locator('.cleanup-cb')).toHaveCount(1);
     await page.locator('#cleanup-delete').click();

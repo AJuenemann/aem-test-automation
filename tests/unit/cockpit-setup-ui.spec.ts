@@ -110,7 +110,8 @@ test.beforeEach(() => {
 });
 
 const dialog = (page: Page) => page.locator('#ai-setup-dialog');
-async function open(page: Page, hash = '') {
+// Startseite ist der Assistent; diese Tests beginnen im Reiter „Testlauf“.
+async function open(page: Page, hash = '#/testlauf') {
   await page.goto(`${base}/${hash}`);
   await expect(page.locator('.cat-group')).toHaveCount(1);
 }
@@ -436,7 +437,7 @@ test.describe('Cockpit: Einstellungsseite (Zahnrad im Kopf)', { tag: '@unit' }, 
     await expect(page.locator('#repeat-each')).toHaveValue('5');
   });
 
-  test('Zahnrad öffnet die Einstellungen, kein Reiter ist gewählt, die KI-Karte steht nicht mehr unter Werkzeuge', async ({ page }) => {
+  test('Zahnrad öffnet die Einstellungen, kein Reiter ist gewählt, die Werkzeuge stehen darin', async ({ page }) => {
     current = mergeSettings(current, { setup: 'skipped' });
     await open(page);
     const gear = page.getByRole('link', { name: 'Einstellungen' });
@@ -446,12 +447,14 @@ test.describe('Cockpit: Einstellungsseite (Zahnrad im Kopf)', { tag: '@unit' }, 
     await expect(page.getByRole('heading', { name: 'Einstellungen', level: 2 })).toBeVisible();
     await expect(page).toHaveTitle('Einstellungen · AEM Test-Cockpit');
     await expect(gear).toHaveAttribute('aria-current', 'page');
-    for (const name of ['Testlauf', 'Ergebnisse', 'Werkzeuge']) await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'false');
+    for (const name of ['Testlauf', 'Ergebnisse']) await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'false');
     await expect(page.locator('#tab-testlauf')).toBeHidden();
     await expect(page.getByRole('heading', { name: 'KI-Analyse', level: 3 })).toBeVisible();
-    await page.getByRole('tab', { name: 'Werkzeuge' }).click();
+    await expect(page.getByRole('heading', { name: 'Werkzeuge', level: 3 })).toBeVisible();
+    await expect(page.locator('#cleanup-scan')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Werkzeuge' })).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Testlauf' }).click();
     await expect(gear).not.toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('#tab-werkzeuge').getByText('KI-Analyse')).toHaveCount(0);
   });
 
   test('Übersicht zeigt die gespeicherten Angaben ohne Schlüssel, Widerruf schaltet die KI aus', async ({ page }) => {
