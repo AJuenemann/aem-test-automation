@@ -766,6 +766,10 @@ Sprachversionen.
   „Jahresbericht", „Datenschutz"; „Künstliche Intelligenz" mit genauer Wortgruppe und mit mindestens einem Wort;
   „Energie" nur PDF, in allen Sprachen und ohne „Solar"; „hydrogen" nur Englisch (27.11.2026). Neue Fälle ergänzt die
   Erfassung, vorhandene bleiben unverändert (`extendReference`).
+- **Referenz TEST neu erfasst (07.12.2026, Entscheidung Nutzer, TEST noch AEM 6.5.25.0):** Die zwei Fälle „Künstliche Intelligenz" (genaue
+  Wortgruppe, mindestens ein Wort) wichen in drei Läufen gleich ab (6 bzw. 5 von 10 Spitzentreffern; Trefferzahl 16274 → 16392 und 18968 → 19092,
+  also neuer Inhalt auf TEST seit 27.11.2026). Beide Einträge in `fixtures/references/test/search.json` wurden vor dem Upgrade neu erfasst, die
+  zehn übrigen Fälle sind unverändert. Danach grün.
 - **Erwartet**: Trefferzahl höchstens 10 % unter dem Vorher-Stand, mindestens 7 der 10 vorherigen Spitzentreffer
   (Links) wieder auf der ersten Seite. Der Index wird außerhalb von AEM gepflegt und wächst, daher die Toleranz.
   Wartezeit bis zur Trefferliste höchstens doppelt so lang und höchstens 5 s länger (nur für Fälle ab 27.11.2026, die
