@@ -1,13 +1,13 @@
 // Frühere Läufe: gruppiert nach Monat und Tag, Mehrfachauswahl, Neu starten, Löschen.
 import {
-  $, $$, state, esc, icon, api, on, toast, confirmDialog, baseRunFields,
+  $, $$, state, esc, icon, api, on, emit, toast, confirmDialog,
 } from './core.js';
 import { t, tn, hasKey, locale } from './i18n.js';
 
 import {
-  fmtSize, groupRunsByMonthDay, runAreaLabel, runHeadline, runSelectionLabel, runSettingsLabel,
+  fmtSize, groupRunsByMonthDay, runAreaLabel, runHeadline, runSelectionLabel, runSettingsLabel, rerunPlan,
 } from './logic.js';
-import { showRun, startRunRequest } from './results.js';
+import { showRun, startRunRequest, rerunHintText } from './results.js';
 import { fileToGroupMap } from './testrun.js';
 
 const statusText = (status) => (hasKey(`status.${status}`) ? t(`status.${status}`) : status || '');
@@ -20,6 +20,7 @@ export async function loadHistory() {
   state.runs = r.data.runs || [];
   totalSizeBytes = r.data.totalSizeBytes || 0;
   renderList();
+  emit('history-loaded');
 }
 
 function renderList() {
@@ -142,10 +143,9 @@ function renderRun(run) {
 
 const checkedBoxes = () => $$('.run-cb').filter((cb) => cb.checked);
 
-function rerunnable(run) {
-  const o = run?.originalRequest;
-  return !!o && ((o.tests?.length || 0) > 0 || (o.projects?.length || 0) > 0);
-}
+/** Plan der angehakten Läufe: Umgebung und Einstellungen nur aus der Historie, nie aus der Oberfläche. */
+const planOfChecked = () =>
+  rerunPlan(checkedBoxes().map((cb) => state.runs.find((r) => r.id === cb.dataset.id)).filter(Boolean), state.environments);
 
 function updateActions() {
   const checked = checkedBoxes();
@@ -155,11 +155,10 @@ function updateActions() {
   const size = checked.reduce((s, cb) => s + (Number(cb.dataset.size) || 0), 0);
   del.disabled = checked.length === 0;
   del.textContent = checked.length ? t('history.delete.n', { n: checked.length, size: fmtSize(size) }) : t('history.delete');
-  const withReq = checked.filter((cb) => rerunnable(state.runs.find((r) => r.id === cb.dataset.id)));
-  rerun.disabled = withReq.length === 0;
-  rerun.textContent = withReq.length ? t('history.rerun.n', { n: withReq.length }) : t('history.rerun');
-  const missing = checked.length - withReq.length;
-  rerun.title = missing > 0 ? t('history.rerun.skipped', { n: missing }) : '';
+  const plan = planOfChecked();
+  rerun.disabled = !plan.request;
+  rerun.textContent = plan.runnable.length ? t('history.rerun.n', { n: plan.runnable.length }) : t('history.rerun');
+  rerun.title = rerunHintText(plan);
 }
 
 async function deleteSelected() {
@@ -179,27 +178,15 @@ async function deleteSelected() {
   await loadHistory();
 }
 
-/** Startet einen neuen Lauf mit den Tests der gewählten Läufe. */
+/** Startet einen neuen Lauf mit den Tests der gewählten Läufe, in deren Umgebung und mit deren Einstellungen. */
 async function rerunSelected() {
-  const runs = checkedBoxes().map((cb) => state.runs.find((r) => r.id === cb.dataset.id)).filter(rerunnable);
-  const seen = new Set();
-  const tests = [];
-  for (const run of runs) {
-    for (const t of run.originalRequest.tests || []) {
-      const key = `${t.file}:${t.line}:${t.title}`;
-      if (!seen.has(key)) { seen.add(key); tests.push(t); }
-    }
-  }
-  const projects = [...new Set(runs.flatMap((r) => r.originalRequest.projects || []))];
-  // grep nur übernehmen, wenn genau ein Lauf einen hat.
-  const greps = runs.map((r) => r.originalRequest.grep).filter(Boolean);
-  const res = await startRunRequest({
-    ...baseRunFields(),
-    tests: tests.length ? tests : undefined,
-    projects: projects.length ? projects : undefined,
-    grep: greps.length === 1 ? greps[0] : undefined,
-  });
-  if (!res.ok) toast(res.error, 'error');
+  const { request } = planOfChecked();
+  if (!request) return;
+  const res = await startRunRequest(request);
+  if (!res.ok) { toast(res.error, 'error'); return; }
+  // Lauf gestartet: Häkchen aufheben, sonst bleibt die Auswahl dauerhaft stehen.
+  $$('.run-cb, .grp-cb').forEach((c) => { c.checked = false; c.indeterminate = false; });
+  updateActions();
 }
 
 export function init() {

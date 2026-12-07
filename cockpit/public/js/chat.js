@@ -1,0 +1,543 @@
+// Reiter „Assistent“: Gespräch mit einem Agenten-Programm (Kiro CLI, Claude Code …), das die Werkzeuge der
+// Testsuite nutzt (cockpit/agent/). Läufe starten hier, ohne den Reiter zu verlassen: per Klick auf einen Vorschlag
+// oder direkt, wenn der Mensch ausdrücklich darum bittet (das entscheidet der Server). Der Reiter zeigt den Fortschritt,
+// lässt abbrechen und holt nach dem Ende automatisch eine Auswertung. Der Zustand übersteht ein Neuladen (sessionStorage).
+import { $, api, apiError, esc, icon, on, state, envLabel, toast } from './core.js';
+import { renderMarkdown, splitAgentOutput, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, compareHash, compareKeysFromAnalysis } from './logic.js';
+import { t, getLang, locale } from './i18n.js';
+import { startRunRequest, attachRun, cancelRun } from './results.js';
+
+const ENGINE_KEY = 'aem-cockpit-chat-engine';
+/** Gespräch dieses Browser-Tabs (übersteht F5, nicht das Schließen des Tabs). */
+const STORE_KEY = 'aem-cockpit-chat-v1';
+
+const chat = {
+  engines: [],
+  engineId: '',
+  sessionId: null,
+  busy: false,
+  /** { role: 'user'|'agent'|'note', text, toolText?, proposals?, error?, pending?, key?, params? } */
+  messages: [],
+  /** Läufe aus diesem Gespräch: { status, elapsed, evaluation: none|queued|sending|sent|failed, progress, listOpen, cancelling } */
+  runs: {},
+  controller: null,
+  /** Wiederherstellen nach dem Neuladen ist abgeschlossen (erst dann Auswertungen schicken). */
+  ready: false,
+};
+/** Live-Log je Lauf (nicht gespeichert: nach dem Neuladen liefert der Server den Rückstand neu). */
+const logs = new Map();
+
+const storedEngine = () => { try { return localStorage.getItem(ENGINE_KEY) || ''; } catch { return ''; } };
+
+function save() {
+  try {
+    sessionStorage.setItem(STORE_KEY, JSON.stringify({
+      sessionId: chat.sessionId, engineId: chat.engineId, messages: chat.messages, runs: chat.runs,
+    }));
+  } catch { /* voll oder privater Modus */ }
+}
+
+function load() {
+  try { return JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null'); } catch { return null; }
+}
+
+const allProposals = () => chat.messages.flatMap((m) => m.proposals || []);
+const runningChatRun = () => Object.values(chat.runs).some((r) => r.status === 'running');
+
+// --- Darstellung ---------------------------------------------------------------------------------------------
+
+function engineText(e) {
+  if (!e.available) return t('chat.engine.missing', { label: e.label });
+  return e.verified ? e.label : t('chat.engine.unverified', { label: e.label });
+}
+
+function renderEngines() {
+  const sel = $('#chat-engine');
+  sel.innerHTML = chat.engines.map((e) =>
+    `<option value="${esc(e.id)}"${e.available ? '' : ' disabled'}${e.id === chat.engineId ? ' selected' : ''}>${esc(engineText(e))}</option>`).join('');
+  const current = chat.engines.find((e) => e.id === chat.engineId);
+  $('#chat-notice').textContent = current ? t('chat.notice', { engine: current.label }) : t('chat.noEngine');
+  renderForm();
+}
+
+function toolLine(tool) {
+  const cls = { ok: 'pass', failed: 'fail', denied: 'fail', running: 'muted' }[tool.state] || 'muted';
+  const ico = { ok: 'check', failed: 'x', denied: 'lock', running: 'activity' }[tool.state] || 'info';
+  return `<li class="chat-tool ${cls}">${icon(ico)}<span>${esc(t(`chat.tool.${tool.state}`, { name: tool.name || '?' }))}</span></li>`;
+}
+
+const envName = (id) => {
+  const env = state.environments.find((e) => e.id === id);
+  return env ? envLabel(env) : id;
+};
+
+function proposalCard(p) {
+  if (p.runId && chat.runs[p.runId]) return runCard(p);
+  const req = proposalRequest(p, state.environments);
+  return `<div class="chat-proposal card" data-proposal="${esc(p.id)}">
+    <p class="chat-proposal-title">${icon('play')}<strong>${esc(t('chat.proposal.title'))}</strong></p>
+    <p>${esc(t('chat.proposal.env', { env: envName(p.environment) }))}</p>
+    <p>${esc(p.tests?.length ? t('chat.proposal.tests', { n: p.tests.length }) : t('chat.proposal.files', { files: p.files.join(', ') }))}</p>
+    ${p.preview ? `<pre class="chat-preview">${esc(p.preview)}</pre>` : ''}
+    ${p.startError ? `<p class="hint">${esc(t('chat.proposal.startError', { error: p.startError }))}</p>` : ''}
+    <div class="tool-actions">
+      <button type="button" class="btn btn-primary" data-start="${esc(p.id)}"${req && !runningChatRun() ? '' : ' disabled'}>${esc(t('chat.proposal.start'))}</button>
+    </div>
+    ${req ? '' : `<p class="hint">${esc(t('chat.proposal.unknownEnv'))}</p>`}
+  </div>`;
+}
+
+const EMPTY_PROGRESS = { total: 0, done: 0, passed: 0, failed: 0, skipped: 0, interrupted: 0, current: '', items: [] };
+function progressOf(runId) {
+  const run = chat.runs[runId];
+  if (logs.has(runId) && (run?.status === 'running' || !run?.progress)) return parseRunProgress(logs.get(runId));
+  return run?.progress || EMPTY_PROGRESS;
+}
+
+const ITEM_ICON = { passed: ['check', 'pass'], failed: ['x', 'fail'], skipped: ['skip', 'muted'], interrupted: ['stop', 'muted'], running: ['activity', 'muted'] };
+
+/** Link in einem neuen Browser-Tab: Das Gespräch im Assistenten bleibt stehen. */
+const tabLink = (hash, label, cls = 'link') =>
+  `<a class="${cls}" href="${esc(hash)}" target="_blank" rel="noopener">${esc(label)}${icon('external')}</a>`;
+
+function itemsHtml(pr, run, runId) {
+  return pr.items.filter((x) => x.status !== 'running').map((x) => {
+    const key = x.status === 'failed' && run?.compare?.[x.title];
+    const cmp = key ? ` ${tabLink(compareHash(runId, key), t('chat.run.compare'), 'link chat-run-cmp')}` : '';
+    const [ico, cls] = ITEM_ICON[x.status] || ITEM_ICON.failed;
+    const reason = x.status === 'skipped'
+      ? `<span class="chat-run-reason">${esc(x.reason ? t('chat.run.reason', { reason: x.reason }) : t('chat.run.noReason'))}</span>` : '';
+    return `<li class="chat-run-item ${cls}">${icon(ico)}<span><span lang="de">${esc(x.title)}</span>`
+      + ` <span class="muted">· ${esc(t(`chat.run.item.${x.status}`))}${x.duration ? ` · ${esc(x.duration)}` : ''}</span>${cmp}${reason}</span></li>`;
+  }).join('');
+}
+
+/**
+ * Zeile „Läuft gerade“: bleibt während des Laufs stehen. Zwischen zwei Tests (Aufräumen, nächster Test startet) zeigt sie
+ * weiter den zuletzt gestarteten Test, statt kurz zu verschwinden und die Karte springen zu lassen.
+ */
+function currentLine(run, pr) {
+  if (pr.current) run.lastCurrent = pr.current;
+  const title = pr.current || run.lastCurrent;
+  return title ? `${esc(t('chat.run.current'))} <span lang="de">${esc(title)}</span>` : esc(t('chat.run.preparing'));
+}
+
+/** Teile der Karte, die sich während des Laufs ändern (werden einzeln ersetzt: Fokus und Aufklapp-Zustand bleiben). */
+function runParts(p, run, pr) {
+  const counts = t('chat.run.counts', { passed: pr.passed, failed: pr.failed, skipped: pr.skipped })
+    + (pr.skipped ? ` (${t('chat.run.skipHint')})` : '');
+  return {
+    progress: pr.total ? `<progress max="${pr.total}" value="${pr.done}" aria-label="${esc(t('chat.run.progressLabel'))}"></progress>`
+      : run.status === 'running' ? `<progress aria-label="${esc(t('chat.run.progressLabel'))}"></progress>` : '',
+    summary: pr.total ? esc(t('chat.run.progress', { done: pr.done, total: pr.total })) : run.status === 'running' ? esc(t('chat.run.starting')) : '',
+    elapsed: run.elapsed ? esc(t('chat.run.elapsed', { elapsed: run.elapsed })) : '',
+    counts: pr.done ? esc(counts) : '',
+    current: run.status === 'running' ? currentLine(run, pr) : '',
+    listTitle: esc(t('chat.run.list', { n: pr.done })),
+    list: itemsHtml(pr, run, p.runId),
+  };
+}
+
+function runCard(p) {
+  const run = chat.runs[p.runId];
+  const pr = progressOf(p.runId);
+  const parts = runParts(p, run, pr);
+  const part = (name, tag = 'span', cls = '') => `<${tag}${cls ? ` class="${cls}"` : ''} data-part="${name}">${parts[name]}</${tag}>`;
+  let footer = '';
+  if (run.status === 'running') {
+    footer = `<div class="tool-actions"><button type="button" class="btn btn-danger" data-cancel="${esc(p.runId)}"${run.cancelling ? ' disabled' : ''}>`
+      + `${esc(run.cancelling ? t('chat.run.cancelling') : t('chat.run.cancel'))}</button></div>`;
+  } else if (run.status === 'cancelled') {
+    footer = `<p class="chat-run-note" role="status">${icon('info')}<span>${esc(t('chat.run.cancelled', { done: pr.done, total: pr.total || pr.done }))}</span></p>`;
+  } else {
+    const evaluating = run.evaluation === 'queued' || run.evaluation === 'sending';
+    let box = '';
+    if (evaluating) {
+      box = `<div class="chat-run-eval" role="status"><span class="spinner" aria-hidden="true"></span><span>${esc(t('chat.run.evaluating'))}</span></div>`;
+    } else if (run.evaluation === 'failed') {
+      box = `<div class="chat-run-eval is-error" role="alert">${icon('alert')}<span>${esc(t('chat.run.evalFailed'))}</span>`
+        + `<button type="button" class="btn" data-eval="${esc(p.runId)}"${chat.busy ? ' disabled' : ''}>${esc(t('chat.run.evalRetry'))}</button></div>`;
+    }
+    const links = [tabLink(runHash(p.runId), t('chat.run.openResults'))];
+    if (pr.failed) links.push(tabLink(analysisHash(p.runId), t('chat.run.openAnalysis')));
+    else if (run.savedEval) links.push(tabLink(analysisHash(p.runId), t('chat.run.openSaved')));
+    const saved = run.savedEval ? `<p class="hint chat-run-saved">${icon('check')}<span>${esc(t('chat.run.saved'))}</span></p>` : '';
+    footer = `${box}${saved}<p class="chat-run-links">${links.join('')}</p>`;
+  }
+  return `<div class="chat-run card" data-run-card="${esc(p.id)}" data-phase="${esc(run.status)}${run.cancelling ? '-c' : ''}-${esc(run.evaluation)}${run.savedEval ? '-s' : ''}">
+    <p class="chat-run-title">${icon('play')}<strong>${esc(t('chat.run.title', { env: envName(p.environment) }))}</strong>
+      <span class="chat-run-status st-${esc(run.status)}">${esc(t(`chat.run.status.${run.status}`))}</span></p>
+    <div data-part="progress">${parts.progress}</div>
+    <p class="chat-run-line">${part('summary')} ${part('elapsed', 'span', 'muted')}</p>
+    ${part('counts', 'p')}
+    ${part('current', 'p')}
+    <details class="chat-run-list"${run.listOpen ? ' open' : ''} data-run="${esc(p.runId)}">
+      <summary>${part('listTitle')}</summary>
+      <ul data-part="list">${parts.list}</ul>
+    </details>
+    ${footer}
+  </div>`;
+}
+
+/** Aktualisiert nur die Karten eines Laufs. Ändert sich die Phase, wird die Karte neu gezeichnet, sonst nur ihre Teile. */
+function patchRun(runId) {
+  const run = chat.runs[runId];
+  if (!run) return;
+  for (const p of allProposals().filter((x) => x.runId === runId)) {
+    const el = document.querySelector(`[data-run-card="${CSS.escape(p.id)}"]`);
+    if (!el) continue;
+    const phase = `${run.status}${run.cancelling ? '-c' : ''}-${run.evaluation}${run.savedEval ? '-s' : ''}`;
+    if (el.dataset.phase !== phase) { el.outerHTML = runCard(p); continue; }
+    const parts = runParts(p, run, progressOf(runId));
+    for (const [name, html] of Object.entries(parts)) {
+      const node = el.querySelector(`[data-part="${name}"]`);
+      if (node && node.innerHTML !== html) node.innerHTML = html;
+    }
+  }
+}
+
+const when = (iso) => (iso ? new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '');
+const runText = (r) => [when(r.startedAt), r.environment ? envShortLabel(r.environment) : ''].filter(Boolean).join(', ');
+const envShortLabel = (label) => String(label).split(' (')[0];
+
+/** Hinweise unter einer Antwort: gespeichert, nicht gespeichert, vorhandene Auswertungen mit „Erneut auswerten“. */
+function savedHtml(m) {
+  let html = '';
+  if (m.savedTo) {
+    html += `<p class="hint chat-saved">${icon('check')}<span>${esc(t('chat.saved.to', { run: runText(m.savedTo) || m.savedTo.runId.slice(0, 8) }))}</span>`
+      + ` ${tabLink(analysisHash(m.savedTo.runId), t('chat.saved.open'))}</p>`;
+  } else if (m.notSaved === 'multiple') {
+    html += `<p class="hint chat-saved">${icon('info')}<span>${esc(t('chat.saved.multiple'))}</span></p>`;
+  }
+  for (const ref of m.savedRefs || []) {
+    html += `<details class="chat-saved-ref card">
+      <summary>${icon('history')}<span>${esc(t('chat.saved.ref', { when: when(ref.entry.createdAt), service: ref.entry.service || '', run: runText(ref) }))}</span></summary>
+      <div class="md">${renderMarkdown(ref.entry.text || '')}</div>
+      <div class="tool-actions">
+        <button type="button" class="btn" data-reeval="${esc(ref.runId)}"${chat.busy ? ' disabled' : ''}>${esc(t('chat.saved.reeval'))}</button>
+        ${tabLink(analysisHash(ref.runId), t('chat.saved.open'))}
+      </div>
+    </details>`;
+  }
+  return html;
+}
+
+function renderLog() {
+  const log = $('#chat-log');
+  if (!chat.messages.length) {
+    log.innerHTML = `<p class="hint chat-empty">${esc(t('chat.empty'))}</p>`;
+    return;
+  }
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  log.innerHTML = chat.messages.map((m) => {
+    if (m.role === 'note') return `<p class="chat-note">${icon('info')}<span>${esc(t(m.key, m.params))}</span></p>`;
+    if (m.role === 'user') {
+      return `<div class="chat-msg chat-user"><p class="chat-who">${esc(t('chat.you'))}</p><div class="chat-bubble">${esc(m.text)}</div></div>`;
+    }
+    const { answer, tools } = splitAgentOutput(`${m.toolText || ''}${m.text}`);
+    const waiting = m.auto ? t('chat.run.evaluating') : t('chat.thinking');
+    const body = answer ? `<div class="md">${renderMarkdown(answer)}</div>`
+      : m.pending ? `<p class="chat-waiting"><span class="spinner" aria-hidden="true"></span><span>${esc(waiting)}</span></p>` : '';
+    return `<div class="chat-msg chat-agent"><p class="chat-who">${esc(t('chat.agent'))}</p><div class="chat-bubble">
+      ${tools.length ? `<ul class="chat-tools">${tools.map(toolLine).join('')}</ul>` : ''}
+      ${body}
+      ${m.error ? `<p class="chat-error" role="alert">${icon('alert')}<span>${esc(m.error)}</span></p>` : ''}
+      ${(m.proposals || []).map(proposalCard).join('')}
+      ${m.pending ? '' : savedHtml(m)}
+    </div></div>`;
+  }).join('');
+  if (nearBottom || chat.busy) log.scrollTop = log.scrollHeight;
+}
+
+function renderForm() {
+  const hasEngine = chat.engines.some((e) => e.id === chat.engineId && e.available);
+  const lock = chat.busy || !hasEngine;
+  $('#chat-input').disabled = lock;
+  $('#chat-send').disabled = lock;
+  $('#chat-stop').hidden = !chat.busy;
+  $('#chat-engine').disabled = chat.busy || runningChatRun();
+  $('#chat-new').disabled = chat.busy || runningChatRun() || !chat.messages.length;
+  document.querySelectorAll('.chat-suggest').forEach((b) => { b.disabled = lock; });
+  $('#chat-status').textContent = chat.busy ? t('chat.thinking') : '';
+}
+
+function renderAll() {
+  renderLog();
+  renderForm();
+  save();
+}
+
+// --- Gespräch ----------------------------------------------------------------------------------------------
+
+async function newConversation() {
+  if (chat.sessionId) await api('/api/chat/reset', { sessionId: chat.sessionId });
+  chat.sessionId = null;
+  chat.messages = [];
+  chat.runs = {};
+  renderAll();
+}
+
+/** Merge eines Vorschlags aus dem Strom (sofort als `proposal`, am Ende noch einmal in `done`). */
+function mergeProposal(reply, p) {
+  const existing = reply.proposals.find((x) => x.id === p.id);
+  if (existing) Object.assign(existing, { ...p, runId: existing.runId || p.runId });
+  else reply.proposals.push({ ...p });
+  const merged = reply.proposals.find((x) => x.id === p.id);
+  // Direktstart durch den Server: sofort verfolgen, ohne Klick.
+  if (merged.runId && !chat.runs[merged.runId]) {
+    trackRun(merged.runId);
+    const req = proposalRequest(merged, state.environments);
+    attachRun(merged.runId, { envLabel: req?.environment?.label || merged.environment, settings: req });
+  }
+}
+
+/**
+ * Schickt eine Nachricht. `kind: 'auto'` = Auswertung nach einem Lauf (ohne Sprechblase des Menschen); der Server
+ * startet in solchen Zügen nie einen Lauf.
+ */
+async function send(text, { kind = 'human', runId = null } = {}) {
+  const message = text.trim();
+  if (!message || chat.busy) return;
+  chat.busy = true;
+  if (kind === 'human') chat.messages.push({ role: 'user', text: message });
+  const reply = { role: 'agent', text: '', toolText: '', pending: true, proposals: [], auto: kind === 'auto' };
+  chat.messages.push(reply);
+  renderAll();
+  chat.controller = new AbortController();
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: chat.sessionId, engine: chat.engineId, message, lang: getLang(), kind, ...(runId ? { runId } : {}) }),
+      signal: chat.controller.signal,
+    });
+    if (!res.ok || !res.body) {
+      let data = {};
+      try { data = await res.json(); } catch { /* leer */ }
+      reply.error = apiError(data, t('chat.error.generic'));
+    } else {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const { items, rest } = takeNdjson(buffer);
+        buffer = rest;
+        for (const ev of items) {
+          if (ev.type === 'session') chat.sessionId = ev.sessionId;
+          else if (ev.type === 'chunk') reply.text += ev.text;
+          else if (ev.type === 'tool') reply.toolText += ev.text;
+          else if (ev.type === 'proposal' && ev.proposal) mergeProposal(reply, ev.proposal);
+          else if (ev.type === 'done') {
+            (ev.proposals || []).forEach((p) => mergeProposal(reply, p));
+            if (ev.savedId && runId && chat.runs[runId]) chat.runs[runId].savedEval = true;
+            if (ev.savedTo) reply.savedTo = ev.savedTo;
+            if (ev.savedRefs) reply.savedRefs = ev.savedRefs;
+            if (ev.notSaved) reply.notSaved = ev.notSaved;
+            // Laufkarte im Gespräch: Hinweis „gespeichert“ auch, wenn die Antwort eine eigene Frage war.
+            if (ev.savedTo && chat.runs[ev.savedTo.runId]) { chat.runs[ev.savedTo.runId].savedEval = true; patchRun(ev.savedTo.runId); }
+          }
+          else if (ev.type === 'error') {
+            reply.error = apiError(ev, t('chat.error.generic'));
+            (ev.proposals || []).forEach((p) => mergeProposal(reply, p));
+          }
+        }
+        renderLog();
+      }
+    }
+  } catch (err) {
+    reply.error = err.name === 'AbortError' ? t('chat.stopped') : t('net.error', { message: err.message });
+  } finally {
+    reply.pending = false;
+    chat.busy = false;
+    chat.controller = null;
+    if (runId && chat.runs[runId]) chat.runs[runId].evaluation = reply.error ? 'failed' : 'sent';
+    renderAll();
+    if (kind === 'human') $('#chat-input').focus();
+    pump();
+  }
+}
+
+// --- Läufe ---------------------------------------------------------------------------------------------------
+
+function trackRun(runId) {
+  chat.runs[runId] = { status: 'running', elapsed: '', evaluation: 'none', progress: null, listOpen: false, cancelling: false };
+  save();
+}
+
+async function startProposal(id) {
+  const p = allProposals().find((x) => x.id === id);
+  const req = p && proposalRequest(p, state.environments);
+  if (!req || p.runId) return;
+  const r = await startRunRequest(req, { navigate: false });
+  if (!r.ok) { toast(r.error, 'error'); return; }
+  p.runId = r.id;
+  trackRun(r.id);
+  renderAll();
+}
+
+/** Nach dem Ende: Auswertung anstoßen (nicht nach einem Abbruch), genau einmal je Lauf. */
+function requestEvaluation(runId) {
+  const run = chat.runs[runId];
+  if (!run || run.status === 'cancelled' || run.status === 'running' || ['sending', 'sent', 'failed'].includes(run.evaluation)) return;
+  run.evaluation = 'queued';
+  save();
+  pump();
+}
+
+/** Schickt die nächste ausstehende Auswertung, sobald der Assistent frei ist. */
+function pump() {
+  if (chat.busy || !chat.ready) return;
+  const entry = Object.entries(chat.runs).find(([, r]) => r.evaluation === 'queued');
+  if (!entry) return;
+  const [runId, run] = entry;
+  run.evaluation = 'sending';
+  chat.messages.push({ role: 'note', key: 'chat.run.evalNote', params: {} });
+  patchRun(runId);
+  send(t('chat.run.evalPrompt', { id: runId, status: run.status }), { kind: 'auto', runId });
+}
+
+async function finishRun(runId, status) {
+  const run = chat.runs[runId];
+  if (!run) return;
+  run.status = status;
+  run.cancelling = false;
+  if (logs.has(runId)) run.progress = parseRunProgress(logs.get(runId));
+  // Kein Log (z. B. nach dem Neuladen schon fertig): Liste aus dem Bericht.
+  if ((!run.progress || !run.progress.items.length) && status !== 'cancelled') {
+    const r = await api(`/api/run/${runId}/report`);
+    if (r.ok) run.progress = progressFromReport(r.data);
+  }
+  // Bildvergleiche der fehlgeschlagenen Tests (für die Links in der Liste).
+  if (status === 'failed' && !run.compare) {
+    const a = await api(`/api/run/${runId}/analysis`);
+    if (a.ok) run.compare = compareKeysFromAnalysis(a.data);
+  }
+  save();
+  patchRun(runId);
+  renderForm();
+  if (status === 'passed' || status === 'failed') requestEvaluation(runId);
+}
+
+/** Nach dem Neuladen: Gespräch beim Server prüfen, Läufe wieder anhängen oder ihren Endstand holen. */
+async function restore() {
+  const saved = load();
+  if (saved) {
+    chat.sessionId = saved.sessionId || null;
+    chat.messages = Array.isArray(saved.messages) ? saved.messages : [];
+    chat.runs = saved.runs && typeof saved.runs === 'object' ? saved.runs : {};
+    if (saved.engineId) chat.engineId = saved.engineId;
+    for (const m of chat.messages) {
+      if (m.pending) { m.pending = false; m.error = t('chat.reloaded'); }
+    }
+    // Eine unterbrochene Auswertung wird neu angefordert.
+    for (const run of Object.values(chat.runs)) if (run.evaluation === 'sending') run.evaluation = 'queued';
+    // Gemeldete Ereignisse fremder Läufe fehlen: verpasste Live-Werte zurücksetzen.
+    for (const run of Object.values(chat.runs)) { run.cancelling = false; run.elapsed = run.status === 'running' ? '' : run.elapsed; }
+  }
+  renderLog();
+  renderForm();
+  if (chat.sessionId) {
+    const r = await api(`/api/chat/session/${encodeURIComponent(chat.sessionId)}`);
+    if (r.ok && r.data.exists === false) {
+      chat.sessionId = null;
+      chat.messages = [{ role: 'note', key: 'chat.restarted', params: {} }];
+      chat.runs = {};
+    }
+  }
+  const running = Object.entries(chat.runs).filter(([, run]) => run.status === 'running');
+  if (running.length) {
+    const st = await api('/api/status');
+    const runs = await api('/api/runs');
+    for (const [runId] of running) {
+      if (st.ok && st.data.activeRunId === runId) continue; // läuft noch: results.resumeActiveRun hängt den Strom an
+      const meta = (runs.data.runs || []).find((x) => x.id === runId);
+      const status = meta?.status === 'passed' ? 'passed' : meta?.status === 'cancelled' ? 'cancelled' : 'failed';
+      await finishRun(runId, status);
+    }
+  }
+  chat.ready = true;
+  renderAll();
+  pump();
+}
+
+// --- Start -------------------------------------------------------------------------------------------------
+
+export async function loadEngines() {
+  const r = await api('/api/chat/engines');
+  chat.engines = r.ok ? r.data.engines || [] : [];
+  const avail = chat.engines.filter((e) => e.available);
+  const wanted = chat.engineId || storedEngine();
+  chat.engineId = (avail.find((e) => e.id === wanted) || avail.find((e) => e.verified) || avail[0] || {}).id || '';
+  renderEngines();
+}
+
+export function onShow() {
+  if (!chat.engines.length) loadEngines().catch(() => {});
+}
+
+export function init() {
+  $('#chat-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('#chat-input');
+    const text = input.value;
+    input.value = '';
+    send(text);
+  });
+  // Enter sendet, Umschalt+Enter macht eine neue Zeile.
+  $('#chat-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chat-form').requestSubmit(); }
+  });
+  $('#chat-stop').addEventListener('click', () => chat.controller?.abort());
+  $('#chat-new').addEventListener('click', () => newConversation());
+  $('#chat-engine').addEventListener('change', (e) => {
+    chat.engineId = e.target.value;
+    try { localStorage.setItem(ENGINE_KEY, chat.engineId); } catch { /* privater Modus */ }
+    renderEngines();
+    newConversation();
+  });
+  document.querySelectorAll('.chat-suggest').forEach((b) => b.addEventListener('click', () => send(t(b.dataset.i18n))));
+  const log = $('#chat-log');
+  log.addEventListener('click', (e) => {
+    const start = e.target.closest('[data-start]');
+    if (start) { startProposal(start.dataset.start); return; }
+    const reeval = e.target.closest('[data-reeval]');
+    if (reeval) {
+      if (chat.busy) return;
+      const runId = reeval.dataset.reeval;
+      chat.messages.push({ role: 'note', key: 'chat.saved.reevalNote', params: {} });
+      send(t('chat.saved.reevalPrompt', { id: runId }), { kind: 'auto', runId });
+      return;
+    }
+    const retry = e.target.closest('[data-eval]');
+    if (retry) {
+      const run = chat.runs[retry.dataset.eval];
+      if (run && run.evaluation === 'failed' && !chat.busy) { run.evaluation = 'queued'; save(); patchRun(retry.dataset.eval); pump(); }
+      return;
+    }
+    const cancel = e.target.closest('[data-cancel]');
+    if (cancel) {
+      const run = chat.runs[cancel.dataset.cancel];
+      if (run && run.status === 'running') { run.cancelling = true; patchRun(cancel.dataset.cancel); cancelRun(); }
+    }
+  });
+  // Aufklapp-Zustand der Testliste merken (toggle steigt nicht auf, daher in der Capture-Phase).
+  log.addEventListener('toggle', (e) => {
+    const id = e.target?.dataset?.run;
+    if (id && chat.runs[id]) { chat.runs[id].listOpen = e.target.open; save(); }
+  }, true);
+
+  on('run-log', ({ id, text }) => {
+    logs.set(id, (logs.get(id) || '') + text);
+    if (chat.runs[id]) patchRun(id);
+  });
+  on('run-state', (d) => {
+    const id = state.activeRunId;
+    if (d.running && id && chat.runs[id]) { chat.runs[id].elapsed = d.elapsed; patchRun(id); }
+  });
+  on('run-done', ({ id, status }) => { finishRun(id, status); });
+  on('lang-change', () => { renderEngines(); renderLog(); });
+  restore().catch(() => { chat.ready = true; renderAll(); });
+}

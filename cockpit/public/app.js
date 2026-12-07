@@ -1,7 +1,7 @@
 // Einstieg des Cockpits: Sprache, Reiter-Routing, Theme, Lauf-Anzeige im Kopf, Beenden.
 // Vanilla-JS mit ES-Modulen, kein Build-Schritt.
 import { $, $$, on, emit, loadPrefs, applyStoredRunDefaults, api, confirmDialog } from './js/core.js';
-import { resolveTheme, resolveLang, compareFromHash, fixedLang } from './js/logic.js';
+import { resolveTheme, resolveLang, compareFromHash, fixedLang, runFromHash } from './js/logic.js';
 import { t, setLang, LANG_KEY, LANG_SERVER_KEY } from './js/i18n.js';
 import * as testrun from './js/testrun.js';
 import * as results from './js/results.js';
@@ -10,6 +10,7 @@ import * as tools from './js/tools.js';
 import * as analysis from './js/analysis.js';
 import * as setup from './js/setup.js';
 import * as prefs from './js/prefs.js';
+import * as chat from './js/chat.js';
 
 // ---------------------------------------------------------------------------
 // Sprache: dauerhafte Wahl aus den Einstellungen (de, en), sonst Systemsprache (de* -> Deutsch, sonst Englisch).
@@ -86,13 +87,13 @@ function initTheme() {
 }
 
 // ---------------------------------------------------------------------------
-// Reiter (Hash-Routing: #/testlauf, #/ergebnisse, #/werkzeuge)
+// Reiter (Hash-Routing: #/assistent, #/testlauf, #/ergebnisse). Der erste ist der Standard beim Start.
 // ---------------------------------------------------------------------------
-const TABS = ['testlauf', 'ergebnisse', 'werkzeuge'];
+const TABS = ['assistent', 'testlauf', 'ergebnisse'];
 
 function currentTab() {
   const m = location.hash.match(/^#\/([a-z]+)/);
-  return m && TABS.includes(m[1]) ? m[1] : 'testlauf';
+  return m && TABS.includes(m[1]) ? m[1] : TABS[0];
 }
 
 /** Einstellungen (Zahnrad im Kopf): eigene Seite, aber kein Reiter. */
@@ -119,13 +120,14 @@ function route() {
     $(`#tab-${name}`).hidden = !selected;
     const link = $(`#tab-btn-${name}`);
     link.setAttribute('aria-selected', String(selected));
-    // Auf der Einstellungsseite ist kein Reiter gewählt; der Testlauf bleibt per Tab erreichbar.
+    // Auf der Einstellungsseite ist kein Reiter gewählt; der erste Reiter bleibt per Tab erreichbar.
     link.tabIndex = selected || (settings && name === TABS[0]) ? 0 : -1;
   }
   updateTitle();
-  if (settings) { setup.onShow(); prefs.onShow(); }
-  if (tab === 'werkzeuge') tools.onShow();
+  if (settings) { setup.onShow(); prefs.onShow(); tools.onShow(); }
   if (tab === 'testlauf') testrun.onShow();
+  if (!settings && runFromHash(location.hash)) results.openRunById(runFromHash(location.hash)).catch(() => {});
+  if (!settings && tab === 'assistent') chat.onShow();
   analysis.onRoute();
 }
 
@@ -204,6 +206,7 @@ async function main() {
   prefs.init();
   history.init();
   tools.init();
+  chat.init();
   initTabs();
   initRunIndicators();
   initShutdown();

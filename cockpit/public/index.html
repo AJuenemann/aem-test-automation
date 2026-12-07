@@ -60,6 +60,7 @@
         <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
         <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
         <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/></symbol>
         <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
       </defs>
     </svg>
@@ -73,15 +74,15 @@
       </div>
 
       <nav class="tabs" role="tablist" aria-label="Bereiche" data-i18n-aria-label="nav.label">
+        <a role="tab" id="tab-btn-assistent" href="#/assistent" aria-controls="tab-assistent" data-tab="assistent">
+          <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span data-i18n="tab.assistent">Assistent</span>
+        </a>
         <a role="tab" id="tab-btn-testlauf" href="#/testlauf" aria-controls="tab-testlauf" data-tab="testlauf">
           <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span data-i18n="tab.testlauf">Testlauf</span>
         </a>
         <a role="tab" id="tab-btn-ergebnisse" href="#/ergebnisse" aria-controls="tab-ergebnisse" data-tab="ergebnisse">
           <svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg><span data-i18n="tab.ergebnisse">Ergebnisse</span>
           <span class="tab-dot" id="tab-dot" hidden></span>
-        </a>
-        <a role="tab" id="tab-btn-werkzeuge" href="#/werkzeuge" aria-controls="tab-werkzeuge" data-tab="werkzeuge">
-          <svg class="icon" aria-hidden="true"><use href="#i-wrench"/></svg><span data-i18n="tab.werkzeuge">Werkzeuge</span>
         </a>
       </nav>
 
@@ -345,49 +346,36 @@
         </aside>
       </section>
 
-      <!-- ===================== Werkzeuge ===================== -->
-      <section id="tab-werkzeuge" class="panel" role="tabpanel" aria-labelledby="tab-btn-werkzeuge" hidden>
+      <!-- ===================== Assistent (Agent mit den Werkzeugen der Testsuite) ===================== -->
+      <section id="tab-assistent" class="panel" role="tabpanel" aria-labelledby="tab-btn-assistent" hidden>
         <div class="panel-head">
           <div>
-            <h2 data-i18n="tools.title">Werkzeuge</h2>
-            <p class="lede" data-i18n="tools.lede">Hilfsfunktionen neben dem eigentlichen Testlauf.</p>
+            <h2 data-i18n="chat.title">Assistent</h2>
+            <p class="lede" data-i18n="chat.lede">Fragen zu Testläufen, beantwortet in einfacher Sprache. Der Assistent liest die Ergebnisse. Einen Lauf startet nur ein Mensch per Schaltfläche.</p>
+          </div>
+          <div class="chat-controls">
+            <label class="field"><span class="field-label" data-i18n="chat.engine.label">Agent</span><select id="chat-engine"></select></label>
+            <button type="button" id="chat-new" class="btn" data-i18n="chat.new" disabled>Neues Gespräch</button>
           </div>
         </div>
+        <p id="chat-notice" class="hint chat-notice"></p>
 
-        <div class="tools-grid">
-          <article class="card tool" aria-labelledby="tool-cleanup-title">
-            <h3 id="tool-cleanup-title"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="cleanup.title">Testseiten aufräumen</span></h3>
-            <p data-i18n="cleanup.text">Von Tests angelegte Seiten, Visitenkarten und Assets unter den Spielwiesen finden und löschen. Durchsucht alle Umgebungen.</p>
-            <div class="tool-actions">
-              <button type="button" id="cleanup-scan" class="btn" data-i18n="cleanup.scan">Testseiten suchen</button>
-              <button type="button" id="cleanup-delete" class="btn btn-danger" data-i18n="cleanup.delete" hidden>Ausgewählte löschen</button>
+        <div class="card chat-card">
+          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Gesprächsverlauf" data-i18n-aria-label="chat.log"></div>
+          <div class="chat-suggestions">
+            <button type="button" class="btn chat-suggest" data-i18n="chat.suggest.last">Was ist im letzten Lauf passiert? Erkläre es einfach.</button>
+            <button type="button" class="btn chat-suggest" data-i18n="chat.suggest.flaky">Welche Tests waren in den letzten Läufen instabil oder rot?</button>
+            <button type="button" class="btn chat-suggest" data-i18n="chat.suggest.smoke">Schlage einen Smoketest auf DEV vor.</button>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <label for="chat-input" class="sr-only" data-i18n="chat.input.label">Nachricht an den Assistenten</label>
+            <textarea id="chat-input" rows="2" maxlength="4000" placeholder="Frage stellen … (Enter sendet, Umschalt+Enter neue Zeile)" data-i18n-placeholder="chat.input.placeholder"></textarea>
+            <div class="chat-actions">
+              <button type="submit" id="chat-send" class="btn btn-primary" data-i18n="chat.send">Senden</button>
+              <button type="button" id="chat-stop" class="btn" data-i18n="chat.stop" hidden>Abbrechen</button>
+              <span id="chat-status" class="hint" role="status"></span>
             </div>
-            <div id="cleanup-result" class="cleanup-result" aria-live="polite"></div>
-          </article>
-
-          <article class="card tool" aria-labelledby="tool-ui-title">
-            <h3 id="tool-ui-title"><svg class="icon" aria-hidden="true"><use href="#i-window"/></svg><span data-i18n="uimode.title">Playwright UI-Mode</span></h3>
-            <p data-i18n="uimode.text">Öffnet Playwrights eigene Oberfläche in einem separaten Fenster. Die Umgebung wählst du hier. Übernommen werden Projekte und Filter. Die Testauswahl nach Datei und Zeile übernimmt Playwright nicht: Dort das Suchfeld nutzen.</p>
-            <fieldset class="uimode-env">
-              <legend data-i18n="uimode.env.legend">Umgebung (nur für den UI-Mode, der Testlauf bleibt unverändert)</legend>
-              <div id="uimode-env-options" class="tool-actions"></div>
-            </fieldset>
-            <div class="tool-actions">
-              <button type="button" id="open-uimode" class="btn" data-i18n="uimode.open" disabled>UI-Mode öffnen</button>
-            </div>
-            <p id="uimode-result" class="hint" role="status"></p>
-          </article>
-
-          <article class="card tool tool-wide" aria-labelledby="tool-base-title">
-            <h3 id="tool-base-title"><svg class="icon" aria-hidden="true"><use href="#i-compare"/></svg><span data-i18n="base.title">Referenzbilder vergleichen</span></h3>
-            <p data-i18n="base.text">Zwei Umgebungen nebeneinander, zum Beispiel alt gegen neu.</p>
-            <div class="base-controls">
-              <label class="field"><span class="field-label" data-i18n="base.envA">Umgebung A</span><select id="base-a"></select></label>
-              <label class="field"><span class="field-label" data-i18n="base.envB">Umgebung B</span><select id="base-b"></select></label>
-            </div>
-            <p id="baseline-note" class="hint" data-i18n="base.note" hidden>Nur eine Umgebung vorhanden. Ein Vergleich braucht zwei.</p>
-            <div id="baselines" class="baselines">—</div>
-          </article>
+          </form>
         </div>
       </section>
       <!-- ===================== Einstellungen (Zahnrad im Kopf) ===================== -->
@@ -464,6 +452,42 @@
               <button type="button" id="ai-setup-open" class="btn btn-primary" data-i18n="prefs.ai.edit">Bearbeiten</button>
               <button type="button" id="ai-consent-revoke" class="btn" data-i18n="prefs.ai.revoke" hidden>Einwilligung widerrufen</button>
             </div>
+          </article>
+
+          <h3 class="prefs-group" data-i18n="tools.title">Werkzeuge</h3>
+          <p class="lede" data-i18n="tools.lede">Hilfsfunktionen neben dem eigentlichen Testlauf.</p>
+          <article class="card tool" aria-labelledby="tool-cleanup-title">
+            <h3 id="tool-cleanup-title"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="cleanup.title">Testseiten aufräumen</span></h3>
+            <p data-i18n="cleanup.text">Von Tests angelegte Seiten, Visitenkarten und Assets unter den Spielwiesen finden und löschen. Durchsucht alle Umgebungen.</p>
+            <div class="tool-actions">
+              <button type="button" id="cleanup-scan" class="btn" data-i18n="cleanup.scan">Testseiten suchen</button>
+              <button type="button" id="cleanup-delete" class="btn btn-danger" data-i18n="cleanup.delete" hidden>Ausgewählte löschen</button>
+            </div>
+            <div id="cleanup-result" class="cleanup-result" aria-live="polite"></div>
+          </article>
+
+          <article class="card tool" aria-labelledby="tool-ui-title">
+            <h3 id="tool-ui-title"><svg class="icon" aria-hidden="true"><use href="#i-window"/></svg><span data-i18n="uimode.title">Playwright UI-Mode</span></h3>
+            <p data-i18n="uimode.text">Öffnet Playwrights eigene Oberfläche in einem separaten Fenster. Die Umgebung wählst du hier. Übernommen werden Projekte und Filter. Die Testauswahl nach Datei und Zeile übernimmt Playwright nicht: Dort das Suchfeld nutzen.</p>
+            <fieldset class="uimode-env">
+              <legend data-i18n="uimode.env.legend">Umgebung (nur für den UI-Mode, der Testlauf bleibt unverändert)</legend>
+              <div id="uimode-env-options" class="tool-actions"></div>
+            </fieldset>
+            <div class="tool-actions">
+              <button type="button" id="open-uimode" class="btn" data-i18n="uimode.open" disabled>UI-Mode öffnen</button>
+            </div>
+            <p id="uimode-result" class="hint" role="status"></p>
+          </article>
+
+          <article class="card tool" aria-labelledby="tool-base-title">
+            <h3 id="tool-base-title"><svg class="icon" aria-hidden="true"><use href="#i-compare"/></svg><span data-i18n="base.title">Referenzbilder vergleichen</span></h3>
+            <p data-i18n="base.text">Zwei Umgebungen nebeneinander, zum Beispiel alt gegen neu.</p>
+            <div class="base-controls">
+              <label class="field"><span class="field-label" data-i18n="base.envA">Umgebung A</span><select id="base-a"></select></label>
+              <label class="field"><span class="field-label" data-i18n="base.envB">Umgebung B</span><select id="base-b"></select></label>
+            </div>
+            <p id="baseline-note" class="hint" data-i18n="base.note" hidden>Nur eine Umgebung vorhanden. Ein Vergleich braucht zwei.</p>
+            <div id="baselines" class="baselines">—</div>
           </article>
         </div>
       </section>

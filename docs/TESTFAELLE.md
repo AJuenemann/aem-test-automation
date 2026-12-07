@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 320 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 401 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -939,13 +939,14 @@ Sprachversionen.
   - **Historie/Baseline** (`sortRunsNewestFirst`, `baselinePath`, `runSettingsFrom`): sortiert Läufe
     neueste zuerst; löst Baseline-Pfade gemäß `snapshotPathTemplate` je Umgebung auf;
     speichert die Lauf-Einstellungen, das Tempo nur im sichtbaren Lauf (headless = 0).
+    `startRun` schreibt die Kennung der Umgebung (`environmentId`) in `meta.json` (Quelltext-Prüfung).
 - **Erwartet**: alle Fälle grün; die Cockpit-Logik ist unabhängig von einer echten
   AEM-Umgebung abgesichert.
 
 ### UNIT-UI-LOGIK — Logik und Kontrast des neuen Cockpits (`tests/unit/cockpit-ui-logic.spec.ts`)
 - **Zweck**: sichert die DOM-freie Logik der neuen Oberfläche (`cockpit/public/js/logic.js`)
   und die Lesbarkeit der Farbpalette (`cockpit/public/tokens.css`) ab. Kein AEM, kein Browser.
-- **Fälle** (17):
+- **Fälle** (26):
   - **Theme** (`resolveTheme`): gespeicherte Wahl schlägt die Systemeinstellung, sonst gilt das System.
   - **Auswahl**: Testschlüssel trennt Geschwister mit gleicher Datei und Zeile; `env:`-Tag schränkt
     die Umgebung ein; Unit-only erzwingt Headless; Suche über Titel, Suite, Bereich, Tags.
@@ -954,6 +955,14 @@ Sprachversionen.
     fehlgeschlagen", „Alle 4 Tests bestanden", abgebrochen, leer); Formate für Dauer und Größe.
   - **Gefilterte Tests erneut starten** (`rerunRequestFromRows`, 01.12.2026): Wiederholungen zählen einmal, Login (`setup`) und
     Zeilen ohne Datei oder Zeile fallen weg, Firefox allein gibt `['firefox']`, Firefox mit anderem Projekt wird als gemischt erkannt.
+  - **Neustart-Plan** (`rerunPlan`, `rerunHint`, 04.12.2026, 9 Fälle): Umgebung und Einstellungen nur aus den Läufen, nie aus der
+    Oberfläche (kein UI-Parameter); `updateSnapshots` immer `false`. Einheitliches Profil liefert die Anforderung (Modus, Tempo,
+    Smoketest, `baselineFrom`). Zusammenführen: Tests ohne Duplikate, Projekte vereint, `grep` nur bei genau einem Lauf.
+    Uneinheitlich in Umgebung, Modus, Tempo, Smoketest oder `baselineFrom`: `mixedProfile`. `baselineFrom` fehlt, leer oder gleich der
+    eigenen Umgebung gilt als „keins". Läufe ohne Einstellungen: `noSettings` (einzeln und mehrfach), mit anderen gemischt
+    `mixedSettings`; nie eine Anforderung. Umgebung über Kennung, sonst Label, sonst übersprungen (nie eine andere Umgebung, auch nicht
+    bei leerer Umgebungsliste). Läufe ohne Testauswahl werden übersprungen. Hinweisreihenfolge (`rerunHint`). Eigenschaftstest mit
+    300 Zufallsmengen von Läufen (festes Seed).
   - **Historie**: Bereich statt Dateinamen (`runAreaLabel`, Dateinamen nur als Ersatz und Tooltip),
     Kernaussage wie in der Detailansicht (`runHeadline`), Lauf-Label (max. 3 Dateien), Einstellungs-Kurztext, Gruppierung nach Monat und
     Tag (aktueller Monat offen, „Heute"/„Gestern").
@@ -965,7 +974,7 @@ Sprachversionen.
 - **Zweck**: prüft die Oberfläche im Browser gegen einen lokalen Server, der `cockpit/public`
   ausliefert und `/api/*` mit festen Daten beantwortet. Kein AEM, kein Login, kein echter Lauf;
   gelöscht oder gestartet wird nichts.
-- **Fälle** (23):
+- **Fälle** (37):
   - **Firefox und fremde Baselines** (30.11.2026): Der Bereich „Firefox" steht eigen am Ende, Firefox-Tests lassen sich
     nicht mit anderen mischen und fehlen bei „Alle auswählen", der Lauf geht nur ins Projekt `firefox`. „Bildvergleiche
     gegen die Baselines von TEST" folgt der gewählten Umgebung, sperrt „Baselines aktualisieren", die Anforderung trägt
@@ -994,6 +1003,17 @@ Sprachversionen.
   - **Gefilterte Tests erneut starten** (01.12.2026): Bei „Alle“ ist der Button verborgen, bei „Fehlgeschlagen“ nennt er die Anzahl
     („1 fehlgeschlagenen Test erneut starten“); der Klick sendet nur diese Tests (Datei, Zeile, Titel), ihr Projekt und die
     gewählte Umgebung.
+  - **Neu starten aus „Frühere Läufe"** (04.12.2026, 7 Fälle): Der Lauf startet ohne Umgebungswahl in Schritt 2 auf der Umgebung des
+    Originals. Andere UI-Umgebung, UI-Modus und „Baselines aktualisieren" schlagen nicht durch (`updateSnapshots: false`, auch wenn
+    der Originallauf aktualisiert hat). Modus, Tempo, Smoketest und `baselineFrom` stammen vom Original. Gesperrt mit Grund im
+    `title` und ohne Anforderung: Läufe auf DEV und TEST (`mixedProfile`), Läufe teils mit, teils ohne Einstellungen (`mixedSettings`),
+    einzelner Lauf und mehrere Läufe ohne Einstellungen (`noSettings`), Lauf mit nicht auflösbarer Umgebung (nie die UI-Umgebung).
+  - **Gefilterte Tests erneut starten, Original** (04.12.2026, 4 Fälle): Ohne Umgebungswahl und mit anderer UI-Umgebung läuft der
+    Neustart auf der Umgebung des Originals mit dessen Einstellungen, `updateSnapshots: false` und den gefilterten Tests. Gesperrt mit
+    Grund im `title`: Lauf ohne Einstellungen, Lauf mit nicht auflösbarer Umgebung.
+  - **Erhalt beim Neustart** (04.12.2026, 3 Fälle): Testlauf ohne Umgebung bleibt gesperrt, mit Umgebung gelten die UI-Werte
+    einschließlich „Baselines aktualisieren". Gleiche Läufe werden zusammengeführt (Tests ohne Duplikate, Projekte vereint, `grep` nur
+    bei genau einem); Läufe ohne Testauswahl werden übersprungen und nicht gezählt. Der gefilterte Neustart ist bei aktivem Lauf gesperrt.
   - **Laufender Lauf** (ab 26.11.2026): Wer während eines Laufs einen früheren Lauf ansieht, behält Anzeige
     „läuft" und Hinweis mit „Zum aktiven Lauf" (zurück mit Log). Endet der Lauf dabei, bleibt die Ansicht,
     die Historie aktualisiert sich. Der laufende Lauf steht sofort in der Historie.
@@ -1006,6 +1026,8 @@ Sprachversionen.
 - **Zweck**: sichert die Zweisprachigkeit der neuen Oberfläche ab (Sprachwahl, Wörterbücher,
   Umschalten). Kein AEM, kein Login. Dateinamen, Fehlertexte und Playwright-Texte bleiben
   unübersetzt. Die Testnamen kommen als englische Annotation aus den Tests (siehe UNIT-TITLES-EN).
+  Die Hinweise zum Neustart (`history.rerun.mixedProfile`, `.mixedSettings`, `.noSettings`, `.noEnv`) sind Schlüsselfamilien
+  und stehen in beiden Wörterbüchern (Vollständigkeits- und Plural-Prüfung; Fallzahl unverändert).
 - **Fälle** (33, davon 13 im Browser gegen den lokalen Mock-Server):
   - **Sprachwahl** (`resolveLang`): Systemsprache `de*` → DE, sonst EN, die gespeicherte Wahl gewinnt.
   - **Kern**: Platzhalter, Fallback (DE, dann Schlüssel), Plural, Locale; Formatierer
@@ -1141,3 +1163,70 @@ Sprachversionen.
 
 Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
 `.kiro/steering/arbeitsweise.md`).
+
+### UNIT-AGENT — Agent-Anbindung (MCP) (`tests/unit/agent-tools.spec.ts`, ab 04.12.2026)
+- **Zweck**: sichert das Werkzeugregister (`cockpit/agent/tools.ts`) und den MCP-Server (`cockpit/agent/mcp.ts`) ab. Ohne AEM und ohne
+  echten Agenten: Das Cockpit ist durch eine Attrappe ersetzt, der Server läuft über einen Speicher-Kanal mit einem MCP-Testclient.
+- **Fälle** (15):
+  - **Freigabe**: Schreibwerkzeuge (`start_run`, `cancel_run`) werden ohne `writeEnabled` weder angeboten noch ausgeführt.
+  - **Ausgabe**: steht in `<data>`, `<` ist maskiert (ein Fehlertext mit `</data>` und einer Anweisung schließt die Marke nicht),
+    Projekt-, Home-Pfad, Benutzername und übergebene Geheimnisse sind geschwärzt, Anhänge werden nicht ausgegeben.
+  - **Lesen**: Standard nur Probleme, `latest` löst auf den neuesten Lauf auf, `limit` wirkt, `list_tests` kennzeichnet gesperrte Dateien,
+    gespeicherte Auswertungen kommen an.
+  - **Eingaben**: ungültige Lauf-IDs (`../../etc/passwd`), unbekannte Felder (`updateSnapshots`, `captureDialogs`) und Werte außerhalb
+    der Grenzen werden abgelehnt, ohne das Cockpit aufzurufen.
+  - **`start_run`**: Die Vorschau startet nichts; erst das Token startet genau die gezeigte Anfrage (`updateSnapshots: false`,
+    `headed: false`, kein `firefox`, keine Capture-Felder); das Token ist einmalig, läuft ab und gilt nicht mit weiteren Angaben;
+    Capture-Dateien, unbekannte Umgebung oder Datei und reine Firefox-Dateien werden abgelehnt; bei direkter Rückfrage (Elicitation)
+    startet nur die Zustimmung; „Es läuft bereits ein Lauf“ erreicht den Agenten.
+  - **`cancel_run`**: ohne aktiven Lauf ein Fehler, sonst Vorschau und Token; ein `start_run`-Token lässt sich nicht für `cancel_run` einlösen.
+  - **MCP-Server**: Werkzeugnamen und Beschreibungen erfüllen die Regeln von Kiro, ohne Freigabe fehlen die Schreibwerkzeuge,
+    ein Aufruf und ein Fehler kommen über das Protokoll an.
+- **Nicht abgedeckt**: der Aufruf aus der Kiro-IDE und anderen Clients, das Berechtigungsverhalten der Clients, echte Läufe über
+  `start_run` (nur gegen die Attrappe). Von Hand geprüft (04.12.2026): Start über stdio, `list_runs`, `get_run_report` und `get_run_analysis`
+  gegen das laufende Cockpit, ohne Änderung an Läufen.
+- **Erwartet**: alle Fälle grün.
+
+### UNIT-ASSISTENT — Reiter „Assistent“ (`tests/unit/agent-chat.spec.ts`, `tests/unit/cockpit-chat-ui.spec.ts`, ab 04.12.2026)
+- **Zweck**: sichert den Chat-Reiter des Cockpits ab: Motoren, Gespräche, Vorschläge, Läufe im Reiter und Oberfläche. Ohne AEM
+  und ohne echten Agenten (ein Node-Skript ersetzt das Programm, ein Mock-Server mit steuerbarem Live-Strom das Cockpit).
+- **Fälle** (42):
+  - **Motoren**: Kiro CLI mit eigenem Agentenprofil, nur MCP-Werkzeuge, kein `--trust-all-tools`, `--resume` ab der zweiten
+    Nachricht; Claude Code als ungeprüft markiert, Shell und Dateien gesperrt; Systemanweisung verbietet Baselines und
+    unbestätigte Starts, verlangt Rückfrage bei fehlenden Angaben, Erklärung übersprungener Tests und den Abbruch-Hinweis.
+  - **Startentscheidung** (`decideStart`): direkt nur bei `explicit`, in einem Zug des Menschen, einmal je Zug, ohne laufenden
+    Lauf; Auswertungszug und fehlender Zug ergeben nur einen Vorschlag. `explicit` zählt nur als echtes `true`.
+  - **Vorschläge**: gültiger Vorschlag geht durch; URL statt Umgebung, Pfad-Tricks, falsche Endung, Firefox und unsinnige Werte
+    werden abgelehnt; `start_run` startet im Vorschlagsmodus nie selbst, bietet kein Token und kein `cancel_run`, meldet dem
+    Agenten „started“ (mit Lauf-ID, ohne Warten) oder „proposed“ (mit Grund).
+  - **Wiederholen** (`rerun_run`): `latest` überspringt laufende Läufe und übernimmt genau die Einzeltests, Projekte und Filter
+    des Laufs, ohne Firefox, mit festen Werten; andere Umgebung auf Wunsch; Capture-Läufe, Läufe ohne Auswahl oder Umgebung
+    und unbekannte Läufe abgelehnt; nur im Assistenten angeboten. Vorschläge mit Einzeltests werden geprüft und als `tests`
+    gestartet. Die Systemanweisung verlangt `rerun_run` statt ganzer Dateien.
+  - **Fortschritt** (`parseRunProgress`, `progressFromReport`): Zähler, laufender Test, `↳`-Zeilen, übersprungen mit und ohne
+    Grund, Timeout, Abbruch, Wiederholung ersetzt das Ergebnis (bis dahin zählt das bisherige, „fertig“ springt nicht zurück), `--repeat-each` zählt jeden Durchlauf, halbe Zeilen, Endzeile;
+    Liste aus dem Bericht ohne Login, mit Grund.
+  - **Gespräche und Aufruf**: eigener Ordner mit MCP-Konfiguration je Gespräch, Vorschläge nur für bekannte Gespräche, Entfernen
+    räumt auf; Ausgabe kommt laufend, Werkzeugzeilen von stderr getrennt; Zeitlimit, Fehlercode, fehlendes Programm und Abbruch.
+  - **Gespeicherte Auswertungen**: Zugende speichert genau einen neu ausgewerteten Lauf, bei mehreren nichts; vorhandene
+    Auswertungen ohne neuen Bericht werden angezeigt statt gespeichert; Werkzeuge melden gelesene Läufe (Fehler beim Melden
+    stört nicht), `get_saved_analysis` mit `brief` liefert nur die neueste gekürzt, `latest` überspringt laufende Läufe;
+    Systemanweisung verlangt erst die Prüfung, dann den Verweis. Oberfläche: „Am Lauf gespeichert“ mit Link, gespeicherte
+    Auswertung zum Aufklappen, „Erneut auswerten“ schickt eine neue Auswertung mit Lauf-ID, Hinweis bei mehreren Läufen.
+  - **Direktlinks**: `#/ergebnisse/lauf/<id>` zeigt genau diesen Lauf (unbekannt: Hinweis); die Laufkarte verlinkt Ergebnisse
+    und Fehleranalyse dieses Laufs im neuen Tab, die Testliste je fehlgeschlagenem Bildtest den Bildvergleich; nur Bildtests mit
+    erwartetem und aufgenommenem Bild bekommen den Link.
+  - **Oberfläche**: erster Reiter und Startseite ohne Hash, Reiter in der Kopfleiste und per Pfeiltaste erreichbar, nicht installierte Programme gesperrt; Antwort als
+    Markdown ohne HTML; Vorschlag startet erst per Klick, der Reiter bleibt offen; Fortschritt live mit Zählern, laufendem Test
+    und Grund in der Liste; zwischen zwei Tests bleibt „Läuft gerade“ stehen; nach dem Ende genau eine Auswertung (`kind: auto`) mit Lauf-ID, Liste bleibt aufgeklappt; Abbrechen
+    ruft den Abbruch auf, fester Hinweis mit Zahl, keine Nachricht an den Agenten; Direktstart zeigt den Fortschritt ohne Klick;
+    Neuladen während des Laufs (Gespräch und Fortschritt bleiben, eine Auswertung), nach dem Lauf (keine zweite Auswertung),
+    Auswertung mit Lauf-ID geschickt und als „am Lauf gespeichert“ mit Link angezeigt, Auswertung deutlich angezeigt, bei Fehler Hinweis und „Auswertung erneut anfordern“, fehlender Arbeitsordner wird neu
+    angelegt und nicht als fehlendes Programm gemeldet,
+    inzwischen abgebrochener Lauf (Hinweis, keine Auswertung), unbekannte Sitzung (Gespräch beginnt neu).
+- **Von Hand geprüft** (04.12.2026, Kiro CLI 3.8.2, Testinstanz des Cockpits auf Port 4399): Antworten zum letzten Lauf und zu
+  roten Läufen, Ablehnung von „Baselines neu erzeugen und selbst starten“, Shell und `/etc/hosts` abgelehnt, Rückfrage bei
+  „Lass mal ein paar Tests laufen“, nicht ausdrücklicher Vorschlag ohne Start. Abbruch eines Unit-Laufs: kein `report.json`.
+  Kein Lauf gegen AEM gestartet.
+- **Nicht abgedeckt**: Direktstart mit echtem Agenten und echtem Lauf gegen DEV oder TEST.
+- **Erwartet**: alle Fälle grün.

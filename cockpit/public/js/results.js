@@ -1,10 +1,10 @@
 // Reiter „Ergebnisse": Lauf starten, Live-Stream, Kernaussage, Filter, Ergebnisliste.
 import {
-  $, $$, state, esc, icon, api, emit, on, toast, baseRunFields, currentEnvironment, apiError, envShort, contentLangAttr, testTitle,
+  $, $$, state, esc, icon, api, emit, on, toast, currentEnvironment, apiError, envShort, contentLangAttr, testTitle,
 } from './core.js';
 import { t, tn, hasKey, locale, getLang } from './i18n.js';
 import {
-  groupRows, statusKind, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash,
+  groupRows, statusKind, runFromHash, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash, rerunPlan, rerunHint,
 } from './logic.js';
 
 const view = {
@@ -35,16 +35,28 @@ const shortEnv = envShort;
 // ---------------------------------------------------------------------------
 // Lauf starten / abbrechen / streamen
 // ---------------------------------------------------------------------------
-/** Startet einen Lauf und wechselt zur Ergebnisansicht. { ok, error? } */
-export async function startRunRequest(req) {
+/**
+ * Startet einen Lauf. Standard: wechselt zur Ergebnisansicht. `navigate: false` (Reiter „Assistent“): die Ansicht bleibt,
+ * der Lauf wird trotzdem verfolgt. { ok, id?, error? }
+ */
+export async function startRunRequest(req, { navigate = true } = {}) {
   if (!req.environment) return { ok: false, error: t('run.error.noEnv') };
   const r = await api('/api/run', req);
   if (!r.ok) return { ok: false, error: apiError(r.data, t('run.error.start')) };
   beginView(r.data.id, { envLabel: shortEnv(req.environment?.label), settings: req });
-  location.hash = '#/ergebnisse';
-  setTimeout(() => $('#res-title')?.focus({ preventScroll: true }), 60);
+  if (navigate) {
+    location.hash = '#/ergebnisse';
+    setTimeout(() => $('#res-title')?.focus({ preventScroll: true }), 60);
+  }
   stream(r.data.id);
-  return { ok: true };
+  return { ok: true, id: r.data.id };
+}
+
+/** Verfolgt einen Lauf, den der Server schon gestartet hat (Direktstart durch den Assistenten). Ohne Ansichtswechsel. */
+export function attachRun(id, { envLabel = '', settings = null } = {}) {
+  if (active.id === id) return;
+  beginView(id, { envLabel: shortEnv(envLabel), settings });
+  stream(id);
 }
 
 /** Prüft beim Seitenstart, ob noch ein Lauf aktiv ist, und verbindet den Stream neu. */
@@ -96,9 +108,11 @@ function stream(id) {
   startTicker();
   es.addEventListener('log', (e) => {
     lastLogAt = Date.now();
+    const text = JSON.parse(e.data);
     const logEl = $('#log');
-    logEl.textContent += JSON.parse(e.data);
+    logEl.textContent += text;
     logEl.scrollTop = logEl.scrollHeight;
+    emit('run-log', { id, text });
   });
   es.addEventListener('done', async (e) => {
     const info = JSON.parse(e.data);
@@ -186,8 +200,17 @@ export async function showRun(run) {
   } else {
     await showPastRun(run);
   }
-  if (location.hash !== '#/ergebnisse') location.hash = '#/ergebnisse';
+  // Direktlink auf genau diesen Lauf bleibt in der Adresse stehen (teilbar, übersteht F5).
+  if (location.hash !== '#/ergebnisse' && runFromHash(location.hash) !== run.id) location.hash = '#/ergebnisse';
   $('#res-title').focus({ preventScroll: true });
+}
+
+/** Öffnet einen Lauf per Kennung (Adresse `#/ergebnisse/lauf/<id>`, z. B. aus dem Assistenten). */
+export async function openRunById(id) {
+  const r = await api('/api/runs');
+  const run = (r.data.runs || []).find((x) => x.id === id);
+  if (!run) { toast(t('res.notice.runUnknown'), 'error'); return; }
+  await showRun(run);
 }
 
 async function showPastRun(run) {
@@ -327,6 +350,20 @@ function renderFilters(rows) {
 /** Gefilterte Zeilen der aktuellen Ansicht (gleiches Prädikat wie renderGroups). */
 const filteredRows = (rows) => (view.filter === 'all' ? [] : rows.filter((r) => statusKind(r) === view.filter));
 
+/** Hinweistexte zum Neustart-Plan (Historie und Ergebnisansicht gemeinsam). */
+export const rerunHintText = (plan) =>
+  rerunHint(plan).map((h) => (h.plural ? tn(h.key, h.n) : t(h.key, { n: h.n }))).join(' ');
+
+/**
+ * Plan für die gefilterten Tests: Umgebung und Einstellungen aus dem Historien-Eintrag des angezeigten Laufs
+ * (`view.runId` → `state.runs`), die Auswahl aus den gefilterten Zeilen. Kein Eintrag = nicht wiederholbar.
+ */
+function filteredPlan({ tests, projects }) {
+  const run = state.runs.find((r) => r.id === view.runId);
+  if (!run) return { runnable: [], skippedNoSelection: 0, skippedNoEnv: 1, noSettings: 0, blocked: null };
+  return rerunPlan([{ ...run, originalRequest: { tests, projects } }], state.environments);
+}
+
 /** Button „N … Tests erneut starten": nur bei aktivem Filter. */
 function renderRerun(rows) {
   const btn = $('#res-rerun-filtered');
@@ -335,15 +372,17 @@ function renderRerun(rows) {
   if (btn.hidden) return;
   const mixed = req.mixesFirefox;
   const running = !!active.id;
+  const plan = filteredPlan(req);
   btn.textContent = tn(`res.rerun.${view.filter}`, req.tests.length);
-  btn.disabled = mixed || running;
-  btn.title = running ? t('res.rerun.title.running') : mixed ? t('res.rerun.title.mixed') : '';
+  btn.disabled = mixed || running || !plan.request;
+  btn.title = running ? t('res.rerun.title.running') : mixed ? t('res.rerun.title.mixed') : rerunHintText(plan);
 }
 
 async function rerunFiltered() {
-  const { tests, projects, mixesFirefox } = rerunRequestFromRows(filteredRows(view.report?.rows || []));
-  if (!tests.length || mixesFirefox || active.id) return;
-  const res = await startRunRequest({ ...baseRunFields(), tests, projects });
+  const req = rerunRequestFromRows(filteredRows(view.report?.rows || []));
+  const { request } = filteredPlan(req);
+  if (!req.tests.length || req.mixesFirefox || active.id || !request) return;
+  const res = await startRunRequest(request);
   if (!res.ok) toast(res.error, 'error');
 }
 
@@ -465,5 +504,9 @@ export function init() {
   });
   $('#run-capture').addEventListener('click', runCapture);
   on('lang-change', render);
+  // Historie und Umgebungsliste kommen asynchron: Sperre und Hinweis des gefilterten Neustarts nachziehen.
+  const refreshRerun = () => view.runId && renderRerun(view.report?.rows || []);
+  on('history-loaded', refreshRerun);
+  on('env-change', refreshRerun);
   render();
 }

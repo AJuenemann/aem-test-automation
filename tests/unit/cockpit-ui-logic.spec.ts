@@ -369,3 +369,103 @@ test.describe('Cockpit-Logik: Speichern der Standardwerte nur bei Änderungen', 
     expect(L.runDefaultsChanged(null, { ...L.DEFAULT_RUN_DEFAULTS, repeatEach: 0 })).toBe(false);
   });
 });
+
+test.describe('Neustart-Plan (rerunPlan, rerunHint)', { tag: '@unit' }, () => {
+  const ENVS = [
+    { id: 'dev', label: 'DEV (Entwicklung)', env: 'dev', baseUrl: 'https://dev.example' },
+    { id: 'test', label: 'TEST (primär)', env: 'test', baseUrl: 'https://test.example' },
+  ];
+  const T1 = { file: 'a.spec.ts', line: 1, title: 'A' };
+  const T2 = { file: 'a.spec.ts', line: 2, title: 'B' };
+  const SET = (o = {}) => ({ headed: false, slowMo: 0, repeatEach: 1, workers: 1, smokeGate: false, updateSnapshots: false, ...o });
+  const run = (o: Record<string, unknown> = {}) => ({
+    id: 'r', environment: ENVS[0].label, environmentId: 'dev', settings: SET(), originalRequest: { tests: [T1], projects: ['chromium'] }, ...o,
+  });
+
+  test('einheitlich: Umgebung und Einstellungen des Originals, updateSnapshots immer false', () => {
+    const p = L.rerunPlan([run({ settings: SET({ headed: true, slowMo: 500, smokeGate: true, updateSnapshots: true, baselineFrom: 'test' }) })], ENVS);
+    expect(p.blocked).toBeNull();
+    expect(p.request).toMatchObject({
+      environment: ENVS[0], headed: true, slowMo: 500, smokeGate: true, baselineFrom: 'test', workers: 1, updateSnapshots: false,
+    });
+  });
+  test('Zusammenführen: Tests ohne Duplikate, Projekte vereint, grep nur bei genau einem', () => {
+    const a = run({ originalRequest: { tests: [T1], projects: ['chromium'], grep: 'x' } });
+    const b = run({ originalRequest: { tests: [T1, T2], projects: ['smoke'] } });
+    expect(L.rerunPlan([a, b], ENVS).request).toMatchObject({ tests: [T1, T2], projects: ['chromium', 'smoke'], grep: 'x' });
+    const c = run({ originalRequest: { tests: [T2], grep: 'y' } });
+    expect(L.rerunPlan([a, c], ENVS).request.grep).toBeUndefined();
+  });
+  test('uneinheitlich (Umgebung, Modus, Tempo, Smoketest, baselineFrom): mixedProfile ohne Anforderung', () => {
+    const variants = [
+      run({ environment: ENVS[1].label, environmentId: 'test' }),
+      run({ settings: SET({ headed: true }) }),
+      run({ settings: SET({ headed: true, slowMo: 500 }) }),
+      run({ settings: SET({ smokeGate: true }) }),
+      run({ settings: SET({ baselineFrom: 'test' }) }),
+    ];
+    for (const v of variants) {
+      const p = L.rerunPlan([run(), v], ENVS);
+      expect(p.blocked).toBe('mixedProfile');
+      expect(p.request).toBeUndefined();
+    }
+  });
+  test('baselineFrom: fehlt, leer oder gleich der eigenen Umgebung gilt als „keins" (ein Profil)', () => {
+    const p = L.rerunPlan([run(), run({ settings: SET({ baselineFrom: 'dev' }) }), run({ settings: SET({ baselineFrom: '' }) })], ENVS);
+    expect(p.blocked).toBeNull();
+    expect(p.request.baselineFrom).toBeUndefined();
+  });
+  test('ohne Einstellungen: einzeln und mehrfach noSettings, gemischt mixedSettings, nie eine Anforderung', () => {
+    const n = () => run({ settings: undefined });
+    expect(L.rerunPlan([n()], ENVS)).toMatchObject({ blocked: 'noSettings', noSettings: 1 });
+    expect(L.rerunPlan([n(), n()], ENVS)).toMatchObject({ blocked: 'noSettings', noSettings: 2 });
+    expect(L.rerunPlan([n(), run()], ENVS).blocked).toBe('mixedSettings');
+    for (const rs of [[n()], [n(), n()], [n(), run()]]) expect(L.rerunPlan(rs, ENVS).request).toBeUndefined();
+  });
+  test('Umgebung: Kennung vor Label, sonst Label, sonst übersprungen (nie eine andere Umgebung)', () => {
+    expect(L.rerunPlan([run({ environmentId: 'test', environment: 'egal' })], ENVS).request.environment.id).toBe('test');
+    expect(L.rerunPlan([run({ environmentId: undefined, environment: ENVS[1].label })], ENVS).request.environment.id).toBe('test');
+    const gone = L.rerunPlan([run({ environmentId: 'weg', environment: 'Weg' })], ENVS);
+    expect(gone).toMatchObject({ skippedNoEnv: 1, runnable: [] });
+    expect(gone.request).toBeUndefined();
+    // Ohne Umgebungsliste (noch nicht geladen) startet nie etwas.
+    expect(L.rerunPlan([run()], []).request).toBeUndefined();
+  });
+  test('ohne Testauswahl: übersprungen und nicht gezählt', () => {
+    const p = L.rerunPlan([run({ originalRequest: {} }), run()], ENVS);
+    expect(p).toMatchObject({ skippedNoSelection: 1 });
+    expect(p.runnable).toHaveLength(1);
+    expect(p.request).toBeTruthy();
+  });
+  test('Hinweise: Reihenfolge Sperrgrund, ohne Umgebung, ohne Testauswahl', () => {
+    const p = L.rerunPlan([run({ settings: undefined }), run({ environmentId: 'weg', environment: 'Weg' }), run({ originalRequest: {} })], ENVS);
+    expect(L.rerunHint(p).map((h: { key: string }) => h.key)).toEqual(['history.rerun.noSettings', 'history.rerun.noEnv', 'history.rerun.skipped']);
+    expect(L.rerunHint(L.rerunPlan([run()], ENVS))).toEqual([]);
+    expect(L.rerunHint({ blocked: 'mixedProfile' })[0].key).toBe('history.rerun.mixedProfile');
+  });
+  test('Eigenschaft: Zufallsläufe folgen genau den Regeln, Ergebnis hängt nur von Läufen und Umgebungen ab', () => {
+    let seed = 7;
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    for (let i = 0; i < 300; i++) {
+      const runs = Array.from({ length: 1 + rnd(4) }, () => run({
+        environmentId: ['dev', 'test', 'weg'][rnd(3)],
+        environment: 'Weg',
+        settings: rnd(4) === 0 ? undefined : SET({ headed: !!rnd(2), slowMo: [0, 500][rnd(2)], smokeGate: !!rnd(2), updateSnapshots: !!rnd(2), baselineFrom: ['', 'test', 'dev'][rnd(3)] }),
+        originalRequest: rnd(5) === 0 ? {} : { tests: [T1] },
+      }));
+      const p = L.rerunPlan(runs, ENVS);
+      const R = runs.filter((r) => (r.originalRequest as { tests?: unknown[] }).tests && ENVS.some((e) => e.id === r.environmentId));
+      expect(p.runnable).toHaveLength(R.length);
+      const noS = R.filter((r) => !r.settings).length;
+      if (noS) expect(p.blocked).toBe(noS < R.length ? 'mixedSettings' : 'noSettings');
+      if (p.blocked) expect(p.request).toBeUndefined();
+      if (p.request) {
+        expect(p.request.updateSnapshots).toBe(false);
+        expect(p.request.environment.id).toBe(R[0].environmentId);
+        expect(p.request.headed).toBe(!!(R[0].settings as { headed: boolean }).headed);
+      }
+      if (!p.blocked && R.length) expect(p.request).toBeTruthy();
+      expect(L.rerunPlan(runs, ENVS)).toEqual(p);
+    }
+  });
+});

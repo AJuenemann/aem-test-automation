@@ -130,7 +130,8 @@ test.beforeEach(() => { analysisCalls = 0; });
 /** Die regelbasierte Auswertung läuft beim Öffnen von selbst: warten, bis sie fertig ist (Ergebnis, Hinweis oder Fehler). */
 const start = (page: Page) => expect(page.locator('#ana-status')).not.toContainText(/Analyse wird erstellt|Building the analysis/);
 
-async function open(page: Page, hash = '') {
+// Startseite ist der Assistent; diese Tests beginnen im Reiter „Testlauf“.
+async function open(page: Page, hash = '#/testlauf') {
   await page.goto(`${base}/${hash}`);
   await expect(page.locator('.cat-group')).toHaveCount(1);
 }

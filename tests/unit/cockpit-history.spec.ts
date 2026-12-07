@@ -39,3 +39,10 @@ test.describe('Cockpit: Historie', { tag: '@unit' }, () => {
     );
   });
 });
+
+test.describe('Lauf-Kennung der Umgebung', { tag: '@unit' }, () => {
+  test('startRun schreibt die Kennung der Umgebung in meta.json (Quelltext-Prüfung, kein Serverstart)', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('cockpit/server.ts', 'utf8')).toContain('environmentId: req.environment?.id');
+  });
+});

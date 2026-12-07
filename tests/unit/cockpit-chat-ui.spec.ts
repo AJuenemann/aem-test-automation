@@ -1,0 +1,383 @@
+import { test, expect } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+/**
+ * Reiter „Assistent“ im Browser gegen einen kleinen Mock-Server (wie cockpit-ui.spec.ts). Kein AEM, kein echter
+ * Agent, kein echter Lauf.
+ */
+const PUBLIC = path.resolve(process.cwd(), 'cockpit/public');
+const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const ENVS = [{ id: 'dev', label: 'DEV (Entwicklung)', env: 'dev', baseUrl: 'https://dev.example' }];
+const RUN_ID = '33333333-3333-4333-8333-333333333333';
+const PROPOSAL = { id: 'p1', environment: 'dev', files: ['smoke.spec.ts'], projects: ['smoke'], repeatEach: 1, smokeGate: false, preview: 'npx playwright test smoke.spec.ts' };
+
+test.use({ locale: 'de-DE' });
+let server: Server;
+let base = '';
+let chatBodies: Array<Record<string, unknown>> = [];
+let runBodies: Array<Record<string, unknown>> = [];
+let engines = [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, available: true }, { id: 'claude-code', label: 'Claude Code', verified: false, available: false }];
+// Steuerbarer Lauf: Der Strom bleibt offen, der Test schreibt Log-Zeilen und beendet ihn.
+let streamRes: import('node:http').ServerResponse | null = null;
+let logSoFar = '';
+let activeId: string | null = null;
+let runsMeta: Array<Record<string, unknown>> = [];
+let cancelPosts = 0;
+let sessionExists = true;
+let failAuto = 0; // so viele Auswertungszüge scheitern
+const pushLog = (text: string) => {
+  logSoFar += text;
+  streamRes?.write(`event: log\ndata: ${JSON.stringify(text)}\n\n`);
+};
+const endRun = (status: string) => {
+  activeId = null;
+  runsMeta = [{ id: RUN_ID, status, startedAt: new Date().toISOString() }];
+  streamRes?.end(`event: done\ndata: ${JSON.stringify({ status })}\n\n`);
+  streamRes = null;
+};
+const autoTurns = () => chatBodies.filter((b) => b.kind === 'auto');
+const LOG_START = [
+  'Running 3 tests using 1 worker', '',
+  '[1/3] [smoke] › tests/smoke.spec.ts:1:1 › Smoketest › Sites lädt @smoke  ✓ 1.0s',
+  '[2/3] [chromium] › tests/integration/ldap.spec.ts:2:2 › Integration › LDAP-Import @integration  – übersprungen 0.1s',
+  '    Grund: LDAP ist auf DEV nicht angebunden',
+  '[3/3] [smoke] › tests/smoke.spec.ts:3:3 › Smoketest › Tools lädt @smoke',
+].join('\n');
+
+const body = async (req: import('node:http').IncomingMessage) => {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+};
+
+test.beforeAll(async () => {
+  server = createServer(async (req, res) => {
+    const url = new URL(req.url || '/', 'http://x');
+    const json = (data: unknown, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    switch (url.pathname) {
+      case '/api/tests': return json({ groups: [] });
+      case '/api/environments': return json({ environments: ENVS, serverStartId: 'srv' });
+      case '/api/runs': return json({ runs: runsMeta, totalSizeBytes: 0 });
+      case '/api/status': return json(activeId ? { activeRunId: activeId, environment: 'DEV (Entwicklung)', startedAt: new Date().toISOString() } : {});
+      case '/api/chat/session/sess-1': return json({ exists: sessionExists });
+      case `/api/run/${RUN_ID}/cancel`: cancelPosts++; return json({ cancelled: true });
+      case '/api/settings/analysis': return json({ configured: false, skipped: true });
+      case '/api/chat/engines': return json({ engines });
+      case '/api/chat/reset': return json({ ok: true });
+      case '/api/chat': {
+        const b = await body(req);
+        chatBodies.push(b);
+        if (String(b.message).includes('besetzt')) return json({ error: 'busy', code: 'chat.busy' }, 409);
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+        res.write(`${JSON.stringify({ type: 'session', sessionId: 'sess-1' })}\n`);
+        if (b.kind === 'auto' && failAuto > 0) {
+          failAuto--;
+          return res.end(`${JSON.stringify({ type: 'error', error: 'x', code: 'chat.dirMissing' })}\n`);
+        }
+        if (b.kind === 'auto') return res.end(`${JSON.stringify({ type: 'chunk', text: 'Auswertung: Ein Test wurde übersprungen, weil LDAP fehlt.' })}\n${JSON.stringify({ type: 'done', proposals: [], savedId: 'saved-1' })}\n`);
+        if (String(b.message).includes('Was war im letzten Lauf')) {
+          const savedTo = { runId: RUN_ID, startedAt: '2026-12-05T08:00:00.000Z', environment: 'DEV (Entwicklung)' };
+          return res.end(`${JSON.stringify({ type: 'chunk', text: 'Neu ausgewertet: 2 Fehler.' })}\n${JSON.stringify({ type: 'done', proposals: [], savedId: 'n1', savedTo })}\n`);
+        }
+        if (String(b.message).includes('Nochmal letzter Lauf')) {
+          const ref = { runId: RUN_ID, startedAt: '2026-12-05T08:00:00.000Z', environment: 'DEV (Entwicklung)',
+            entry: { id: 's1', createdAt: '2026-12-05T09:00:00.000Z', service: 'Assistent (Kiro CLI)', text: 'Gespeicherter **Befund**' } };
+          return res.end(`${JSON.stringify({ type: 'chunk', text: 'Es gibt schon eine Auswertung.' })}\n${JSON.stringify({ type: 'done', proposals: [], savedRefs: [ref] })}\n`);
+        }
+        if (String(b.message).includes('Vergleiche')) {
+          return res.end(`${JSON.stringify({ type: 'chunk', text: 'Vergleich.' })}\n${JSON.stringify({ type: 'done', proposals: [], notSaved: 'multiple' })}\n`);
+        }
+        if (String(b.message).includes('Direkt')) {
+          // Direktstart durch den Server: Vorschlag kommt sofort mit Lauf-ID.
+          activeId = RUN_ID;
+          res.write(`${JSON.stringify({ type: 'proposal', proposal: { ...PROPOSAL, runId: RUN_ID } })}\n`);
+          return res.end(`${JSON.stringify({ type: 'chunk', text: 'Der Smoketest läuft.' })}\n${JSON.stringify({ type: 'done', proposals: [{ ...PROPOSAL, runId: RUN_ID }] })}\n`);
+        }
+        res.write(`${JSON.stringify({ type: 'tool', text: '[tool] Running: @aem-test-automation/list_runs\n[tool] status: Completed\n' })}\n`);
+        await new Promise((r) => setTimeout(r, 50));
+        res.write(`${JSON.stringify({ type: 'chunk', text: 'Der letzte Lauf war **grün**.\n<img src=x onerror=alert(1)>' })}\n`);
+        res.end(`${JSON.stringify({ type: 'done', proposals: String(b.message).includes('Smoke') ? [PROPOSAL] : [] })}\n`);
+        return;
+      }
+      case '/api/run': runBodies.push(await body(req)); activeId = RUN_ID; return json({ id: RUN_ID });
+      case `/api/run/${RUN_ID}/stream`:
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        // Wie der echte Server: Rückstand zuerst, danach live.
+        res.write(`event: log\ndata: ${JSON.stringify(logSoFar)}\n\n`);
+        streamRes = res;
+        return;
+      case `/api/run/${RUN_ID}/analysis`:
+        return json({ failed: 1, groups: [{ classId: 'layout', items: [{ title: 'Tools lädt', key: 'smoke.spec.ts|Tools lädt|smoke|', visual: true, attachments: { expected: 'e.png', actual: 'a.png' } }] }] });
+      case `/api/run/${RUN_ID}/report`: return json({ summary: { total: 0, passed: 0, failed: 0, skipped: 0, flaky: 0, durationMs: 0 }, rows: [] });
+      default: {
+        if (url.pathname.startsWith('/api/')) return json({});
+        const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+        const abs = path.resolve(PUBLIC, rel);
+        if (!abs.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
+        try {
+          const data = await fs.readFile(abs);
+          res.writeHead(200, { 'content-type': MIME[path.extname(abs)] || 'application/octet-stream' });
+          return res.end(data);
+        } catch { res.writeHead(404); return res.end(); }
+      }
+    }
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const addr = server.address();
+  base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+});
+test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
+test.beforeEach(() => {
+  chatBodies = []; runBodies = []; streamRes?.end(); streamRes = null; logSoFar = ''; activeId = null; runsMeta = []; cancelPosts = 0; sessionExists = true; failAuto = 0;
+  engines = [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, available: true }, { id: 'claude-code', label: 'Claude Code', verified: false, available: false }];
+});
+
+test.describe('Cockpit: Reiter Assistent', { tag: '@unit', annotation: { type: '_describe-en', description: 'Cockpit: Assistant tab' } }, () => {
+  test('Assistent ist der erste Reiter und die Startseite ohne Hash', async ({ page }) => {
+    await page.goto(`${base}/`);
+    await expect(page.getByRole('tab').first()).toHaveText('Assistent');
+    await expect(page.getByRole('tab', { name: 'Assistent' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#tab-assistent')).toBeVisible();
+    await expect(page).toHaveTitle('Assistent · AEM Test-Cockpit');
+  });
+
+  test('Reiter in der Kopfleiste, Agentenwahl mit nicht installiertem Programm gesperrt', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    const tab = page.getByRole('tab', { name: 'Assistent' });
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#tab-assistent')).toBeVisible();
+    await expect(page.locator('#chat-engine option[value="kiro-cli"]')).toHaveText('Kiro CLI');
+    await expect(page.locator('#chat-engine option[value="claude-code"]')).toBeDisabled();
+    await expect(page.locator('#chat-notice')).toContainText('Kiro CLI');
+    // Pfeiltasten wandern weiter durch alle Reiter.
+    await page.getByRole('tab', { name: 'Ergebnisse' }).click();
+    await page.getByRole('tab', { name: 'Ergebnisse' }).press('ArrowRight');
+    await expect(page).toHaveURL(/#\/assistent$/);
+  });
+
+  test('Frage senden: Antwort erscheint als Markdown ohne HTML, Werkzeug als Zeile, Gespräch wird fortgesetzt', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    await page.locator('#chat-input').fill('Was ist passiert?');
+    await page.locator('#chat-input').press('Enter');
+    const agent = page.locator('.chat-agent').last();
+    await expect(agent.locator('.md strong')).toHaveText('grün');
+    await expect(agent.locator('img')).toHaveCount(0);
+    await expect(agent.locator('.chat-tool')).toHaveText('Werkzeug list_runs genutzt');
+    expect(chatBodies[0]).toMatchObject({ engine: 'kiro-cli', message: 'Was ist passiert?', lang: 'de', sessionId: null });
+    await expect(page.locator('#chat-send')).toBeEnabled();
+    await page.locator('#chat-input').fill('Und weiter?');
+    await page.locator('#chat-send').click();
+    await expect(page.locator('.chat-agent')).toHaveCount(2);
+    expect(chatBodies[1]).toMatchObject({ sessionId: 'sess-1' });
+  });
+
+  test('Vorschlag startet erst per Klick, mit sicheren Werten, und der Reiter bleibt offen', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    await page.getByRole('button', { name: 'Schlage einen Smoketest auf DEV vor.' }).click();
+    const card = page.locator('.chat-proposal');
+    await expect(card).toContainText('DEV (Entwicklung)');
+    await expect(card).toContainText('smoke.spec.ts');
+    expect(runBodies).toEqual([]);
+    await card.getByRole('button', { name: 'Lauf starten' }).click();
+    await expect(page.locator('.chat-run')).toBeVisible();
+    await expect(page).toHaveURL(/#\/assistent$/);
+    expect(runBodies).toHaveLength(1);
+    expect(runBodies[0]).toMatchObject({
+      environment: ENVS[0], files: ['smoke.spec.ts'], projects: ['smoke'], updateSnapshots: false, headed: false, workers: 1,
+    });
+  });
+
+  test('Fehler des Servers erscheint verständlich, ohne Programm ist das Eingabefeld gesperrt', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    await page.locator('#chat-input').fill('besetzt');
+    await page.locator('#chat-send').click();
+    await expect(page.locator('.chat-error')).toHaveText('Der Assistent beantwortet gerade eine andere Nachricht.');
+
+    engines = [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, available: false }];
+    await page.goto(`${base}/?x=1#/assistent`);
+    await expect(page.locator('#chat-notice')).toContainText('Kein Agenten-Programm gefunden');
+    await expect(page.locator('#chat-input')).toBeDisabled();
+  });
+
+  /** Startet über den Vorschlag „Smoketest auf DEV“ und wartet auf den verbundenen Strom. */
+  async function startViaProposal(page: import('@playwright/test').Page) {
+    await page.goto(`${base}/#/assistent`);
+    await page.getByRole('button', { name: 'Schlage einen Smoketest auf DEV vor.' }).click();
+    await page.locator('.chat-proposal').getByRole('button', { name: 'Lauf starten' }).click();
+    await expect.poll(() => streamRes !== null).toBe(true);
+  }
+
+  test('Fortschritt live im Reiter: Zähler, laufender Test, Grund in der Liste, danach genau eine Auswertung', async ({ page }) => {
+    await startViaProposal(page);
+    pushLog(LOG_START);
+    const card = page.locator('.chat-run');
+    await expect(card).toContainText('2 von 3 Tests fertig');
+    await expect(card).toContainText('Läuft gerade: Tools lädt');
+    await expect(card).toContainText('1 bestanden · 0 fehlgeschlagen · 1 übersprungen (Gründe in der Liste)');
+    await expect(card.locator('progress')).toHaveAttribute('value', '2');
+    // Zwischen zwei Tests bleibt die Zeile stehen (zuletzt gestarteter Test), statt kurz zu verschwinden.
+    pushLog('  ✓ 1.0s\n');
+    await expect(card).toContainText('3 von 3 Tests fertig');
+    await expect(card).toContainText('Läuft gerade: Tools lädt');
+    await card.locator('summary').click();
+    await expect(card.locator('.chat-run-list')).toContainText('Grund: LDAP ist auf DEV nicht angebunden');
+    await expect(page).toHaveURL(/#\/assistent$/);
+    expect(autoTurns()).toHaveLength(0);
+
+    pushLog('\n✓ Lauf passed nach 3.0s\n');
+    endRun('passed');
+    await expect(card.locator('.chat-run-status')).toHaveText('bestanden');
+    await expect.poll(() => autoTurns().length).toBe(1);
+    expect(String(autoTurns()[0].message)).toContain(RUN_ID);
+    await expect(page.locator('.chat-note')).toHaveText('Auswertung des Laufs');
+    await expect(page.locator('.chat-agent').last()).toContainText('Auswertung: Ein Test wurde übersprungen');
+    // Die Auswertung wird mit der Lauf-ID geschickt und am Lauf gespeichert.
+    expect(autoTurns()[0].runId).toBe(RUN_ID);
+    await expect(card.locator('.chat-run-saved')).toHaveText('Auswertung am Lauf gespeichert (Fehleranalyse, Historie, Bericht).');
+    await expect(card.getByRole('link', { name: 'Gespeicherte Auswertung' })).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN_ID}`);
+    // Aufklapp-Zustand bleibt nach dem Ende, und es folgt keine zweite Auswertung.
+    await expect(page.locator('.chat-run-list')).toHaveAttribute('open', '');
+    await page.waitForTimeout(300);
+    expect(autoTurns()).toHaveLength(1);
+    await expect(page).toHaveURL(/#\/assistent$/);
+  });
+
+  test('Abbrechen: ruft den Abbruch auf, zeigt den festen Hinweis mit Zahl und fragt den Agenten nicht', async ({ page }) => {
+    await startViaProposal(page);
+    pushLog(LOG_START);
+    await expect(page.locator('.chat-run')).toContainText('2 von 3 Tests fertig');
+    await page.getByRole('button', { name: 'Lauf abbrechen' }).click();
+    await expect.poll(() => cancelPosts).toBe(1);
+    pushLog('  ⊘ abgebrochen 0.5s\n');
+    endRun('cancelled');
+    await expect(page.locator('.chat-run-note')).toHaveText(
+      'Der Lauf wurde abgebrochen. Deshalb gibt es keinen vollständigen Bericht und keine Auswertung. Bis zum Abbruch fertig: 3 von 3 Tests (siehe Liste).',
+    );
+    await page.waitForTimeout(300);
+    expect(autoTurns()).toHaveLength(0);
+    expect(chatBodies).toHaveLength(1);
+  });
+
+  test('Direktstart: Ein Vorschlag mit Lauf-ID zeigt sofort den Fortschritt, ohne Klick', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    await page.locator('#chat-input').fill('Direkt den Smoketest auf DEV laufen lassen');
+    await page.locator('#chat-input').press('Enter');
+    await expect(page.locator('.chat-run')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Lauf starten' })).toHaveCount(0);
+    await expect.poll(() => streamRes !== null).toBe(true);
+    pushLog(LOG_START);
+    await expect(page.locator('.chat-run')).toContainText('2 von 3 Tests fertig');
+    expect(runBodies).toEqual([]); // gestartet hat der Server, nicht der Browser
+  });
+
+  test('Neuladen während des Laufs: Gespräch und Fortschritt bleiben, die Auswertung kommt danach genau einmal', async ({ page }) => {
+    await startViaProposal(page);
+    pushLog(LOG_START);
+    await expect(page.locator('.chat-run')).toContainText('2 von 3 Tests fertig');
+    streamRes = null;
+    await page.reload();
+    await expect(page.locator('.chat-user')).toHaveText(/Schlage einen Smoketest auf DEV vor\./);
+    await expect.poll(() => streamRes !== null).toBe(true);
+    await expect(page.locator('.chat-run')).toContainText('2 von 3 Tests fertig');
+    pushLog('  ✘ 2.0s\n\n✘ Lauf failed nach 3.0s\n');
+    endRun('failed');
+    await expect.poll(() => autoTurns().length).toBe(1);
+    await expect(page.locator('.chat-run-status')).toHaveText('fehlgeschlagen');
+    await page.reload();
+    await expect(page.locator('.chat-agent').last()).toContainText('Auswertung');
+    await page.waitForTimeout(400);
+    expect(autoTurns()).toHaveLength(1);
+  });
+
+  test('Neuladen: Ein inzwischen abgebrochener Lauf zeigt den Hinweis, eine unbekannte Sitzung beginnt neu', async ({ page }) => {
+    await startViaProposal(page);
+    pushLog(LOG_START);
+    await expect(page.locator('.chat-run')).toContainText('2 von 3 Tests fertig');
+    // Während die Seite weg ist, endet der Lauf mit Abbruch.
+    activeId = null;
+    runsMeta = [{ id: RUN_ID, status: 'cancelled' }];
+    streamRes = null;
+    await page.reload();
+    await expect(page.locator('.chat-run-note')).toContainText('Der Lauf wurde abgebrochen.');
+    await page.waitForTimeout(300);
+    expect(autoTurns()).toHaveLength(0);
+
+    sessionExists = false;
+    await page.reload();
+    await expect(page.locator('.chat-note')).toHaveText('Das Cockpit wurde neu gestartet. Das Gespräch beginnt neu.');
+    await expect(page.locator('.chat-user')).toHaveCount(0);
+  });
+
+  test('Auswertung: deutliche Anzeige während der Auswertung, bei Fehler Hinweis und „Auswertung erneut anfordern“', async ({ page }) => {
+    failAuto = 1;
+    await startViaProposal(page);
+    pushLog(`${LOG_START}  ✓ 1.0s\n\n✓ Lauf passed nach 3.0s\n`);
+    endRun('passed');
+    await expect.poll(() => autoTurns().length).toBe(1);
+    const box = page.locator('.chat-run-eval');
+    await expect(box).toContainText('Die Auswertung ist fehlgeschlagen.');
+    await expect(page.locator('.chat-error')).toHaveText('Der Arbeitsordner des Gesprächs fehlt. Bitte erneut versuchen.');
+    await box.getByRole('button', { name: 'Auswertung erneut anfordern' }).click();
+    await expect.poll(() => autoTurns().length).toBe(2);
+    await expect(page.locator('.chat-agent').last()).toContainText('Auswertung: Ein Test wurde übersprungen');
+    await expect(page.locator('.chat-run-eval')).toHaveCount(0);
+  });
+
+  test('Direktlinks: Laufkarte öffnet Ergebnisse und Analyse dieses Laufs im neuen Tab, Bildvergleich je fehlgeschlagenem Test', async ({ page }) => {
+    await startViaProposal(page);
+    pushLog(`${LOG_START}  ✘ 2.0s\n\n✘ Lauf failed nach 3.0s\n`);
+    endRun('failed');
+    const card = page.locator('.chat-run');
+    await expect(card.locator('.chat-run-status')).toHaveText('fehlgeschlagen');
+    const results = card.getByRole('link', { name: 'Ergebnisse dieses Laufs' });
+    await expect(results).toHaveAttribute('href', `#/ergebnisse/lauf/${RUN_ID}`);
+    await expect(results).toHaveAttribute('target', '_blank');
+    await expect(card.getByRole('link', { name: 'Fehleranalyse mit Bildvergleich' })).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN_ID}`);
+    await card.locator('summary').click();
+    const cmp = card.locator('.chat-run-list').getByRole('link', { name: 'Bildvergleich' });
+    await expect(cmp).toHaveCount(1);
+    await expect(cmp).toHaveAttribute('href', `#/ergebnisse/vergleich/${RUN_ID}?item=${encodeURIComponent('smoke.spec.ts|Tools lädt|smoke|')}`);
+    await expect(page).toHaveURL(/#\/assistent$/);
+  });
+
+  test('Adresse #/ergebnisse/lauf/<id> zeigt genau diesen Lauf, unbekannter Lauf meldet sich', async ({ page }) => {
+    runsMeta = [{ id: RUN_ID, status: 'passed', startedAt: new Date().toISOString(), environment: 'DEV (Entwicklung)' }];
+    await page.goto(`${base}/#/ergebnisse/lauf/${RUN_ID}`);
+    await expect(page.locator('#tab-ergebnisse')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Ergebnisse' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(new RegExp(`#/ergebnisse/lauf/${RUN_ID}$`));
+    runsMeta = [];
+    await page.goto(`${base}/#/ergebnisse/lauf/99999999-9999-4999-8999-999999999999`);
+    await expect(page.locator('#toast')).toHaveText('Diesen Lauf gibt es nicht mehr.');
+  });
+
+  test('Eigene Frage: neue Auswertung zeigt „am Lauf gespeichert“, vorhandene wird angezeigt und lässt sich erneut auswerten', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    const ask = async (text: string) => {
+      await page.locator('#chat-input').fill(text);
+      await page.locator('#chat-input').press('Enter');
+      await expect(page.locator('#chat-send')).toBeEnabled();
+    };
+    await ask('Was war im letzten Lauf?');
+    const saved = page.locator('.chat-agent').last().locator('.chat-saved');
+    await expect(saved).toContainText('Am Lauf gespeichert');
+    await expect(saved).toContainText('DEV');
+    await expect(saved.getByRole('link', { name: 'In der Fehleranalyse öffnen' })).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN_ID}`);
+
+    await ask('Nochmal letzter Lauf, was war da?');
+    const ref = page.locator('.chat-agent').last().locator('.chat-saved-ref');
+    await expect(ref.locator('summary')).toContainText('Gespeicherte Auswertung vom');
+    await expect(ref.locator('summary')).toContainText('Assistent (Kiro CLI)');
+    await ref.locator('summary').click();
+    await expect(ref.locator('.md strong')).toHaveText('Befund');
+    await ref.getByRole('button', { name: 'Erneut auswerten' }).click();
+    await expect.poll(() => autoTurns().length).toBe(1);
+    expect(autoTurns()[0]).toMatchObject({ runId: RUN_ID, kind: 'auto' });
+    expect(String(autoTurns()[0].message)).toContain('Ignoriere gespeicherte Auswertungen');
+    await expect(page.locator('.chat-note').last()).toHaveText('Neue Auswertung');
+
+    await ask('Vergleiche die letzten zwei Läufe');
+    await expect(page.locator('.chat-agent').last().locator('.chat-saved')).toHaveText('Nicht gespeichert: Die Antwort betrifft mehrere Läufe.');
+  });
+});

@@ -14,14 +14,14 @@ import { createServer, request as httpRequest, IncomingMessage, ServerResponse }
 import { request as httpsRequest } from 'node:https';
 import { createInterface } from 'node:readline';
 import { spawn, execFile, ChildProcess } from 'node:child_process';
-import { homedir, platform } from 'node:os';
+import { homedir, platform, tmpdir } from 'node:os';
 import { promises as fs, createReadStream, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 import { parseCatalog, TestCatalog, CategoryDef } from './catalog.js';
-import { buildRun, RunRequest } from './runArgs.js';
+import { buildRun, RunRequest, type EnvironmentPreset } from './runArgs.js';
 import { buildReportView, detectBlocker, detectBlockerInfo, BlockerInfo, ReportView } from './report.js';
 import { analyzeRun, loadRules } from './analysis/run.js';
 import { analysisKey } from './analysis/rules.js';
@@ -36,6 +36,7 @@ import {
 } from './settings.js';
 import { sortRunsNewestFirst, runSettingsFrom, RunMeta } from './history.js';
 import { isAllowedCleanupPath, selectTestPages } from './cleanup.js';
+import { ChatError, ChatSessions, ENGINES, decideStart, engineById, readOutcome, runTurn, type ChatSession, type RunProposal, type TurnKind } from './agent/chat.js';
 import { listeningPids, processInfo, isOwnCockpit, terminate, shortCommand, unreachableMessage, PF_ANCHOR_FILE, type ProcessInfo } from './portguard.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -132,6 +133,12 @@ async function readAemAccess(envId?: string): Promise<AemAccess> {
     throw new CodedError('access.incomplete', 'AEM-Zugang unvollständig (.env: AEM_BASE_URL/AEM_USER/AEM_PASSWORD).');
   }
   return { baseUrl, playgrounds, user: env.AEM_USER, password: env.AEM_PASSWORD };
+}
+
+/** Presets aus environments.json (Direktstart des Assistenten: nur die Kennung kommt vom Agenten). */
+async function readPresets(): Promise<EnvironmentPreset[]> {
+  const raw = JSON.parse(await fs.readFile(path.join(__dirname, 'environments.json'), 'utf-8')) as { environments: EnvironmentPreset[] };
+  return raw.environments ?? [];
 }
 
 /** Alle Umgebungen aus environments.json (Aufräum-Task durchsucht jede). */
@@ -502,6 +509,7 @@ async function startRun(req: RunRequest): Promise<{ id: string; uiMode?: boolean
     id,
     startedAt: new Date().toISOString(),
     environment: req.environment?.label,
+    environmentId: req.environment?.id,
     selection,
     status: 'running',
     originalRequest: {
@@ -701,6 +709,72 @@ async function presetOf(presetId: string): Promise<{ imageFiles?: boolean } | un
   } catch {
     return undefined;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Chat-Tab: Agenten-Programm mit den MCP-Werkzeugen (cockpit/agent/chat.ts). Je Gespräch ein eigener Arbeitsordner.
+// ---------------------------------------------------------------------------
+// Eigener Ordner je Cockpit (Port): Ein zweites Cockpit räumt beim Start nur seine eigenen Gespräche weg.
+const chats = new ChatSessions((sessionId) => ({
+  command: path.join(SUITE_ROOT, 'node_modules', '.bin', 'tsx'),
+  args: [path.join(__dirname, 'agent', 'mcp.ts')],
+  env: { AEM_AGENT_WRITE: 'propose', AEM_CHAT_SESSION: sessionId, COCKPIT_PORT: String(PORT) },
+}), path.join(tmpdir(), `aem-cockpit-chat-${PORT}`));
+// Reste früherer Starts (Prozess hart beendet) beim Start entfernen: Gespräche überleben keinen Neustart.
+void fs.rm(chats.root, { recursive: true, force: true }).catch(() => undefined);
+const CHAT_TIMEOUT_MS = 240_000;
+const CHAT_MAX_MESSAGE = 4000;
+
+/**
+ * Legt die Auswertung des Assistenten am Lauf ab (`analysis-ai.json`, wie die KI-Analyse). Nur für einen bestehenden,
+ * beendeten Lauf und eine nicht leere Antwort. Liefert die Kennung des Eintrags oder undefined.
+ */
+async function saveChatEvaluation(runId: string, answer: string, engineLabel: string, engineId: string, lang: 'de' | 'en'): Promise<string | undefined> {
+  const text = answer.trim().slice(0, 20_000);
+  if (!RUN_ID.test(runId) || !text) return undefined;
+  const runDir = path.join(RUNS_DIR, runId);
+  if (!existsSync(path.join(runDir, 'meta.json')) || (activeRun && !activeRun.finished && activeRun.id === runId)) return undefined;
+  try {
+    const view = await readReportView(runId);
+    const analysis = view ? await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs) : { failed: 0, groups: [] };
+    const { entry } = await appendSaved(runDir, {
+      createdAt: new Date().toISOString(),
+      lang,
+      provider: 'assistant',
+      preset: `assistant-${engineId}`,
+      service: lang === 'en' ? `Assistant (${engineLabel})` : `Assistent (${engineLabel})`,
+      model: '',
+      images: 0,
+      failed: analysis.failed,
+      groups: Object.fromEntries(analysis.groups.map((g) => [g.classId, g.items.length])),
+      text,
+    });
+    return entry.id;
+  } catch (err) {
+    console.error('[chat] Auswertung nicht gespeichert:', (err as Error).message);
+    return undefined;
+  }
+}
+
+/** Startzeit und Umgebung eines Laufs für die Anzeige im Assistenten. */
+async function runLabel(runId: string): Promise<{ startedAt?: string; environment?: string }> {
+  try {
+    const meta = JSON.parse(await fs.readFile(path.join(RUNS_DIR, runId, 'meta.json'), 'utf-8')) as RunMeta;
+    return { startedAt: meta.startedAt, environment: meta.environment };
+  } catch {
+    return {};
+  }
+}
+
+/** Liegt ein Programm im PATH? (ohne Shell) */
+async function onPath(command: string): Promise<boolean> {
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    try {
+      await fs.access(path.join(dir, command), 1 /* X_OK */);
+      return true;
+    } catch { /* weiter */ }
+  }
+  return false;
 }
 
 /** Höchstens eine KI-Anfrage zugleich: schützt vor versehentlich vielen, kostenpflichtigen Aufrufen. */
@@ -1082,6 +1156,135 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     }
   }
 
+  // ---- Chat-Tab ----
+  if (pathname === '/api/chat/engines' && req.method === 'GET') {
+    const engines = await Promise.all(ENGINES.map(async (e) => ({ id: e.id, label: e.label, verified: e.verified, available: await onPath(e.command) })));
+    return sendJson(res, 200, { engines });
+  }
+
+  // Vom MCP-Server (Vorschlagsmodus): ein vorgeschlagener Lauf. Das Cockpit entscheidet per `decideStart`, ob es ihn
+  // direkt startet (ausdrückliche Bitte in einem Zug des Menschen), sonst startet ihn der Mensch per Schaltfläche.
+  if (pathname === '/api/chat/proposals' && req.method === 'POST') {
+    if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+    let proposal: RunProposal;
+    let session: ChatSession | undefined;
+    try {
+      const body = await readJsonBody<{ sessionId?: string; proposal?: unknown }>(req);
+      session = chats.get(String(body.sessionId ?? ''));
+      proposal = chats.addProposal(String(body.sessionId ?? ''), body.proposal);
+    } catch (err) {
+      return sendJson(res, 400, { error: (err as Error).message, code: 'chat.proposalInvalid' });
+    }
+    const turn = session?.turn;
+    const start = decideStart({
+      explicit: proposal.explicit, kind: turn?.kind, startedThisTurn: turn?.started ?? false, runActive: !!activeRun && !activeRun.finished,
+    });
+    if (start && turn) {
+      try {
+        const preset = (await readPresets()).find((e) => e.id === proposal.environment);
+        if (!preset) throw new Error(`Unbekannte Umgebung "${proposal.environment}".`);
+        const grepError = validateGrep(proposal.grep);
+        if (grepError) throw new Error(`Ungültiger Filter: ${grepError}`);
+        turn.started = true;
+        // Feste Werte wie im Reiter: unsichtbar, keine Baselines, ein Worker.
+        const { id } = await startRun({
+          environment: preset, files: proposal.files.length ? proposal.files : undefined, tests: proposal.tests, projects: proposal.projects, grep: proposal.grep,
+          repeatEach: proposal.repeatEach, smokeGate: proposal.smokeGate, headed: false, slowMo: 0, workers: 1, updateSnapshots: false,
+        });
+        proposal.runId = id;
+      } catch (err) {
+        proposal.startError = (err as Error).message;
+      }
+    } else if (proposal.explicit && turn && (turn.started || (activeRun && !activeRun.finished))) {
+      proposal.startError = turn.started ? 'In diesem Zug wurde schon ein Lauf gestartet.' : 'Es läuft bereits ein Lauf.';
+    }
+    turn?.send({ type: 'proposal', proposal });
+    return sendJson(res, 200, { id: proposal.id, started: !!proposal.runId, runId: proposal.runId, startError: proposal.startError });
+  }
+
+  // Vom MCP-Server: Der Agent hat einen Lauf gelesen (Bericht, Analyse, gespeicherte Auswertungen). Nur während eines Zugs.
+  if (pathname === '/api/chat/reads' && req.method === 'POST') {
+    if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+    const body = await readJsonBody<{ sessionId?: string; read?: { kind?: string; runId?: string; savedIds?: unknown } }>(req);
+    const turn = chats.get(String(body.sessionId ?? ''))?.turn;
+    const r = body.read ?? {};
+    if (turn && ['report', 'analysis', 'saved'].includes(String(r.kind)) && RUN_ID.test(String(r.runId ?? '')) && turn.reads.length < 100) {
+      const savedIds = Array.isArray(r.savedIds) ? r.savedIds.filter((x): x is string => typeof x === 'string').slice(0, 3) : [];
+      turn.reads.push({ kind: String(r.kind), runId: String(r.runId).toLowerCase(), savedIds });
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // Gibt es das Gespräch noch? (Nach einem Neustart des Cockpits nicht.)
+  const chatSessionMatch = pathname.match(/^\/api\/chat\/session\/([0-9a-f-]{36})$/i);
+  if (chatSessionMatch && req.method === 'GET') {
+    return sendJson(res, 200, { exists: !!chats.get(chatSessionMatch[1]) });
+  }
+
+  if (pathname === '/api/chat/reset' && req.method === 'POST') {
+    if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+    const { sessionId } = await readJsonBody<{ sessionId?: string }>(req);
+    if (sessionId && !chats.busy) await chats.remove(sessionId);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // Eine Nachricht. Antwort als NDJSON-Strom: session, chunk…, done (mit neuen Vorschlägen) oder error.
+  if (pathname === '/api/chat' && req.method === 'POST') {
+    if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+    const body = await readJsonBody<{ sessionId?: string; engine?: string; message?: string; lang?: string; kind?: string; runId?: string }>(req);
+    // Standard: vom Menschen. `auto` = Auswertung, die das Cockpit nach einem Lauf selbst schickt.
+    const kind: TurnKind = body.kind === 'auto' ? 'auto' : 'human';
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    if (!message || message.length > CHAT_MAX_MESSAGE) {
+      return sendJson(res, 400, { error: `Die Nachricht ist leer oder länger als ${CHAT_MAX_MESSAGE} Zeichen.`, code: 'chat.messageInvalid', params: { max: String(CHAT_MAX_MESSAGE) } });
+    }
+    if (chats.busy) return sendJson(res, 409, { error: 'Der Agent beantwortet gerade eine andere Nachricht.', code: 'chat.busy' });
+    const lang = body.lang === 'en' ? 'en' : 'de';
+    let session = body.sessionId ? chats.get(body.sessionId) : undefined;
+    if (!session) {
+      const engine = engineById(String(body.engine ?? ''));
+      if (!engine) return sendJson(res, 400, { error: 'Unbekannter Agent.', code: 'chat.engineUnknown' });
+      session = await chats.create(engine, lang);
+    }
+    chats.busy = true;
+    res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    const send = (obj: unknown) => { if (!res.writableEnded) res.write(`${JSON.stringify(obj)}\n`); };
+    send({ type: 'session', sessionId: session.id, engine: session.engine.id });
+    const abort = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+    const known = new Set(session.proposals.map((p) => p.id));
+    session.turn = { kind, started: false, send, reads: [] };
+    try {
+      await chats.prepare(session);
+      const answer = await runTurn(session, message, { timeoutMs: CHAT_TIMEOUT_MS, signal: abort.signal, onChunk: (text) => send({ type: 'chunk', text }), onTool: (text) => send({ type: 'tool', text }) });
+      // Auswertungen dauerhaft am Lauf ablegen, wie eine KI-Analyse (Fehleranalyse, Historie, Bericht):
+      // automatisch nach einem Lauf (`runId` vom Cockpit) oder wenn der Agent genau einen Lauf neu ausgewertet hat.
+      const outcome = readOutcome(session.turn.reads);
+      const target = kind === 'auto' && body.runId ? body.runId : outcome.saveTo;
+      const saved = target ? await saveChatEvaluation(target, answer, session.engine.label, session.engine.id, lang) : undefined;
+      // Vorhandene Auswertungen, auf die der Agent verweist: das Cockpit zeigt die neueste mit „Erneut auswerten“.
+      const savedRefs = [];
+      for (const runId of outcome.refs.slice(0, 3)) {
+        const [entry] = await readSaved(path.join(RUNS_DIR, runId));
+        if (entry) savedRefs.push({ runId, ...(await runLabel(runId)), entry: { id: entry.id, createdAt: entry.createdAt, service: entry.service, text: entry.text } });
+      }
+      send({
+        type: 'done', proposals: session.proposals.filter((p) => !known.has(p.id)),
+        ...(saved ? { savedId: saved, savedTo: { runId: target, ...(await runLabel(target as string)) } } : {}),
+        ...(savedRefs.length ? { savedRefs } : {}),
+        ...(outcome.multiple && kind === 'human' ? { notSaved: 'multiple' } : {}),
+      });
+    } catch (err) {
+      const e = err instanceof ChatError ? err : new ChatError('chat.failed', (err as Error).message, { message: (err as Error).message });
+      send({ type: 'error', error: e.message, code: e.code, params: e.params, proposals: session.proposals.filter((p) => !known.has(p.id)) });
+    } finally {
+      session.turn = undefined;
+      chats.busy = false;
+      res.end();
+    }
+    return;
+  }
+
   if (pathname === '/api/runs' && req.method === 'GET') {
     const runs = await listRuns();
     const totalSizeBytes = runs.reduce((sum, r) => sum + (r.sizeBytes ?? 0), 0);
@@ -1407,6 +1610,8 @@ function shutdown(reason: string): void {
   // eslint-disable-next-line no-console
   console.log(`\nBeende Test-Cockpit (${reason})…`);
 
+  // Arbeitsordner der Gespräche löschen, bevor der Prozess endet.
+  const chatCleanup = chats.removeAll().catch(() => undefined);
   if (activeRun && !activeRun.finished) {
     activeRun.child.kill('SIGTERM');
     for (const client of activeRun.clients) {
@@ -1416,7 +1621,7 @@ function shutdown(reason: string): void {
   }
 
   server.close(() => {
-    process.exit(0);
+    void chatCleanup.then(() => process.exit(0));
   });
   // Notausstieg, falls server.close hängt (offene Keep-Alive-Verbindungen).
   setTimeout(() => process.exit(0), 2000).unref();

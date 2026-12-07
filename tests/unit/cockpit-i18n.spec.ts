@@ -180,6 +180,7 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
       'sum.tests', 'res.row.repeat', 'cleanup.dialog.where', 'cleanup.env.pages.one', 'cleanup.env.pages.other',
       'slowmo.0', 'cleanup.toast.done', 'cleanup.toast.doneFailed', 'opt.grep', 'uimode.hint.filter',
       'analysis.cmp.mode.expected', 'export.col.test', 'analysis.zoom.group', 'prefs.ai.seconds', 'prefs.ai.images', 'prefs.theme',
+      'chat.engine.label',
     ]);
     const unchanged = Object.keys(DE).filter((k) => DE[k] === EN[k] && !same.has(k));
     expect(unchanged, unchanged.join('\n')).toEqual([]);
@@ -208,7 +209,8 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
     }
     // Schlüsselfamilien, die zur Laufzeit zusammengesetzt werden (z. B. `level.${tag}`).
     const dynamic = ['level.', 'slowmo.', 'artifact.', 'blocker.', 'err.', 'status.', 'res.filter.', 'res.rerun.', 'step.block.', 'lang.name.', 'tab.',
-      'analysis.class.', 'analysis.band.', 'analysis.cmp.mode.', 'analysis.img.', 'setup.group.', 'export.'];
+      'analysis.class.', 'analysis.band.', 'analysis.cmp.mode.', 'analysis.img.', 'setup.group.', 'export.',
+      'history.rerun.mixed', 'history.rerun.noSettings', 'history.rerun.noEnv', 'chat.tool.', 'chat.run.status.', 'chat.run.item.'];
     const unused = Object.keys(DE).filter((k) => {
       const base = k.replace(/\.(one|other)$/, '');
       return !literals.has(k) && !literals.has(base) && !dynamic.some((p) => k.startsWith(p));
@@ -223,7 +225,7 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
       need.push(`level.${c.tag}`);
       if (!c.labelEn || !c.descriptionEn) need.push(`categories.json: ${c.tag} ohne labelEn/descriptionEn`);
     }
-    need.push(...['testlauf', 'ergebnisse', 'werkzeuge'].map((x) => `tab.${x}`));
+    need.push(...['testlauf', 'ergebnisse'].map((x) => `tab.${x}`));
     need.push(...['0', '500', '1500', '3000'].map((x) => `slowmo.${x}`));
     need.push(...['passed', 'failed', 'cancelled', 'running'].map((x) => `status.${x}`));
     need.push(...['all', 'failed', 'flaky', 'skipped', 'passed'].map((x) => `res.filter.${x}`));
@@ -346,7 +348,8 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
 
-async function open(page: Page, hash = '') {
+// Startseite ist der Assistent; diese Tests beginnen im Reiter „Testlauf“.
+async function open(page: Page, hash = '#/testlauf') {
   await page.goto(`${base}/${hash}`);
   await expect(page.locator('.cat-group')).toHaveCount(CATALOG.groups.length);
 }
@@ -357,9 +360,11 @@ async function open(page: Page, hash = '') {
  */
 async function switchLang(page: Page) {
   const next = (await page.locator('html').getAttribute('lang')) === 'de' ? 'en' : 'de';
-  await page.locator('#settings-link').click();
+  const inSettings = await page.locator('#tab-einstellungen').isVisible();
+  if (!inSettings) await page.locator('#settings-link').click();
   await page.locator(`input[name="pref-lang"][value="${next}"]`).check();
   await expect(page.locator('html')).toHaveAttribute('lang', next);
+  if (inSettings) return;
   await page.goBack();
   await expect(page.locator('#tab-einstellungen')).toBeHidden();
 }
@@ -438,12 +443,12 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await expect(page).toHaveTitle('Ergebnisse · AEM Test-Cockpit');
     await switchLang(page);
     await expect(page).toHaveTitle('Results · AEM Test Cockpit');
-    await page.getByRole('tab', { name: 'Tools' }).click();
-    await expect(page).toHaveTitle('Tools · AEM Test Cockpit');
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await expect(page).toHaveTitle('Settings · AEM Test Cockpit');
     await page.reload();
-    await expect(page).toHaveTitle('Tools · AEM Test Cockpit');
+    await expect(page).toHaveTitle('Settings · AEM Test Cockpit');
     await switchLang(page);
-    await expect(page).toHaveTitle('Werkzeuge · AEM Test-Cockpit');
+    await expect(page).toHaveTitle('Einstellungen · AEM Test-Cockpit');
   });
 
   test('Neustart des Dienstes: die Sprachwahl bleibt erhalten', async ({ page }) => {
@@ -512,7 +517,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
     await open(page);
     await switchLang(page);
     await page.getByRole('button', { name: 'All steps' }).click();
-    await page.getByRole('tab', { name: 'Tools' }).click();
+    await page.getByRole('link', { name: 'Settings' }).click();
     await page.locator('#cleanup-scan').click();
     await expect(page.locator('.cleanup-cb')).toHaveCount(1);
     await page.getByRole('tab', { name: 'Results' }).click();
@@ -565,7 +570,7 @@ test.describe('Cockpit i18n: Umschalten', { tag: '@unit' }, () => {
   });
 
   test('Werkzeuge: Aufräum-Ergebnis, Hinweis und Bestätigung wechseln die Sprache, Auswahl bleibt', async ({ page }) => {
-    await open(page, '#/werkzeuge');
+    await open(page, '#/einstellungen');
     await page.locator('#cleanup-scan').click();
     await expect(page.locator('.cleanup-env')).toHaveText('DEV: 1 Testseite');
     await expect(page.locator('#cleanup-result')).toContainText('Hinweis: /content/dam/fhgtest nicht lesbar (HTTP 404).');

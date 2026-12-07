@@ -1,4 +1,4 @@
-// Einrichtung der KI-Analyse: Dialog beim ersten Start und unter „Werkzeuge“.
+// Einrichtung der KI-Analyse: Dialog beim ersten Start und in den Einstellungen.
 // Alle Angaben speichert der Dienst lokal (Standard: .env im Projekt, oder ein eigener Pfad).
 // Der Schlüssel verlässt den Dienst nie: Der Browser sieht nur eine Maske.
 import { $, esc, api, apiError, emit, on, toast, confirmDialog } from './core.js';

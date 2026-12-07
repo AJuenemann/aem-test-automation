@@ -74,6 +74,8 @@ let serverStartId = 'srv-1';
 const ACTIVE = { ...RUN, id: '22222222-2222-4222-8222-222222222222', status: 'running', summary: undefined,
   startedAt: new Date(Date.now() + 60_000).toISOString() };
 let activeOn = false;
+// Eigene Historie für die Neustart-Tests (null = nur RUN); Berichte liefert der Mock für jede dieser Kennungen.
+let runsOverride: Array<Record<string, unknown>> | null = null;
 let activeStream: import('node:http').ServerResponse | null = null;
 
 test.beforeAll(async () => {
@@ -88,11 +90,13 @@ test.beforeAll(async () => {
         try { runBodies.push(JSON.parse(Buffer.concat(chunks).toString('utf-8'))); } catch { /* kein JSON */ }
       }
     }
+    const rep = /^\/api\/run\/([^/]+)\/report$/.exec(url.pathname);
+    if (rep && runsOverride?.some((r) => r.id === rep[1])) return json(REPORT);
     switch (url.pathname) {
       case '/api/tests': return json(catalogNow());
       case '/api/environments': return json({ environments: ENVS, serverStartId });
       case '/api/runs':
-        return json({ runs: activeOn ? [ACTIVE, RUN] : [RUN], totalSizeBytes: 2048 });
+        return json({ runs: [...(activeOn ? [ACTIVE] : []), ...(runsOverride ?? [RUN])], totalSizeBytes: 2048 });
       case '/api/status':
         return json(activeOn ? { activeRunId: ACTIVE.id, environment: ACTIVE.environment, startedAt: ACTIVE.startedAt } : {});
       case `/api/run/${ACTIVE.id}/report`:
@@ -131,9 +135,10 @@ test.beforeAll(async () => {
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
 });
 test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
-test.beforeEach(() => { posts = []; runBodies = []; ffOn = false; serverStartId = 'srv-1'; activeOn = false; activeStream?.end(); activeStream = null; });
+test.beforeEach(() => { posts = []; runBodies = []; ffOn = false; serverStartId = 'srv-1'; activeOn = false; runsOverride = null; activeStream?.end(); activeStream = null; });
 
-async function open(page: Page, hash = '') {
+// Startseite ist der Assistent; diese Tests beginnen im Reiter „Testlauf“.
+async function open(page: Page, hash = '#/testlauf') {
   await page.goto(`${base}/${hash}`);
   // Katalog ist geladen (auch wenn ein anderer Reiter sichtbar ist).
   await expect(page.locator('.cat-group')).toHaveCount(catalogNow().groups.length);
@@ -341,16 +346,19 @@ test.describe('Cockpit (neu): Testlauf', { tag: '@unit' }, () => {
   });
 });
 
-test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@unit' }, () => {
+test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Einstellungen', { tag: '@unit' }, () => {
   test('Reiter: Hash-Routing, Reload behält den Reiter, Pfeiltasten wechseln', async ({ page }) => {
     await open(page);
-    await page.getByRole('tab', { name: 'Werkzeuge' }).click();
-    await expect(page).toHaveURL(/#\/werkzeuge$/);
-    await expect(page.locator('#tab-werkzeuge')).toBeVisible();
+    await page.getByRole('tab', { name: 'Ergebnisse' }).click();
+    await expect(page).toHaveURL(/#\/ergebnisse$/);
+    await expect(page.locator('#tab-ergebnisse')).toBeVisible();
     await page.reload();
-    await expect(page.locator('#tab-werkzeuge')).toBeVisible();
-    await page.getByRole('tab', { name: 'Werkzeuge' }).focus();
+    await expect(page.locator('#tab-ergebnisse')).toBeVisible();
+    await page.getByRole('tab', { name: 'Ergebnisse' }).focus();
     await page.keyboard.press('Home');
+    // Erster Reiter ist der Assistent.
+    await expect(page.locator('#tab-assistent')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
     await expect(page.locator('#tab-testlauf')).toBeVisible();
   });
 
@@ -517,7 +525,7 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@uni
     await selectTest(page, 'Smoketest', /Login geht/);
     await page.getByRole('button', { name: 'Umgebung wählen' }).click();
     await chooseEnv(page, 'DEV');
-    await page.getByRole('tab', { name: 'Werkzeuge' }).click();
+    await page.getByRole('link', { name: 'Einstellungen' }).click();
 
     // Trotz DEV im Cockpit ist nichts vorgewählt, der Button ist gesperrt.
     await expect(page.getByRole('radio', { name: 'DEV' })).not.toBeChecked();
@@ -537,12 +545,213 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Werkzeuge', { tag: '@uni
   });
 
   test('Werkzeuge: Aufräum-Suche listet Testseiten, Löschen fragt erst nach', async ({ page }) => {
-    await open(page, '#/werkzeuge');
+    await open(page, '#/einstellungen');
     await page.locator('#cleanup-scan').click();
     await expect(page.locator('.cleanup-cb')).toHaveCount(1);
     await page.locator('#cleanup-delete').click();
     await expect(page.locator('#confirm-dialog')).toBeVisible();
     await page.getByRole('button', { name: 'Abbrechen' }).click();
     expect(posts).not.toContain('/api/cleanup/delete');
+  });
+});
+
+// --- Neustart nutzt Umgebung und Einstellungen des Originals (Spec rerun-uses-original-environment) ---
+const SET = (o: Record<string, unknown> = {}) =>
+  ({ headed: false, slowMo: 0, repeatEach: 1, workers: 1, smokeGate: false, updateSnapshots: false, ...o });
+const mkRun = (n: number, o: Record<string, unknown> = {}) => ({
+  ...RUN,
+  id: `aaaaaaaa-0000-4000-8000-00000000000${n}`,
+  startedAt: new Date(Date.now() - n * 60_000).toISOString(),
+  environment: ENVS[0].label, environmentId: 'dev', settings: SET(),
+  originalRequest: { tests: [{ file: 'smoke.spec.ts', line: 3, title: 'Login geht' }], projects: ['smoke'] },
+  ...o,
+});
+const rerunBtn = (page: Page) => page.locator('#runs-rerun');
+async function checkRuns(page: Page, ...runs: Array<{ id: unknown }>) {
+  for (const r of runs) await page.locator(`.run-cb[data-id="${r.id}"]`).check();
+}
+/** Schritt 2 auf TEST stellen und „Baselines aktualisieren" einschalten (Gegenprobe: die Oberfläche darf nie durchschlagen). */
+async function dirtyUi(page: Page) {
+  await selectTest(page, 'Smoketest', /Login geht/);
+  await page.getByRole('button', { name: 'Alle Schritte' }).click();
+  await chooseEnv(page, 'TEST');
+  await page.locator('.more summary').click();
+  await page.locator('#update-snapshots').check();
+  await page.getByRole('tab', { name: 'Ergebnisse' }).click();
+}
+async function openFiltered(page: Page) {
+  await page.locator('.run-entry').first().click();
+  await expect(page.locator('.trow')).toHaveCount(3);
+  await page.getByRole('button', { name: /^Fehlgeschlagen/ }).click();
+  return page.locator('#res-rerun-filtered');
+}
+
+test.describe('Cockpit: Neu starten nutzt das Original (Frühere Läufe)', { tag: '@unit' }, () => {
+  test('ohne Umgebungswahl startet der Lauf auf der Umgebung des Originals', async ({ page }) => {
+    const run = mkRun(1);
+    runsOverride = [run];
+    await open(page, '#/ergebnisse');
+    await checkRuns(page, run);
+    await rerunBtn(page).click();
+    await expect.poll(() => runBodies.length).toBe(1);
+    expect(runBodies[0]).toMatchObject({ environment: { env: 'dev' } });
+    // Nach dem Start ist die Auswahl in der Historie aufgehoben.
+    await expect(page.locator(`.run-cb[data-id="${run.id}"]`)).not.toBeChecked();
+    await expect(rerunBtn(page)).toBeDisabled();
+  });
+
+  test('andere UI-Umgebung, Modus und „Baselines aktualisieren" schlagen nicht durch', async ({ page }) => {
+    const run = mkRun(1, { settings: SET({ updateSnapshots: true }) });
+    runsOverride = [run];
+    await open(page);
+    await dirtyUi(page);
+    await checkRuns(page, run);
+    await rerunBtn(page).click();
+    await expect.poll(() => runBodies.length).toBe(1);
+    expect(runBodies[0]).toMatchObject({ environment: { env: 'dev' }, headed: false, slowMo: 0, smokeGate: false, updateSnapshots: false });
+  });
+
+  test('Modus, Tempo, Smoketest und Baselines einer anderen Umgebung stammen vom Original', async ({ page }) => {
+    const run = mkRun(1, { settings: SET({ headed: true, slowMo: 1000, smokeGate: true, baselineFrom: 'test' }) });
+    runsOverride = [run];
+    await open(page, '#/ergebnisse');
+    await checkRuns(page, run);
+    await rerunBtn(page).click();
+    await expect.poll(() => runBodies.length).toBe(1);
+    expect(runBodies[0]).toMatchObject({ headed: true, slowMo: 1000, smokeGate: true, baselineFrom: 'test', updateSnapshots: false });
+  });
+
+  test('Läufe auf DEV und TEST: gesperrt mit Grund, kein Start', async ({ page }) => {
+    const a = mkRun(1);
+    const b = mkRun(2, { environment: ENVS[1].label, environmentId: 'test' });
+    runsOverride = [a, b];
+    await open(page, '#/ergebnisse');
+    await checkRuns(page, a, b);
+    await expect(rerunBtn(page)).toBeDisabled();
+    await expect(rerunBtn(page)).toHaveAttribute('title', /unterschiedliche Umgebungen bzw\. Einstellungen/);
+    expect(runBodies).toHaveLength(0);
+  });
+
+  test('Lauf mit und Lauf ohne Einstellungen: gesperrt mit Grund', async ({ page }) => {
+    const a = mkRun(1);
+    const b = mkRun(2, { settings: undefined });
+    runsOverride = [a, b];
+    await open(page, '#/ergebnisse');
+    await checkRuns(page, a, b);
+    await expect(rerunBtn(page)).toBeDisabled();
+    await expect(rerunBtn(page)).toHaveAttribute('title', /teils aus Läufen ohne gespeicherte Einstellungen/);
+  });
+
+  test('Läufe ohne Einstellungen (einzeln und mehrere): gesperrt mit Grund', async ({ page }) => {
+    const a = mkRun(1, { settings: undefined });
+    const b = mkRun(2, { settings: undefined });
+    runsOverride = [a, b];
+    await open(page, '#/ergebnisse');
+    await checkRuns(page, a);
+    await expect(rerunBtn(page)).toBeDisabled();
+    await expect(rerunBtn(page)).toHaveAttribute('title', /keine Einstellungen gespeichert/);
+    await checkRuns(page, b);
+    await expect(rerunBtn(page)).toBeDisabled();
+    expect(runBodies).toHaveLength(0);
+  });
+
+  test('Umgebung nicht auflösbar: gesperrt, nie die UI-Umgebung', async ({ page }) => {
+    const run = mkRun(1, { environment: 'GELÖSCHT (alt)', environmentId: undefined });
+    runsOverride = [run];
+    await open(page);
+    await dirtyUi(page);
+    await checkRuns(page, run);
+    await expect(rerunBtn(page)).toBeDisabled();
+    expect(runBodies).toHaveLength(0);
+  });
+});
+
+test.describe('Cockpit: Gefilterte Tests erneut starten nutzt das Original', { tag: '@unit' }, () => {
+  test('ohne Umgebungswahl: Original-Umgebung und -Einstellungen, gefilterte Tests', async ({ page }) => {
+    runsOverride = [mkRun(1, { settings: SET({ headed: true, slowMo: 1000, baselineFrom: 'test' }) })];
+    await open(page, '#/ergebnisse');
+    const btn = await openFiltered(page);
+    await btn.click();
+    await expect.poll(() => runBodies.length).toBe(1);
+    expect(runBodies[0]).toMatchObject({
+      environment: { env: 'dev' }, headed: true, slowMo: 1000, baselineFrom: 'test', updateSnapshots: false,
+      tests: [{ file: 'smoke.spec.ts', line: 7, title: 'seite laden' }], projects: ['smoke'],
+    });
+  });
+
+  test('andere UI-Umgebung und „Baselines aktualisieren" schlagen nicht durch', async ({ page }) => {
+    runsOverride = [mkRun(1)];
+    await open(page);
+    await dirtyUi(page);
+    const btn = await openFiltered(page);
+    await btn.click();
+    await expect.poll(() => runBodies.length).toBe(1);
+    expect(runBodies[0]).toMatchObject({ environment: { env: 'dev' }, updateSnapshots: false });
+  });
+
+  test('Lauf ohne Einstellungen: gesperrt mit Grund im title', async ({ page }) => {
+    runsOverride = [mkRun(1, { settings: undefined })];
+    await open(page, '#/ergebnisse');
+    const btn = await openFiltered(page);
+    await expect(btn).toBeDisabled();
+    await expect(btn).toHaveAttribute('title', /keine Einstellungen gespeichert/);
+  });
+
+  test('Lauf mit unbekannter Umgebung: gesperrt mit Grund im title', async ({ page }) => {
+    runsOverride = [mkRun(1, { environment: 'GELÖSCHT (alt)', environmentId: undefined })];
+    await open(page, '#/ergebnisse');
+    const btn = await openFiltered(page);
+    await expect(btn).toBeDisabled();
+    await expect(btn).toHaveAttribute('title', /ohne ermittelbare Umgebung/);
+  });
+});
+
+// --- Erhalt: bestehendes Verhalten, das der Fix nicht ändern darf (auf ungeändertem Code beobachtet) ---
+test.describe('Cockpit: Neustart-Fix lässt anderes unberührt', { tag: '@unit' }, () => {
+  test('Testlauf ohne Umgebung bleibt gesperrt, mit Umgebung gelten die UI-Werte inklusive „Baselines aktualisieren"', async ({ page }) => {
+    await open(page);
+    await selectTest(page, 'Smoketest', /Login geht/);
+    await expect(page.locator('#run')).toBeDisabled();
+    await expect(page.locator('#sb-detail')).toHaveText('Wähle in Schritt 2 eine Umgebung.');
+    await page.getByRole('button', { name: 'Alle Schritte' }).click();
+    await chooseEnv(page, 'TEST');
+    await page.locator('.more summary').click();
+    await page.locator('#update-snapshots').check();
+    await page.locator('#run').click();
+    await expect.poll(() => runBodies.length).toBe(1);
+    expect(runBodies[0]).toMatchObject({ environment: { env: 'test' }, updateSnapshots: true });
+  });
+
+  test('gleiche Läufe: Tests ohne Duplikate, Projekte vereint, grep nur bei genau einem; Läufe ohne Auswahl werden übersprungen', async ({ page }) => {
+    const t1 = { file: 'smoke.spec.ts', line: 3, title: 'Login geht' };
+    const t2 = { file: 'smoke.spec.ts', line: 7, title: 'seite laden' };
+    const a = mkRun(1, { originalRequest: { tests: [t1], projects: ['smoke'], grep: 'Login' } });
+    const b = mkRun(2, { originalRequest: { tests: [t1, t2], projects: ['smoke', 'chromium'] } });
+    const c = mkRun(3, { originalRequest: {} });
+    runsOverride = [a, b, c];
+    await open(page);
+    await page.getByRole('button', { name: 'Alle Schritte' }).click();
+    await chooseEnv(page, 'DEV');
+    await page.getByRole('tab', { name: 'Ergebnisse' }).click();
+    await checkRuns(page, a, b, c);
+    await expect(rerunBtn(page)).toHaveText('Neu starten (2)');
+    await expect(rerunBtn(page)).toHaveAttribute('title', /1 Lauf ohne gespeicherte Testauswahl/);
+    await rerunBtn(page).click();
+    await expect.poll(() => runBodies.length).toBe(1);
+    expect(runBodies[0].tests).toEqual([t1, t2]);
+    expect(runBodies[0].projects).toEqual(['smoke', 'chromium']);
+    expect(runBodies[0].grep).toBe('Login');
+  });
+
+  test('gefilterter Neustart: Sperre bei aktivem Lauf, Button nur bei aktivem Filter', async ({ page }) => {
+    activeOn = true;
+    runsOverride = [mkRun(1)];
+    await open(page, '#/ergebnisse');
+    await page.locator('.run-entry').nth(1).click();
+    await expect(page.locator('.trow')).toHaveCount(3);
+    await expect(page.locator('#res-rerun-filtered')).toBeHidden();
+    await page.getByRole('button', { name: /^Fehlgeschlagen/ }).click();
+    await expect(page.locator('#res-rerun-filtered')).toBeDisabled();
+    await expect(page.locator('#res-rerun-filtered')).toHaveAttribute('title', 'Es läuft bereits ein Lauf.');
   });
 });

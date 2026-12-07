@@ -13,6 +13,8 @@ export interface RunMeta {
   startedAt: string;
   /** Umgebungs-Label (z.B. "TEST (...)"). */
   environment?: string;
+  /** Kennung der Umgebung aus environments.json (z. B. "dev"); fehlt bei älteren Läufen, dann gilt das Label. */
+  environmentId?: string;
   /** Kurzbeschreibung der Auswahl (z.B. "unit" oder "3 Tests"). */
   selection?: string;
   /** Endstatus: passed | failed | cancelled | running. */
@@ -36,8 +38,8 @@ export interface RunMeta {
   };
   /**
    * Lauf-Einstellungen zum Nachvollziehen (Modus, Tempo, Wiederholungen …).
-   * Fehlt bei Läufen vor dem 19.11.2026. „Neu starten" übernimmt sie bewusst
-   * nicht, sondern nutzt die aktuelle Auswahl der Oberfläche.
+   * Fehlt bei Läufen vor dem 19.11.2026. Beide Neustart-Wege („Neu starten",
+   * „Gefilterte Tests erneut starten") übernehmen sie samt Umgebung; ohne sie ist der Lauf nicht wiederholbar.
    */
   settings?: RunSettings;
 }
