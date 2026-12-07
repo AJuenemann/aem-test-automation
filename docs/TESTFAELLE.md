@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 401 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 409 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -1187,10 +1187,10 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
   gegen das laufende Cockpit, ohne Änderung an Läufen.
 - **Erwartet**: alle Fälle grün.
 
-### UNIT-ASSISTENT — Reiter „Assistent“ (`tests/unit/agent-chat.spec.ts`, `tests/unit/cockpit-chat-ui.spec.ts`, ab 04.12.2026)
+### UNIT-ASSISTENT — Reiter „Testlotse“ (`tests/unit/agent-chat.spec.ts`, `tests/unit/cockpit-chat-ui.spec.ts`, ab 04.12.2026)
 - **Zweck**: sichert den Chat-Reiter des Cockpits ab: Motoren, Gespräche, Vorschläge, Läufe im Reiter und Oberfläche. Ohne AEM
   und ohne echten Agenten (ein Node-Skript ersetzt das Programm, ein Mock-Server mit steuerbarem Live-Strom das Cockpit).
-- **Fälle** (42):
+- **Fälle** (50):
   - **Motoren**: Kiro CLI mit eigenem Agentenprofil, nur MCP-Werkzeuge, kein `--trust-all-tools`, `--resume` ab der zweiten
     Nachricht; Claude Code als ungeprüft markiert, Shell und Dateien gesperrt; Systemanweisung verbietet Baselines und
     unbestätigte Starts, verlangt Rückfrage bei fehlenden Angaben, Erklärung übersprungener Tests und den Abbruch-Hinweis.
@@ -1213,11 +1213,19 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
     stört nicht), `get_saved_analysis` mit `brief` liefert nur die neueste gekürzt, `latest` überspringt laufende Läufe;
     Systemanweisung verlangt erst die Prüfung, dann den Verweis. Oberfläche: „Am Lauf gespeichert“ mit Link, gespeicherte
     Auswertung zum Aufklappen, „Erneut auswerten“ schickt eine neue Auswertung mit Lauf-ID, Hinweis bei mehreren Läufen.
+  - **Fehlgeschlagene Tests auf der Laufkarte**: erst nach dem Ende des Laufs; Kasten mit Zahl, je Test Titel, Art des Fehlers,
+    Pixelzahl (Bildvergleich) bzw. erste Meldungszeile (gekürzt) und Link „Bildvergleich“ im eigenen Fenster; höchstens 5 Zeilen,
+    der Rest als Hinweis; bleibt nach dem Neuladen; `failuresFromAnalysis` (ein Eintrag je Test, Meldung gekürzt, begrenzt).
   - **Direktlinks**: `#/ergebnisse/lauf/<id>` zeigt genau diesen Lauf (unbekannt: Hinweis); die Laufkarte verlinkt Ergebnisse
-    und Fehleranalyse dieses Laufs im neuen Tab, die Testliste je fehlgeschlagenem Bildtest den Bildvergleich; nur Bildtests mit
+    und Fehleranalyse dieses Laufs im selben Tab (Rückweg über den Reiter „Testlotse“ oder die Zurück-Taste zeigt das Gespräch
+    unverändert, nicht das Startbild), die Testliste je fehlgeschlagenem Bildtest den Bildvergleich im eigenen Fenster; nur Bildtests mit
     erwartetem und aufgenommenem Bild bekommen den Link.
-  - **Oberfläche**: erster Reiter und Startseite ohne Hash, Reiter in der Kopfleiste und per Pfeiltaste erreichbar, nicht installierte Programme gesperrt; Antwort als
-    Markdown ohne HTML; Vorschlag startet erst per Klick, der Reiter bleibt offen; Fortschritt live mit Zählern, laufendem Test
+  - **Oberfläche**: erster Reiter „Testlotse“ mit KI-Etikett und Startseite ohne Hash; Startbild mit Begrüßung, drei Vorschlagskarten
+    und fokussierter Eingabe (ohne Programm gesperrt, Hinweis mit Link zu den Einstellungen); Fokus bleibt in der Reiterleiste, wenn
+    die Tastatur sie bedient; KI-Programm in den Einstellungen (nicht installierte gesperrt), im Reiter „KI-Programm: … · ändern“;
+    Arbeitsschritte in Klartext eingeklappt, Fehler und gesperrte Schritte offen, nie mit Werkzeugnamen (`stepTextKey`, deckt alle
+    Werkzeuge aus `tools.ts` ab); Laufbereich erscheint erst mit dem Vorschlag, rechts neben dem Gespräch, unter 900 px darüber;
+    Antwort als Markdown ohne HTML; Vorschlag startet erst per Klick, der Reiter bleibt offen; Fortschritt live mit Zählern, laufendem Test
     und Grund in der Liste; zwischen zwei Tests bleibt „Läuft gerade“ stehen; nach dem Ende genau eine Auswertung (`kind: auto`) mit Lauf-ID, Liste bleibt aufgeklappt; Abbrechen
     ruft den Abbruch auf, fester Hinweis mit Zahl, keine Nachricht an den Agenten; Direktstart zeigt den Fortschritt ohne Klick;
     Neuladen während des Laufs (Gespräch und Fortschritt bleiben, eine Auswertung), nach dem Lauf (keine zweite Auswertung),

@@ -408,6 +408,32 @@ export function compareKeysFromAnalysis(analysis) {
   return out;
 }
 
+/**
+ * Kurzübersicht der fehlgeschlagenen Tests aus der Analyse eines Laufs (für die Laufkarte im Testlotsen):
+ * Titel, Art des Fehlers (`classId`, Text `analysis.class.<id>.name`) und ein Merkmal. Bei Bildvergleichen die Zahl der
+ * abweichenden Pixel, sonst die erste Zeile der Fehlermeldung (gekürzt). Ein Eintrag je Test (Wiederholungen zählen einmal),
+ * höchstens `max` Einträge.
+ */
+export function failuresFromAnalysis(analysis, max = 30) {
+  const seen = new Set();
+  const out = [];
+  for (const g of analysis?.groups || []) {
+    for (const i of g.items || []) {
+      const id = i.key || i.title;
+      if (!i.title || seen.has(id) || out.length >= max) continue;
+      seen.add(id);
+      const summary = i.visual ? '' : String(i.errorSummary || i.errorDetail || '').split('\n')[0].replace(/\s+/g, ' ').trim();
+      out.push({
+        title: i.title,
+        classId: i.classId || g.classId || '',
+        ...(i.visual && Number(i.evidence?.pixels) > 0 ? { pixels: Number(i.evidence.pixels) } : {}),
+        ...(summary ? { summary: summary.length > 140 ? `${summary.slice(0, 139)}…` : summary } : {}),
+      });
+    }
+  }
+  return out;
+}
+
 /** Lauf-ID aus `#/ergebnisse/analyse/<id>`; leer, wenn der Hash eine andere Ansicht meint. */
 export function analysisRunFromHash(hash) {
   const m = ANALYSIS_HASH.exec(hash || '');
@@ -683,6 +709,19 @@ export function splitAgentOutput(raw) {
     if (/^Running:/i.test(rest)) tools.push({ name: nameOf(rest), state: 'running' });
   }
   return { answer: answer.join('\n').trim(), tools };
+}
+
+const STEP_TOOLS = ['get_status', 'list_environments', 'list_tests', 'list_runs', 'get_run_report', 'get_run_analysis',
+  'get_saved_analysis', 'rerun_run', 'start_run', 'cancel_run'];
+
+/**
+ * Textschlüssel des Klartexts für einen Werkzeugnamen („Arbeitsschritt“ in der Oberfläche). Toleriert Präfixe wie
+ * `@server/`, `server___` oder `server.`; unbekannte Namen ergeben den allgemeinen Text, nie den Rohnamen.
+ */
+export function stepTextKey(name) {
+  const n = String(name || '');
+  const hit = STEP_TOOLS.find((s) => n === s || ['/', '_', '.', ':'].some((c) => n.endsWith(`${c}${s}`)));
+  return `chat.step.${hit || 'other'}`;
 }
 
 /**

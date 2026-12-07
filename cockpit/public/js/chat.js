@@ -1,9 +1,9 @@
-// Reiter „Assistent“: Gespräch mit einem Agenten-Programm (Kiro CLI, Claude Code …), das die Werkzeuge der
+// Reiter „Testlotse“ (Route `#/assistent`): Gespräch mit einem Agenten-Programm (Kiro CLI, Claude Code …), das die Werkzeuge der
 // Testsuite nutzt (cockpit/agent/). Läufe starten hier, ohne den Reiter zu verlassen: per Klick auf einen Vorschlag
 // oder direkt, wenn der Mensch ausdrücklich darum bittet (das entscheidet der Server). Der Reiter zeigt den Fortschritt,
 // lässt abbrechen und holt nach dem Ende automatisch eine Auswertung. Der Zustand übersteht ein Neuladen (sessionStorage).
 import { $, api, apiError, esc, icon, on, state, envLabel, toast } from './core.js';
-import { renderMarkdown, splitAgentOutput, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, compareHash, compareKeysFromAnalysis } from './logic.js';
+import { renderMarkdown, splitAgentOutput, stepTextKey, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, compareHash, compareKeysFromAnalysis, failuresFromAnalysis } from './logic.js';
 import { t, getLang, locale } from './i18n.js';
 import { startRunRequest, attachRun, cancelRun } from './results.js';
 
@@ -51,20 +51,54 @@ function engineText(e) {
   return e.verified ? e.label : t('chat.engine.unverified', { label: e.label });
 }
 
+const settingsLink = (key) => `<a class="link" href="#/einstellungen">${esc(t(key))}</a>`;
+
+/** Auswahl und Datenschutz-Text stehen in den Einstellungen, im Reiter nur die Kurzfassung mit Link dorthin. */
 function renderEngines() {
   const sel = $('#chat-engine');
   sel.innerHTML = chat.engines.map((e) =>
     `<option value="${esc(e.id)}"${e.available ? '' : ' disabled'}${e.id === chat.engineId ? ' selected' : ''}>${esc(engineText(e))}</option>`).join('');
   const current = chat.engines.find((e) => e.id === chat.engineId);
   $('#chat-notice').textContent = current ? t('chat.notice', { engine: current.label }) : t('chat.noEngine');
+  $('#chat-engine-line').innerHTML = current
+    ? `${esc(t('chat.engine.line', { engine: current.label }))} · ${settingsLink('chat.engine.change')}` : '';
+  $('#chat-privacy').innerHTML = current
+    ? `${esc(t('chat.privacy', { engine: current.label }))} ${settingsLink('chat.privacy.link')}`
+    : `${esc(t('chat.noEngine'))} ${settingsLink('chat.noEngine.link')}`;
   renderForm();
+}
+
+/** Klartext für einen Arbeitsschritt des Agenten-Programms: nie der Werkzeugname. */
+function stepText(tool) {
+  if (tool.state === 'denied' && !tool.name) return t('chat.step.deniedUnknown');
+  const step = t(stepTextKey(tool.name));
+  if (tool.state === 'failed') return t('chat.step.failed', { step });
+  if (tool.state === 'denied') return t('chat.step.denied', { step });
+  return step;
 }
 
 function toolLine(tool) {
   const cls = { ok: 'pass', failed: 'fail', denied: 'fail', running: 'muted' }[tool.state] || 'muted';
   const ico = { ok: 'check', failed: 'x', denied: 'lock', running: 'activity' }[tool.state] || 'info';
-  return `<li class="chat-tool ${cls}">${icon(ico)}<span>${esc(t(`chat.tool.${tool.state}`, { name: tool.name || '?' }))}</span></li>`;
+  return `<li class="chat-tool ${cls}">${icon(ico)}<span>${esc(stepText(tool))}</span></li>`;
 }
+
+/** Eingeklappte Zeile „Arbeitsschritte (n)“; bei Fehlern oder gesperrten Schritten offen. Während der Arbeit steht der aktuelle Schritt da. */
+function stepsHtml(tools, m, index) {
+  if (!tools.length) return '';
+  const problem = tools.some((x) => x.state === 'failed' || x.state === 'denied');
+  const last = tools[tools.length - 1];
+  const live = m.pending && last.state === 'running';
+  const title = live ? `${t(stepTextKey(last.name))} …` : t('chat.steps', { n: tools.length });
+  return `<details class="chat-steps${problem ? ' has-problem' : ''}" data-steps="${index}"${m.stepsOpen || problem ? ' open' : ''}>
+    <summary>${icon(live ? 'activity' : problem ? 'alert' : 'check')}<span>${esc(title)}</span></summary>
+    <ul class="chat-tools">${tools.map(toolLine).join('')}</ul>
+  </details>`;
+}
+
+/** Im Gespräch steht nur ein Verweis; die Karte selbst liegt im Bereich „Testlauf“. */
+const proposalRef = (p) =>
+  `<p class="chat-ref">${icon('play')}<span>${esc(t('chat.ref', { env: envName(p.environment) }))}</span></p>`;
 
 const envName = (id) => {
   const env = state.environments.find((e) => e.id === id);
@@ -96,14 +130,19 @@ function progressOf(runId) {
 
 const ITEM_ICON = { passed: ['check', 'pass'], failed: ['x', 'fail'], skipped: ['skip', 'muted'], interrupted: ['stop', 'muted'], running: ['activity', 'muted'] };
 
-/** Link in einem neuen Browser-Tab: Das Gespräch im Assistenten bleibt stehen. */
-const tabLink = (hash, label, cls = 'link') =>
-  `<a class="${cls}" href="${esc(hash)}" target="_blank" rel="noopener">${esc(label)}${icon('external')}</a>`;
+/**
+ * Link zu Ergebnissen und Fehleranalyse: im selben Browser-Tab, damit das Gespräch beim Zurückkehren (Reiter „Testlotse“ oder
+ * Zurück-Taste des Browsers) noch da ist. Ein neuer Tab hätte einen eigenen, leeren Speicher (sessionStorage) und zeigte das
+ * Startbild. Nur der Bildvergleich öffnet ein eigenes Fenster (`newTab`): Es hat keine Kopfleiste.
+ */
+const tabLink = (hash, label, cls = 'link', newTab = false) => (newTab
+  ? `<a class="${cls}" href="${esc(hash)}" target="_blank" rel="noopener">${esc(label)}${icon('external')}</a>`
+  : `<a class="${cls}" href="${esc(hash)}">${esc(label)}</a>`);
 
 function itemsHtml(pr, run, runId) {
   return pr.items.filter((x) => x.status !== 'running').map((x) => {
     const key = x.status === 'failed' && run?.compare?.[x.title];
-    const cmp = key ? ` ${tabLink(compareHash(runId, key), t('chat.run.compare'), 'link chat-run-cmp')}` : '';
+    const cmp = key ? ` ${tabLink(compareHash(runId, key), t('chat.run.compare'), 'link chat-run-cmp', true)}` : '';
     const [ico, cls] = ITEM_ICON[x.status] || ITEM_ICON.failed;
     const reason = x.status === 'skipped'
       ? `<span class="chat-run-reason">${esc(x.reason ? t('chat.run.reason', { reason: x.reason }) : t('chat.run.noReason'))}</span>` : '';
@@ -138,6 +177,35 @@ function runParts(p, run, pr) {
   };
 }
 
+/** Phase einer Karte: Ändert sie sich, wird die Karte ganz neu gezeichnet (sonst nur ihre Teile). */
+const phaseOf = (run) => `${run.status}${run.cancelling ? '-c' : ''}-${run.evaluation}${run.savedEval ? '-s' : ''}${run.failures ? '-f' : ''}`;
+
+const FAILS_SHOWN = 5;
+
+/**
+ * Kurzübersicht der fehlgeschlagenen Tests direkt auf der Karte (ohne Wechsel in die Fehleranalyse): Titel, Art des Fehlers,
+ * Pixelzahl bzw. erste Zeile der Meldung. Ohne Analyse (z. B. nicht abrufbar) nur die Titel aus der Testliste.
+ */
+function failuresHtml(runId, run, pr) {
+  if (run.status !== 'failed') return '';
+  const list = run.failures?.length ? run.failures : pr.items.filter((x) => x.status === 'failed').map((x) => ({ title: x.title }));
+  if (!list.length) return '';
+  const total = Math.max(pr.failed, list.length);
+  const rows = list.slice(0, FAILS_SHOWN).map((f) => {
+    const why = [
+      f.classId ? t(`analysis.class.${f.classId}.name`) : '',
+      f.pixels ? t('chat.fail.pixels', { pixels: f.pixels.toLocaleString(locale()) }) : '',
+    ].filter(Boolean).join(' · ');
+    const key = run.compare?.[f.title];
+    return `<li><span class="chat-fail-name" lang="de">${esc(f.title)}</span>`
+      + `${why ? `<span class="chat-fail-why">${esc(why)}</span>` : ''}`
+      + `${f.summary ? `<span class="chat-fail-msg" lang="de">${esc(f.summary)}</span>` : ''}`
+      + `${key ? tabLink(compareHash(runId, key), t('chat.run.compare'), 'link chat-run-cmp', true) : ''}</li>`;
+  }).join('');
+  const more = total > FAILS_SHOWN ? `<p class="hint">${esc(t('chat.fails.more', { n: total - FAILS_SHOWN }))}</p>` : '';
+  return `<div class="chat-fails"><p class="chat-fails-title">${icon('x')}<strong>${esc(t('chat.fails.title', { n: total }))}</strong></p><ul>${rows}</ul>${more}</div>`;
+}
+
 function runCard(p) {
   const run = chat.runs[p.runId];
   const pr = progressOf(p.runId);
@@ -164,13 +232,14 @@ function runCard(p) {
     const saved = run.savedEval ? `<p class="hint chat-run-saved">${icon('check')}<span>${esc(t('chat.run.saved'))}</span></p>` : '';
     footer = `${box}${saved}<p class="chat-run-links">${links.join('')}</p>`;
   }
-  return `<div class="chat-run card" data-run-card="${esc(p.id)}" data-phase="${esc(run.status)}${run.cancelling ? '-c' : ''}-${esc(run.evaluation)}${run.savedEval ? '-s' : ''}">
+  return `<div class="chat-run card" data-run-card="${esc(p.id)}" data-phase="${esc(phaseOf(run))}">
     <p class="chat-run-title">${icon('play')}<strong>${esc(t('chat.run.title', { env: envName(p.environment) }))}</strong>
       <span class="chat-run-status st-${esc(run.status)}">${esc(t(`chat.run.status.${run.status}`))}</span></p>
     <div data-part="progress">${parts.progress}</div>
     <p class="chat-run-line">${part('summary')} ${part('elapsed', 'span', 'muted')}</p>
     ${part('counts', 'p')}
     ${part('current', 'p')}
+    ${failuresHtml(p.runId, run, pr)}
     <details class="chat-run-list"${run.listOpen ? ' open' : ''} data-run="${esc(p.runId)}">
       <summary>${part('listTitle')}</summary>
       <ul data-part="list">${parts.list}</ul>
@@ -186,7 +255,7 @@ function patchRun(runId) {
   for (const p of allProposals().filter((x) => x.runId === runId)) {
     const el = document.querySelector(`[data-run-card="${CSS.escape(p.id)}"]`);
     if (!el) continue;
-    const phase = `${run.status}${run.cancelling ? '-c' : ''}-${run.evaluation}${run.savedEval ? '-s' : ''}`;
+    const phase = phaseOf(run);
     if (el.dataset.phase !== phase) { el.outerHTML = runCard(p); continue; }
     const parts = runParts(p, run, progressOf(runId));
     for (const [name, html] of Object.entries(parts)) {
@@ -222,14 +291,28 @@ function savedHtml(m) {
   return html;
 }
 
+const SUGGESTIONS = ['chat.suggest.last', 'chat.suggest.flaky', 'chat.suggest.smoke'];
+
+/** Startbild: Begrüßung mit den Vorschlägen als große Karten (die Eingabe steht direkt darunter). */
+function welcomeHtml() {
+  const hasEngine = chat.engines.some((e) => e.id === chat.engineId && e.available);
+  return `<div class="chat-welcome">
+    <h3>${esc(t('chat.welcome.title'))}</h3>
+    <p class="hint">${esc(t('chat.welcome.text'))}</p>
+    <div class="chat-suggest-grid">${SUGGESTIONS.map((k) =>
+    `<button type="button" class="chat-suggest" data-suggest="${k}"${hasEngine && !chat.busy ? '' : ' disabled'}>${esc(t(k))}</button>`).join('')}</div>
+  </div>`;
+}
+
 function renderLog() {
   const log = $('#chat-log');
+  log.classList.toggle('is-empty', !chat.messages.length);
   if (!chat.messages.length) {
-    log.innerHTML = `<p class="hint chat-empty">${esc(t('chat.empty'))}</p>`;
+    log.innerHTML = welcomeHtml();
     return;
   }
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-  log.innerHTML = chat.messages.map((m) => {
+  log.innerHTML = chat.messages.map((m, i) => {
     if (m.role === 'note') return `<p class="chat-note">${icon('info')}<span>${esc(t(m.key, m.params))}</span></p>`;
     if (m.role === 'user') {
       return `<div class="chat-msg chat-user"><p class="chat-who">${esc(t('chat.you'))}</p><div class="chat-bubble">${esc(m.text)}</div></div>`;
@@ -239,14 +322,23 @@ function renderLog() {
     const body = answer ? `<div class="md">${renderMarkdown(answer)}</div>`
       : m.pending ? `<p class="chat-waiting"><span class="spinner" aria-hidden="true"></span><span>${esc(waiting)}</span></p>` : '';
     return `<div class="chat-msg chat-agent"><p class="chat-who">${esc(t('chat.agent'))}</p><div class="chat-bubble">
-      ${tools.length ? `<ul class="chat-tools">${tools.map(toolLine).join('')}</ul>` : ''}
+      ${stepsHtml(tools, m, i)}
       ${body}
       ${m.error ? `<p class="chat-error" role="alert">${icon('alert')}<span>${esc(m.error)}</span></p>` : ''}
-      ${(m.proposals || []).map(proposalCard).join('')}
+      ${(m.proposals || []).map(proposalRef).join('')}
       ${m.pending ? '' : savedHtml(m)}
     </div></div>`;
   }).join('');
   if (nearBottom || chat.busy) log.scrollTop = log.scrollHeight;
+}
+
+/** Bereich „Testlauf“ neben dem Gespräch: Vorschläge und Läufe (neueste oben). Ohne Vorschlag bleibt er ausgeblendet. */
+function renderSide() {
+  const proposals = allProposals();
+  const on = proposals.length > 0;
+  $('#chat-side').hidden = !on;
+  $('#chat-layout').dataset.side = on ? 'on' : 'off';
+  $('#chat-runs').innerHTML = on ? proposals.slice().reverse().map(proposalCard).join('') : '';
 }
 
 function renderForm() {
@@ -263,6 +355,7 @@ function renderForm() {
 
 function renderAll() {
   renderLog();
+  renderSide();
   renderForm();
   save();
 }
@@ -289,6 +382,7 @@ function mergeProposal(reply, p) {
     const req = proposalRequest(merged, state.environments);
     attachRun(merged.runId, { envLabel: req?.environment?.label || merged.environment, settings: req });
   }
+  renderSide();
 }
 
 /**
@@ -411,9 +505,9 @@ async function finishRun(runId, status) {
     if (r.ok) run.progress = progressFromReport(r.data);
   }
   // Bildvergleiche der fehlgeschlagenen Tests (für die Links in der Liste).
-  if (status === 'failed' && !run.compare) {
+  if (status === 'failed' && (!run.compare || !run.failures)) {
     const a = await api(`/api/run/${runId}/analysis`);
-    if (a.ok) run.compare = compareKeysFromAnalysis(a.data);
+    if (a.ok) { run.compare = compareKeysFromAnalysis(a.data); run.failures = failuresFromAnalysis(a.data); }
   }
   save();
   patchRun(runId);
@@ -438,6 +532,7 @@ async function restore() {
     for (const run of Object.values(chat.runs)) { run.cancelling = false; run.elapsed = run.status === 'running' ? '' : run.elapsed; }
   }
   renderLog();
+  renderSide();
   renderForm();
   if (chat.sessionId) {
     const r = await api(`/api/chat/session/${encodeURIComponent(chat.sessionId)}`);
@@ -474,8 +569,22 @@ export async function loadEngines() {
   renderEngines();
 }
 
+/** Lädt die Programme einmalig (Reiter und Einstellungen zeigen die Auswahl). */
+export function ensureEngines() {
+  return chat.engines.length ? Promise.resolve() : loadEngines().catch(() => {});
+}
+
+/** Cursor in die Eingabe, außer die Tastatur steuert gerade die Reiterleiste (Pfeiltasten wandern weiter). */
+function focusInput() {
+  if ($('#tab-assistent').hidden) return;
+  const active = document.activeElement;
+  if (active?.closest?.('.tabs') && active.matches(':focus-visible')) return;
+  const input = $('#chat-input');
+  if (!input.disabled && !(active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) input.focus();
+}
+
 export function onShow() {
-  if (!chat.engines.length) loadEngines().catch(() => {});
+  ensureEngines().then(focusInput);
 }
 
 export function init() {
@@ -498,9 +607,11 @@ export function init() {
     renderEngines();
     newConversation();
   });
-  document.querySelectorAll('.chat-suggest').forEach((b) => b.addEventListener('click', () => send(t(b.dataset.i18n))));
-  const log = $('#chat-log');
-  log.addEventListener('click', (e) => {
+  // Gespräch und Laufbereich liegen beide im Reiter: Klicks und Aufklappen werden hier gesammelt behandelt.
+  const root = $('#tab-assistent');
+  root.addEventListener('click', (e) => {
+    const suggest = e.target.closest('[data-suggest]');
+    if (suggest) { send(t(suggest.dataset.suggest)); return; }
     const start = e.target.closest('[data-start]');
     if (start) { startProposal(start.dataset.start); return; }
     const reeval = e.target.closest('[data-reeval]');
@@ -524,9 +635,11 @@ export function init() {
     }
   });
   // Aufklapp-Zustand der Testliste merken (toggle steigt nicht auf, daher in der Capture-Phase).
-  log.addEventListener('toggle', (e) => {
+  root.addEventListener('toggle', (e) => {
     const id = e.target?.dataset?.run;
     if (id && chat.runs[id]) { chat.runs[id].listOpen = e.target.open; save(); }
+    const step = chat.messages[Number(e.target?.dataset?.steps)];
+    if (step) { step.stepsOpen = e.target.open; save(); }
   }, true);
 
   on('run-log', ({ id, text }) => {
@@ -538,6 +651,6 @@ export function init() {
     if (d.running && id && chat.runs[id]) { chat.runs[id].elapsed = d.elapsed; patchRun(id); }
   });
   on('run-done', ({ id, status }) => { finishRun(id, status); });
-  on('lang-change', () => { renderEngines(); renderLog(); });
+  on('lang-change', () => { renderEngines(); renderLog(); renderSide(); });
   restore().catch(() => { chat.ready = true; renderAll(); });
 }

@@ -1,7 +1,7 @@
 # Agent-Anbindung der Testsuite: Recherche und Entscheidung (Stand 04.12.2026)
 
 Anlass: Die Anfrage, ob ein KI-Agent auch für die AEM-Tests möglich wäre. Dieses Dokument hält fest, was geprüft wurde, was
-entschieden ist und was offen bleibt. Die Nutzung steht im README, Abschnitte „Assistent (Reiter im Cockpit)“ und
+entschieden ist und was offen bleibt. Die Nutzung steht im README, Abschnitte „Testlotse (Reiter im Cockpit)“ und
 „Agent-Anbindung (MCP)“.
 
 ## Entscheidung
@@ -9,7 +9,7 @@ entschieden ist und was offen bleibt. Die Nutzung steht im README, Abschnitte �
 - **Stufe 1a (umgesetzt):** Das Testteam bedient die Suite und lässt sich Fehler erklären, lokal auf dem eigenen Rechner. Die
   Schnittstelle ist ein **MCP-Server per stdio** (`cockpit/agent/mcp.ts`) um ein **agentenneutrales Werkzeugregister**
   (`cockpit/agent/tools.ts`). Jeder MCP-Client kann sie nutzen. Heute ist das Kiro (IDE und CLI).
-- **Reiter „Assistent“ im Cockpit (umgesetzt):** Chat in der Navigationsleiste des Cockpits. Das Cockpit startet je Nachricht
+- **Reiter „Testlotse“ im Cockpit (umgesetzt, bis 07.12.2026 „Assistent“):** Chat in der Navigationsleiste des Cockpits. Das Cockpit startet je Nachricht
   ein Agenten-Programm (Motor) mit genau diesen MCP-Werkzeugen (`cockpit/agent/chat.ts`). Motor heute Kiro CLI (erprobt),
   Claude Code ist vorbereitet (nicht erprobt), weitere lassen sich als Eintrag in `ENGINES` ergänzen. Der Agent startet
   keinen Lauf ohne Menschen: `start_run` legt im Vorschlagsmodus einen Vorschlag ab. Ein Mensch startet ihn per Schaltfläche,
