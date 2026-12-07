@@ -4,10 +4,10 @@
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | **Projekt**              | Migration der Fraunhofer-Website auf AEM 6.5 LTS (Anforderung: FHGWCMS-2415 / FHGWCMS-2416)                            |
 | **Dokument**             | Testplan, Version 0.9 (Entwurf zur Abstimmung)                                                                         |
-| **Stand**                | 04.12.2026                                                                                                             |
+| **Stand**                | 07.12.2026                                                                                                             |
 | **Erstellt von**         | Andreas Jünemann (Testmanagement, eggs)                                                                                |
 | **Adressaten**           | Fraunhofer (Fachbereich, Projektleitung), Jan-Erik Timme (Tech Lead eggs, Ansprechpartner für Fraunhofer) |
-| **Zugehöriges Dokument** | Manuelle Testfälle                                                                                                     |
+| **Zugehöriges Dokument** | Manuelle Testfälle, Automatisierte Testfälle                                                                           |
 
 ---
 
@@ -89,6 +89,39 @@ Globale Suche, Formulare mit Mailversand und Double Opt-in, LDAP-Import (Visiten
 | Manuelle Ergänzung  | Was die Automatisierung nicht abdeckt                                              | manuell                                      |
 
 Die gesamte Suite dient zugleich als Regressionstest der Migration.
+
+### Abdeckung der Stufen „AEM-Basisfunktionen“ und „Komponenten“
+
+Beide Stufen laufen automatisiert über die echte Redaktionsoberfläche. Testdaten entstehen nur in den Testbereichen und werden danach entfernt.
+
+**AEM-Basisfunktionen** (12 Testfälle): die tägliche Arbeit der Redaktion.
+
+| Bereich              | Geprüft wird                                                                                              |
+| -------------------- | --------------------------------------------------------------------------------------------------------- |
+| Seiten               | Anlegen, bearbeiten und löschen (über das Menü und per Tastatur), kopieren, verschieben, umbenennen      |
+| Eigenschaften        | Titel, Untertitel, Beschreibung und Tags speichern und wieder anzeigen                                    |
+| Inhalt               | Komponente einfügen und entfernen                                                                         |
+| Versionen            | Version speichern, Seite ändern, Version wiederherstellen                                                 |
+| Veröffentlichung     | Veröffentlichen und zurücknehmen, jeweils mit Prüfung auf Publish                                         |
+| Assets               | Bild hochladen und verarbeiten lassen, in einer Seite verwenden, Anzahl der Verweise prüfen, über die Suche finden |
+
+**Komponenten** (80 Testfälle): die Fraunhofer-Komponenten im Editor und auf Publish.
+
+| Bereich                | Geprüft wird                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dialoge (43 Komponenten) | Der richtige Dialog öffnet, alle Reiter sind vorhanden, Felder und Werte entsprechen dem Vorher-Stand. Leere Felder werden gemeldet           |
+| Befüllen               | FAQ mit Textblock befüllen, speichern, im Editor und auf Publish prüfen                                                                          |
+| Darstellung (36 Seiten) | Bildvergleich der Beispielseiten der Komponenten und einer Testseite auf Publish gegen den Vorher-Stand. Kein Bild des eigenen Servers darf fehlerhaft laden |
+
+Welche 43 Komponenten einen Dialogtest haben, steht im Dokument „Automatisierte Testfälle“.
+
+**Grenzen:**
+
+- Geprüft wird, ob alles wie vorher ist. Fachliche Feinheiten der Komponenten prüfen wir nicht gegen eine Beschreibung (Grundsatz 6).
+- Befüllen und Veröffentlichen prüfen wir nur für FAQ mit Textblock.
+- „Karussell“ und „Textblock extern“ haben wegen wechselnder Inhalte nur den Dialogtest, „Text mit Asset“ hat wegen wechselnder Reiter keinen.
+- Die Darstellung prüfen wir nur auf Publish, nicht im Editor.
+- Die Version, die vor dem Löschen eines Assets entsteht, ist über die Oberfläche nicht prüfbar (MAN-08, MAN-09).
 
 ### Zusammenspiel von automatisiert und manuell
 
@@ -301,7 +334,7 @@ Alle Antworten werden bis zum Testbeginn am 04.12.2026 benötigt. „Benötigt f
 | 1 | Mailversand | Gibt es in TEST ein Formular mit aktivem Mailversand? Wohin gehen Test-Mails? Ist der Mailserver korrekt angebunden? | Fraunhofer (über den Tech Lead weitergegeben) | MAN-04, MAN-05 | Offen |
 | 2 | Double Opt-in | Gibt es ein Formular mit Double Opt-in? Wo ist der Anmeldestatus sichtbar? | Fraunhofer | MAN-06 | Offen |
 | 3 | Produktive Nutzung | Welche Formulare, Feeds, Kurs- und Downloadsuchen sind im Einsatz? | Fraunhofer | MAN-04, Kurs- und Downloadsuche | Offen |
-| 4 | Komponenten | Welche weiteren Komponenten (von rund 40) werden zuerst und wie tief geprüft? Vorschlag umgesetzt: alle Beispielseiten mit anklickbarer Komponente, 43 insgesamt (Liste im Dokument „Testübersicht“). Für 16 davon liegt der Vorher-Stand nur für TEST vor. Genügt das? | Fraunhofer, Tech Lead | MAN-02 | Offen |
+| 4 | Komponenten | Welche weiteren Komponenten (von rund 40) werden zuerst und wie tief geprüft? Vorschlag umgesetzt: alle Beispielseiten mit anklickbarer Komponente, 43 insgesamt (Liste im Dokument „Automatisierte Testfälle“). Für 16 davon liegt der Vorher-Stand nur für TEST vor. Genügt das? | Fraunhofer, Tech Lead | MAN-02 | Offen |
 | 5 | Overlays | Gibt es weitere genutzte Overlays über die fünf bekannten hinaus? | Tech Lead | Umfang der Regressionstests | Offen |
 | 6 | Suche und Suchindizes | Wie tief wird getestet, welche Suchbegriffe sind typisch? Vorschlag umgesetzt: 12 Suchfälle mit Trefferzahl, Spitzentreffern und Wartezeit. 6 davon sind einfache Begriffe (häufig, selten, Umlaut), 6 nutzen Wortgruppe oder Filter (PDF, alle Sprachen, ohne „Solar", Englisch). Genügen diese Begriffe? | Fraunhofer, eggs | MAN-07 | Offen |
 | 7 | Desktop-Browser | Welcher zweite Desktop-Browser wird für die Stichprobe MAN-03 genutzt? Vorschlag: Firefox, weil er Seiten anders darstellt als Chrome und Edge, mit rund 17 % Anteil am Desktop in Deutschland (Edge rund 19 %). Nutzen die Redakteure am Arbeitsplatz Edge, prüfen wir die Redaktionsoberfläche zusätzlich kurz in Edge | eggs, Fraunhofer | MAN-03 | Vorschlag |
