@@ -666,6 +666,18 @@ html.popup .cmp-scroll, html.popup .cmp-stage { max-height: calc(100vh - 260px);
 .chat-fails ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .chat-fails li { display: grid; gap: 2px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .chat-fail-name { font-weight: 600; }
+/* Sprungziel in der Fehleranalyse (Link auf einen Test, Chip in der Historie): kurz hervorheben, dann ausblenden. */
+@keyframes flash-target {
+  0%, 35% { box-shadow: 0 0 0 3px var(--accent); background-color: var(--accent-soft); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.is-flash { animation: flash-target 2.2s ease-out; border-radius: var(--radius-sm); }
+/* Sprungziele nicht unter der festen Kopfleiste verstecken. */
+#ana-groups details, #ana-saved-list details { scroll-margin-top: 88px; }
+@media (prefers-reduced-motion: reduce) {
+  /* Ohne Verlauf: Rahmen bleibt kurz stehen und verschwindet dann auf einmal. */
+  .is-flash { animation: flash-target 2.2s steps(1, end); }
+}
 /* Liste „Betroffene Tests“ unter Auswertungen (Testlotse, Fehleranalyse) */
 .affected-tests { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3); border-left: 3px solid var(--fail); background: var(--surface-sunken); border-radius: var(--radius-sm); }
 .affected-tests p { margin: 0; }

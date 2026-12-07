@@ -412,6 +412,7 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     await expect(entries.nth(0).locator('summary .run-deep')).toHaveText('Intensiv');
     await expect(entries.nth(0).locator('summary')).toContainText('6 Bilder');
     await expect(entries.nth(0)).toHaveAttribute('open', '');
+    await expect(entries.nth(0)).toHaveClass(/\bis-flash\b/);
     await expect(entries.nth(1)).not.toHaveAttribute('open', '');
     await expect(entries.nth(1).locator('.run-deep')).toHaveCount(0);
 
@@ -439,6 +440,25 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     const item = page.locator('#ana-groups details[data-key="c"]');
     await expect(item).toHaveAttribute('open', '');
     await expect(item.locator('summary')).toBeFocused();
+    // Kurz hervorgehoben, danach wieder normal.
+    await expect(item).toHaveClass(/\bis-flash\b/);
+    expect(await item.evaluate((el) => getComputedStyle(el).animationName)).toBe('flash-target');
+    await expect(item).not.toHaveClass(/\bis-flash\b/, { timeout: 5000 });
+  });
+
+  test('Sprung zu einem Test: Ziel steht oben im Fenster, unter der Kopfleiste, und ist hervorgehoben', async ({ page }) => {
+    await page.setViewportSize({ width: 1300, height: 800 });
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}?test=c`);
+    await start(page);
+    const item = page.locator('#ana-groups details[data-key="c"]');
+    await expect(item).toHaveClass(/\bis-flash\b/);
+    const box = (await item.boundingBox())!;
+    const bar = (await page.locator('.topbar').boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+    await expect(item.locator('summary')).toBeInViewport();
+    // Oben im Fenster, außer die Seite endet vorher (dann ganz nach unten gescrollt).
+    const atEnd = await page.evaluate(() => Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2);
+    expect(box.y < 250 || atEnd).toBe(true);
   });
 
   test('Fehlt das erwartete Bild: Hinweis, Aufnahme und Unterschiede bleiben bedienbar', async ({ page }) => {

@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 435 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 436 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -1237,7 +1237,8 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
     Testnamen), `affectedTestsHtml` (Zahl, Art, Bildvergleich, „… und n weitere“, englische Namen); Testlotse: Liste unter der
     Erstauswertung auch ohne genannte Namen, Namen in der Intensiv-Analyse verlinkt, Klick klappt den Test in der Fehleranalyse auf
     (Fokus), zurück ist das Gespräch unverändert; Fehleranalyse: Link im gespeicherten Text, Liste unter jeder Auswertung, Klick klappt
-    den Test auf; Bericht: Links auf die Cockpit-Adresse, Liste mit Bildvergleich und Hinweis, ohne Adresse weder Links noch Liste.
+    den Test auf und hebt ihn kurz hervor (`.is-flash`, auch beim Sprung über die Chips); das Ziel steht sichtbar unter der
+    Kopfleiste, oben im Fenster oder am Seitenende; Bericht: Links auf die Cockpit-Adresse, Liste mit Bildvergleich und Hinweis, ohne Adresse weder Links noch Liste.
     Von Hand am DEV-Lauf `d321e244…`: Bericht mit 9 Links, gespeicherte Intensiv-Analyse mit 2 verlinkten Namen und Liste mit 7 Tests.
   - **Von Hand geprüft (Intensiv-Analyse, 07.12.2026, Kiro CLI 3.8.2):** Profil aus `chat.ts` im echten Temp-Ordner: Bild unter
     `evidence/` gelesen (Farben richtig), `.kiro/settings/mcp.json` und `/etc/hosts` abgelehnt, kein Shell- und kein Schreib-Werkzeug.

@@ -250,6 +250,7 @@ function groupHtml(g, openKeys, single) {
 function render() {
   renderCore();
   renderAi();
+  applyTestFocus();
 }
 
 function renderCore() {
@@ -283,14 +284,28 @@ function renderCore() {
   if (view.testFocus) openKeys.add(view.testFocus);
   groupsEl.innerHTML = groups.map((g) => groupHtml(g, openKeys, failed <= 3)).join('');
   cmpRestore(groupsEl, snap);
-  if (view.testFocus) {
-    const el = $(`#ana-groups details[data-key="${CSS.escape(view.testFocus)}"]`);
-    view.testFocus = '';
-    if (el) {
-      el.scrollIntoView({ block: 'start' });
-      el.querySelector('summary')?.focus({ preventScroll: true });
-    }
-  }
+}
+
+/**
+ * Sprung zu einem Test (`?test=`): erst nach dem ganzen Zeichnen, weil die gespeicherten Auswertungen darüber die Seite
+ * noch verlängern. Dann hinscrollen, Fokus setzen und kurz hervorheben.
+ */
+function applyTestFocus() {
+  if (!view.testFocus || view.status !== 'ready') return;
+  const el = $(`#ana-groups details[data-key="${CSS.escape(view.testFocus)}"]`);
+  view.testFocus = '';
+  if (!el) return;
+  el.scrollIntoView({ block: 'start' });
+  el.querySelector('summary')?.focus({ preventScroll: true });
+  flash(el);
+}
+
+/** Kurze Hervorhebung des Sprungziels, damit das Auge es findet (CSS `.is-flash`, ohne Bewegung bei reduzierter Animation). */
+function flash(el) {
+  el.classList.remove('is-flash');
+  void el.offsetWidth; // Animation auch beim zweiten Sprung auf dasselbe Ziel neu starten
+  el.classList.add('is-flash');
+  el.addEventListener('animationend', () => el.classList.remove('is-flash'), { once: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -352,11 +367,13 @@ function renderSaved() {
       `<div class="trow-body"><div class="ai-answer md">${linkTestNames(renderMarkdown(e.text), tests)}</div>${affected}` +
       `<p class="hint">${esc(t('analysis.ai.disclaimer'))}</p></div></details>`;
   }).join('');
-  if (target) {
+  // Hinscrollen und hervorheben erst, wenn die Ansicht steht: Das Neuzeichnen nach dem Laden würde beides verwerfen.
+  if (target && view.status !== 'idle' && view.status !== 'loading') {
     view.focusPending = false;
     const el = $(`#ana-saved-list details[data-id="${CSS.escape(target.id)}"]`);
     el?.scrollIntoView({ block: 'start' });
     el?.querySelector('summary')?.focus({ preventScroll: true });
+    if (el) flash(el);
   }
 }
 
