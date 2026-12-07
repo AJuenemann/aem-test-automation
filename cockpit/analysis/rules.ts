@@ -265,3 +265,6 @@ export function analyzeRows(rows: ReportRow[], cfg: RulesConfig, imageStats: Map
 
 /** Schlüssel, unter dem Bildkennzahlen zu einer Zeile abgelegt werden. */
 export const analysisKey = itemKey;
+
+/** Ergänzung für Zeilen der Ergebnisansicht: Schlüssel des Tests in der Fehleranalyse, nur bei Fehlschlägen (Link `?test=`). */
+export const analysisKeyField = (row: ReportRow): { analysisKey?: string } => (isFailed(row) ? { analysisKey: itemKey(row) } : {});

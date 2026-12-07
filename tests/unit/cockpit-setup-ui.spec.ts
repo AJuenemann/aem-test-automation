@@ -519,7 +519,7 @@ test.describe('Cockpit: Regelbasierte Auswertung sofort, KI-Analyse auf Klick', 
     current = mergeSettings(current, READY);
     await open(page, `#/ergebnisse/analyse/${RUN_ID}`);
     const card = page.locator('#ana-ai');
-    await expect(card).toContainText('Optional kann eine KI die Ergebnisse oben zusätzlich einordnen');
+    await expect(card).toContainText('Optional kann eine KI die Ergebnisse zusätzlich einordnen');
     const hint = page.locator('#ana-ai-hint');
     await expect(hint).toContainText('Gesendet werden Testnamen, Fehlermeldungen, Dateipfade und Kennzahlen an Anthropic (Claude API).');
     await expect(hint).not.toContainText('Bildausschnitte');
@@ -603,7 +603,7 @@ test.describe('Cockpit: Regelbasierte Auswertung sofort, KI-Analyse auf Klick', 
     test('KI-Karte und Einrichtung in englischer Sprache', async ({ page }) => {
       current = mergeSettings(current, { setup: 'skipped' });
       await open(page, `#/ergebnisse/analyse/${RUN_ID}`);
-      await expect(page.locator('#ana-ai')).toContainText('Optionally, an AI can put the results above into context');
+      await expect(page.locator('#ana-ai')).toContainText('Optionally, an AI can put the results into context');
       await page.getByRole('button', { name: 'Start AI analysis' }).click();
       await expect(dialog(page).getByRole('heading', { name: 'Set up AI analysis' })).toBeVisible();
       await dialog(page).getByLabel('Service', { exact: true }).selectOption({ label: 'GitHub Copilot CLI' });

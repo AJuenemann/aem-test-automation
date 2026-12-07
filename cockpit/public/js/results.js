@@ -1,10 +1,10 @@
 // Reiter „Ergebnisse": Lauf starten, Live-Stream, Kernaussage, Filter, Ergebnisliste.
 import {
-  $, $$, state, esc, icon, api, emit, on, toast, currentEnvironment, apiError, envShort, contentLangAttr, testTitle,
+  $, $$, state, esc, icon, api, emit, on, toast, currentEnvironment, apiError, envShort, contentLangAttr, testTitle, autoAnalysisEnabled,
 } from './core.js';
 import { t, tn, hasKey, locale, getLang } from './i18n.js';
 import {
-  groupRows, statusKind, runFromHash, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash, rerunPlan, rerunHint,
+  groupRows, statusKind, runFromHash, rerunRequestFromRows, headline, fmtDuration, fmtClock, runSettingsLabel, browserFromProjects, analysisHash, analysisTestHash, rerunPlan, rerunHint, shouldAutoOpenAnalysis,
 } from './logic.js';
 
 const view = {
@@ -23,7 +23,8 @@ const view = {
   blocker: null,
 };
 /** Der laufende Lauf, unabhängig davon, welcher Lauf gerade angezeigt wird. */
-const active = { id: null, startedAt: null, envLabel: '', settings: null };
+/** `navigated`: der Lauf wurde über „Ergebnisse“ gestartet (nicht aus dem Testlotsen oder nach einem Neuladen). */
+const active = { id: null, startedAt: null, envLabel: '', settings: null, navigated: false };
 /** true: die Ansicht zeigt den laufenden Lauf. */
 const viewingActive = () => !!active.id && view.runId === active.id;
 let es = null;
@@ -43,7 +44,7 @@ export async function startRunRequest(req, { navigate = true } = {}) {
   if (!req.environment) return { ok: false, error: t('run.error.noEnv') };
   const r = await api('/api/run', req);
   if (!r.ok) return { ok: false, error: apiError(r.data, t('run.error.start')) };
-  beginView(r.data.id, { envLabel: shortEnv(req.environment?.label), settings: req });
+  beginView(r.data.id, { envLabel: shortEnv(req.environment?.label), settings: req, navigated: navigate });
   if (navigate) {
     location.hash = '#/ergebnisse';
     setTimeout(() => $('#res-title')?.focus({ preventScroll: true }), 60);
@@ -71,8 +72,9 @@ export async function resumeActiveRun() {
   return true;
 }
 
-function beginView(id, { envLabel = '', startedAt = null, settings = null } = {}) {
+function beginView(id, { envLabel = '', startedAt = null, settings = null, navigated = false } = {}) {
   active.id = id;
+  active.navigated = navigated;
   active.startedAt = startedAt ? new Date(startedAt).getTime() : Date.now();
   active.envLabel = envLabel;
   active.settings = settings
@@ -121,8 +123,10 @@ function stream(id) {
     stopTicker();
     const status = info.status === 'passed' ? 'passed' : info.status === 'cancelled' ? 'cancelled' : 'failed';
     const shown = viewingActive();
+    const navigated = active.navigated;
     active.id = null;
     state.activeRunId = null;
+    let autoOpen = false;
     if (shown) {
       view.status = status;
       const rep = await loadReport(id);
@@ -131,6 +135,10 @@ function stream(id) {
         else if (rep?.blocker) showBlocker(rep.blocker, rep.blockerInfo);
         if (rep) $('#res-log').open = false;
         render();
+        // Ein Klick weniger: bei Fehlschlägen gleich zur Fehleranalyse (regelbasiert, ohne KI), wenn der Nutzer noch hier ist.
+        autoOpen = shouldAutoOpenAnalysis({
+          status, failed: rep?.summary?.failed, hash: location.hash, navigated, blocker: info.blocker || rep?.blocker, enabled: autoAnalysisEnabled(),
+        });
       }
     } else {
       // Angezeigt wird ein früherer Lauf: die Ansicht bleibt, nur Kopfzeile und Historie wechseln.
@@ -139,6 +147,7 @@ function stream(id) {
       toast(t('res.toast.runDone'), 'info');
     }
     emit('run-done', { id, status });
+    if (autoOpen) location.hash = analysisHash(id);
   });
   es.onerror = () => {
     // Nach 'done' ist es normaler Verbindungsschluss: keine Meldung.
@@ -418,8 +427,8 @@ function artifactLink(a) {
 
 const KIND_ICON = { failed: 'x', flaky: 'alert', skipped: 'skip', passed: 'check' };
 
-function rowHtml(row, openByDefault) {
-  const kind = statusKind(row);
+/** Titel, Datei und Wiederholungs-Hinweis einer Zeile (gemeinsam für fehlgeschlagene und übrige Tests). */
+function rowHead(row) {
   const shown = testTitle(row);
   const title = shown.charAt(0).toUpperCase() + shown.slice(1);
   const repeatText = row.repeatIndex
@@ -433,19 +442,39 @@ function rowHtml(row, openByDefault) {
       ? `<span class="badge badge-flaky" title="${esc(t('res.row.flaky.title', { n }))}">${esc(t('res.row.flaky', { n }))}</span>`
       : `<span class="badge badge-fail" title="${esc(t('res.row.retried.title'))}">${esc(t('res.row.retried', { n }))}</span>`;
   }
+  return {
+    ico: `<span class="st-ico">${icon(KIND_ICON[statusKind(row)])}</span>`,
+    title: `<span class="trow-title"><span${contentLangAttr(!!row.titleEn)}>${esc(title)}</span><small>${esc(row.file)}${repeat}</small></span>`,
+    badge,
+    meta: `<span class="trow-meta">${fmtDuration(row.durationMs)}</span>`,
+  };
+}
+
+/**
+ * Fehlgeschlagener Test: eine Zeile mit Kurzmeldung und Link zu genau diesem Test in der Fehleranalyse. Ursache, Bildvergleich
+ * und Trace stehen nur dort (eine Stelle statt zwei).
+ */
+function failedRowHtml(row) {
+  const h = rowHead(row);
+  const href = row.analysisKey ? analysisTestHash(view.runId, row.analysisKey) : analysisHash(view.runId);
+  const msg = row.errorSummary ? `<p class="err-summary"${contentLangAttr()}>${esc(row.errorSummary)}</p>` : '';
+  return `<div class="trow trow-flat st-failed"><div class="trow-head">${h.ico}${h.title}${h.badge}${h.meta}</div>` +
+    `<div class="trow-body">${msg}<a class="link row-analysis" href="${esc(href)}">${esc(t('res.row.inAnalysis'))}</a></div></div>`;
+}
+
+function rowHtml(row) {
+  const kind = statusKind(row);
+  if (kind === 'failed') return failedRowHtml(row);
+  const h = rowHead(row);
   let body = '';
   const de = contentLangAttr();
-  const deTitle = contentLangAttr(!!row.titleEn);
   if (row.errorSummary) body += `<p class="err-summary"${de}>${esc(row.errorSummary)}</p>`;
   if (row.errorDetail && row.errorDetail !== row.errorSummary) body += `<pre class="err-detail"${de}>${esc(row.errorDetail)}</pre>`;
   if (row.skipReason) body += `<p class="skip-reason"${de}>${esc(row.skipReason)}</p>`;
   const arts = (row.attachments || []).filter((a) => a.url).map(artifactLink).join('');
   if (arts) body += `<div class="artifacts">${arts}</div>`;
   if (!body) body = `<p class="muted">${esc(t('res.row.noDetails'))}</p>`;
-  return `<details class="trow st-${kind}"${openByDefault ? ' open' : ''}>` +
-    `<summary><span class="st-ico">${icon(KIND_ICON[kind])}</span>` +
-    `<span class="trow-title"><span${deTitle}>${esc(title)}</span><small>${esc(row.file)}${repeat}</small></span>` +
-    `${badge}<span class="trow-meta">${fmtDuration(row.durationMs)}</span>${icon('chevron', 'chev')}</summary>` +
+  return `<details class="trow st-${kind}"><summary>${h.ico}${h.title}${h.badge}${h.meta}${icon('chevron', 'chev')}</summary>` +
     `<div class="trow-body">${body}</div></details>`;
 }
 
@@ -457,7 +486,6 @@ function renderGroups(rows) {
       : `<p class="muted">${esc(t('res.noResults'))}</p>`;
     return;
   }
-  const failedTotal = rows.filter((r) => statusKind(r) === 'failed').length;
   const shown = view.filter === 'all' ? rows : rows.filter((r) => statusKind(r) === view.filter);
   if (!shown.length) { el.innerHTML = `<p class="muted">${esc(t('res.noInView'))}</p>`; return; }
   el.innerHTML = groupRows(shown).map((g) => {
@@ -467,7 +495,7 @@ function renderGroups(rows) {
     if (g.counts.skipped) bits.push(t('res.group.skipped', { n: g.counts.skipped }));
     return `<section class="rgroup"><div class="rgroup-head"><h3>${esc(g.label)}</h3>` +
       `<span class="muted">${esc(tn('count.tests', g.rows.length))}${bits.length ? ' · ' + esc(bits.join(' · ')) : ''}</span></div>` +
-      g.rows.map((r) => rowHtml(r, statusKind(r) === 'failed' && failedTotal <= 3)).join('') + '</section>';
+      g.rows.map(rowHtml).join('') + '</section>';
   }).join('');
 }
 

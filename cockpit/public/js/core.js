@@ -1,5 +1,5 @@
 // Gemeinsamer Kern des Cockpits: Zustand, Einstellungen, API-Helfer, Dialog, Toast.
-import { esc, parseRunDefaults, applyRunDefaults } from './logic.js';
+import { esc, parseRunDefaults, applyRunDefaults, parseAutoAnalysis } from './logic.js';
 import { t, hasKey, getLang } from './i18n.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -133,6 +133,14 @@ export function loadRunDefaults() {
 }
 export function saveRunDefaults(d) {
   try { localStorage.setItem(RUN_DEFAULTS_KEY, JSON.stringify(parseRunDefaults(d))); } catch { /* privater Modus */ }
+}
+/** Schalter „Nach einem Lauf mit Fehlschlägen die Fehleranalyse öffnen“ (Einstellungen, Standard an). */
+export const AUTO_ANALYSIS_KEY = 'aem-cockpit-auto-analysis';
+export function autoAnalysisEnabled() {
+  try { return parseAutoAnalysis(localStorage.getItem(AUTO_ANALYSIS_KEY)); } catch { return true; }
+}
+export function saveAutoAnalysis(on) {
+  try { localStorage.setItem(AUTO_ANALYSIS_KEY, on ? 'on' : 'off'); } catch { /* privater Modus */ }
 }
 /** Nach `loadPrefs` aufrufen: Feste Standardwerte überschreiben die zuletzt verwendeten Werte. */
 export const applyStoredRunDefaults = () => applyRunDefaults(state, loadRunDefaults());

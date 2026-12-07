@@ -3,11 +3,12 @@
 // oder direkt, wenn der Mensch ausdrücklich darum bittet (das entscheidet der Server). Der Reiter zeigt den Fortschritt,
 // lässt abbrechen und holt nach dem Ende automatisch eine Auswertung. Der Zustand übersteht ein Neuladen (sessionStorage).
 import { $, api, apiError, esc, icon, on, state, envLabel, toast } from './core.js';
-import { renderMarkdown, splitAgentOutput, stepTextKey, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, compareHash, compareKeysFromAnalysis, failuresFromAnalysis, affectedTests, affectedTestsHtml, linkTestNames } from './logic.js';
+import { renderMarkdown, splitAgentOutput, stepTextKey, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, affectedTests } from './logic.js';
+import { affectedHtml as affectedList, answerHtml } from './evaluations.js';
 import { t, getLang, locale } from './i18n.js';
+import { ENGINE_KEY, storedEngine, pickEngine, confirmDeep } from './deep.js';
 import { startRunRequest, attachRun, cancelRun } from './results.js';
 
-const ENGINE_KEY = 'aem-cockpit-chat-engine';
 /** Gespräch dieses Browser-Tabs (übersteht F5, nicht das Schließen des Tabs). */
 const STORE_KEY = 'aem-cockpit-chat-v1';
 
@@ -28,8 +29,6 @@ const chat = {
 };
 /** Live-Log je Lauf (nicht gespeichert: nach dem Neuladen liefert der Server den Rückstand neu). */
 const logs = new Map();
-
-const storedEngine = () => { try { return localStorage.getItem(ENGINE_KEY) || ''; } catch { return ''; } };
 
 function save() {
   try {
@@ -135,11 +134,9 @@ const ITEM_ICON = { passed: ['check', 'pass'], failed: ['x', 'fail'], skipped: [
 /**
  * Link zu Ergebnissen und Fehleranalyse: im selben Browser-Tab, damit das Gespräch beim Zurückkehren (Reiter „Testlotse“ oder
  * Zurück-Taste des Browsers) noch da ist. Ein neuer Tab hätte einen eigenen, leeren Speicher (sessionStorage) und zeigte das
- * Startbild. Nur der Bildvergleich öffnet ein eigenes Fenster (`newTab`): Es hat keine Kopfleiste.
+ * Startbild.
  */
-const tabLink = (hash, label, cls = 'link', newTab = false) => (newTab
-  ? `<a class="${cls}" href="${esc(hash)}" target="_blank" rel="noopener">${esc(label)}${icon('external')}</a>`
-  : `<a class="${cls}" href="${esc(hash)}">${esc(label)}</a>`);
+const tabLink = (hash, label, cls = 'link') => `<a class="${cls}" href="${esc(hash)}">${esc(label)}</a>`;
 
 /** Läufe, deren Tests gerade geladen werden oder nicht geladen werden konnten (nicht gespeichert: nach F5 neuer Versuch). */
 const testLoads = new Set();
@@ -164,21 +161,16 @@ function testsOf(runId) {
 
 /** Liste „Betroffene Tests“ unter einer Auswertung (höchstens 10, der Rest über die Fehleranalyse). */
 function affectedHtml(runId) {
-  return affectedTestsHtml(testsOf(runId), {
-    title: t('tests.affected', { n: '{n}' }), compare: t('chat.run.compare'), more: t('tests.more', { n: '{n}' }),
-    moreHref: analysisHash(runId), className: (id) => t(`analysis.class.${id}.name`),
-  }, { max: 10, lang: getLang() });
+  return affectedList(testsOf(runId), { moreHref: analysisHash(runId), max: 10 });
 }
 
-function itemsHtml(pr, run, runId) {
+function itemsHtml(pr, run) {
   return pr.items.filter((x) => x.status !== 'running').map((x) => {
-    const key = x.status === 'failed' && run?.compare?.[x.title];
-    const cmp = key ? ` ${tabLink(compareHash(runId, key), t('chat.run.compare'), 'link chat-run-cmp', true)}` : '';
     const [ico, cls] = ITEM_ICON[x.status] || ITEM_ICON.failed;
     const reason = x.status === 'skipped'
       ? `<span class="chat-run-reason">${esc(x.reason ? t('chat.run.reason', { reason: x.reason }) : t('chat.run.noReason'))}</span>` : '';
     return `<li class="chat-run-item ${cls}">${icon(ico)}<span><span lang="de">${esc(x.title)}</span>`
-      + ` <span class="muted">· ${esc(t(`chat.run.item.${x.status}`))}${x.duration ? ` · ${esc(x.duration)}` : ''}</span>${cmp}${reason}</span></li>`;
+      + ` <span class="muted">· ${esc(t(`chat.run.item.${x.status}`))}${x.duration ? ` · ${esc(x.duration)}` : ''}</span>${reason}</span></li>`;
   }).join('');
 }
 
@@ -204,38 +196,12 @@ function runParts(p, run, pr) {
     counts: pr.done ? esc(counts) : '',
     current: run.status === 'running' ? currentLine(run, pr) : '',
     listTitle: esc(t('chat.run.list', { n: pr.done })),
-    list: itemsHtml(pr, run, p.runId),
+    list: itemsHtml(pr, run),
   };
 }
 
 /** Phase einer Karte: Ändert sie sich, wird die Karte ganz neu gezeichnet (sonst nur ihre Teile). */
-const phaseOf = (run) => `${run.status}${run.cancelling ? '-c' : ''}-${run.evaluation}${run.savedEval ? '-s' : ''}${run.deepSaved ? 'd' : ''}${run.failures ? '-f' : ''}${chat.busy ? '-b' : ''}`;
-
-const FAILS_SHOWN = 5;
-
-/**
- * Kurzübersicht der fehlgeschlagenen Tests direkt auf der Karte (ohne Wechsel in die Fehleranalyse): Titel, Art des Fehlers,
- * Pixelzahl bzw. erste Zeile der Meldung. Ohne Analyse (z. B. nicht abrufbar) nur die Titel aus der Testliste.
- */
-function failuresHtml(runId, run, pr) {
-  if (run.status !== 'failed') return '';
-  const list = run.failures?.length ? run.failures : pr.items.filter((x) => x.status === 'failed').map((x) => ({ title: x.title }));
-  if (!list.length) return '';
-  const total = Math.max(pr.failed, list.length);
-  const rows = list.slice(0, FAILS_SHOWN).map((f) => {
-    const why = [
-      f.classId ? t(`analysis.class.${f.classId}.name`) : '',
-      f.pixels ? t('chat.fail.pixels', { pixels: f.pixels.toLocaleString(locale()) }) : '',
-    ].filter(Boolean).join(' · ');
-    const key = run.compare?.[f.title];
-    return `<li><span class="chat-fail-name" lang="de">${esc(f.title)}</span>`
-      + `${why ? `<span class="chat-fail-why">${esc(why)}</span>` : ''}`
-      + `${f.summary ? `<span class="chat-fail-msg" lang="de">${esc(f.summary)}</span>` : ''}`
-      + `${key ? tabLink(compareHash(runId, key), t('chat.run.compare'), 'link chat-run-cmp', true) : ''}</li>`;
-  }).join('');
-  const more = total > FAILS_SHOWN ? `<p class="hint">${esc(t('chat.fails.more', { n: total - FAILS_SHOWN }))}</p>` : '';
-  return `<div class="chat-fails"><p class="chat-fails-title">${icon('x')}<strong>${esc(t('chat.fails.title', { n: total }))}</strong></p><ul>${rows}</ul>${more}</div>`;
-}
+const phaseOf = (run) => `${run.status}${run.cancelling ? '-c' : ''}-${run.evaluation}${run.savedEval ? '-s' : ''}${run.deepSaved ? 'd' : ''}${chat.busy ? '-b' : ''}`;
 
 function runCard(p) {
   const run = chat.runs[p.runId];
@@ -272,7 +238,6 @@ function runCard(p) {
     <p class="chat-run-line">${part('summary')} ${part('elapsed', 'span', 'muted')}</p>
     ${part('counts', 'p')}
     ${part('current', 'p')}
-    ${failuresHtml(p.runId, run, pr)}
     <details class="chat-run-list"${run.listOpen ? ' open' : ''} data-run="${esc(p.runId)}">
       <summary>${part('listTitle')}</summary>
       <ul data-part="list">${parts.list}</ul>
@@ -318,7 +283,7 @@ function savedHtml(m) {
     const label = t('chat.saved.ref', { when: when(ref.entry.createdAt), service: ref.entry.service || '', run: runText(ref) });
     html += `<details class="chat-saved-ref">
       <summary>${icon('history')}<span>${esc(label)}${ref.entry.mode === 'intensive' ? ` · ${esc(t('chat.saved.deep'))}` : ''}</span></summary>
-      <div class="md">${linkTestNames(renderMarkdown(ref.entry.text || ''), testsOf(ref.runId))}</div>
+      ${answerHtml(ref.entry.text, testsOf(ref.runId), 'md')}
       ${affectedHtml(ref.runId)}
       <div class="chat-saved-actions">
         <button type="button" class="btn" data-reeval="${esc(ref.runId)}"${chat.busy ? ' disabled' : ''}>${esc(t('chat.saved.reeval'))}</button>
@@ -367,7 +332,7 @@ function renderLog() {
     // Antwort zu genau einem Lauf: Testnamen verlinken, darunter die Liste der betroffenen Tests.
     const runOf = !m.pending && m.savedTo?.runId;
     const tests = runOf ? testsOf(runOf) : [];
-    const body = answer ? `<div class="md">${linkTestNames(renderMarkdown(answer), tests)}</div>${runOf ? affectedHtml(runOf) : ''}`
+    const body = answer ? `${answerHtml(answer, tests, 'md')}${runOf ? affectedHtml(runOf) : ''}`
       : m.pending ? `<p class="chat-waiting"><span class="spinner" aria-hidden="true"></span><span>${esc(waiting)}</span></p>` : '';
     return `<div class="chat-msg chat-agent"><p class="chat-who">${esc(t('chat.agent'))}</p><div class="chat-bubble">
       ${stepsHtml(tools, m, i)}
@@ -520,23 +485,11 @@ function startDeep(runId, images) {
   send(t('chat.deep.prompt', { id: runId }), { kind: 'auto', runId, mode: 'intensive', images });
 }
 
-/**
- * Dialog vor der Intensiv-Analyse: Dauer und Datenabfluss stehen dort, Screenshots nur per Haken (Standard aus) und nur,
- * wenn das KI-Programm Bilder unterstützt. Abbrechen oder Esc schickt nichts.
- */
-function askDeep(runId) {
-  const dlg = $('#chat-deep-dialog');
+/** Dialog vor der Intensiv-Analyse (Dauer, Datenabfluss, Screenshots): nur bei Bestätigung geht etwas an die KI. */
+async function askDeep(runId) {
   const current = chat.engines.find((e) => e.id === chat.engineId);
-  const engine = current?.label || '';
-  const supported = current?.images === true;
-  const box = $('#chat-deep-images');
-  box.checked = false;
-  box.disabled = !supported;
-  $('#chat-deep-data').textContent = t('chat.deep.data', { engine });
-  $('#chat-deep-images-hint').textContent = supported ? t('chat.deep.images.hint', { engine }) : t('chat.deep.images.unsupported');
-  dlg.returnValue = 'cancel';
-  dlg.addEventListener('close', () => { if (dlg.returnValue === 'ok') startDeep(runId, supported && box.checked); }, { once: true });
-  dlg.showModal();
+  const answer = await confirmDeep(current);
+  if (answer) startDeep(runId, answer.images);
 }
 
 // --- Läufe ---------------------------------------------------------------------------------------------------
@@ -588,11 +541,6 @@ async function finishRun(runId, status) {
   if ((!run.progress || !run.progress.items.length) && status !== 'cancelled') {
     const r = await api(`/api/run/${runId}/report`);
     if (r.ok) run.progress = progressFromReport(r.data);
-  }
-  // Bildvergleiche der fehlgeschlagenen Tests (für die Links in der Liste).
-  if (status === 'failed' && (!run.compare || !run.failures)) {
-    const a = await api(`/api/run/${runId}/analysis`);
-    if (a.ok) { run.compare = compareKeysFromAnalysis(a.data); run.failures = failuresFromAnalysis(a.data); }
   }
   save();
   patchRun(runId);
@@ -649,9 +597,7 @@ async function restore() {
 export async function loadEngines() {
   const r = await api('/api/chat/engines');
   chat.engines = r.ok ? r.data.engines || [] : [];
-  const avail = chat.engines.filter((e) => e.available);
-  const wanted = chat.engineId || storedEngine();
-  chat.engineId = (avail.find((e) => e.id === wanted) || avail.find((e) => e.verified) || avail[0] || {}).id || '';
+  chat.engineId = pickEngine(chat.engines, chat.engineId || storedEngine())?.id || '';
   renderEngines();
 }
 

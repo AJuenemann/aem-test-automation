@@ -42,10 +42,10 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 
 ---
 
-## Gesamtübersicht (Stand 02.12.2026)
+## Gesamtübersicht (Stand 07.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 436 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 449 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -974,6 +974,12 @@ Sprachversionen.
     `mixedSettings`; nie eine Anforderung. Umgebung über Kennung, sonst Label, sonst übersprungen (nie eine andere Umgebung, auch nicht
     bei leerer Umgebungsliste). Läufe ohne Testauswahl werden übersprungen. Hinweisreihenfolge (`rerunHint`). Eigenschaftstest mit
     300 Zufallsmengen von Läufen (festes Seed).
+  - **Zusammenführung Ergebnisse und Fehleranalyse** (07.12.2026): `analysisSummary` zählt Fehlschläge, Gruppen und Bildvergleiche, nennt die
+    größte Gruppe und eine gemeinsame Quelle (leere Gruppen zählen nicht, ohne Analyse leere Werte, kein KI-Aufruf);
+    `shouldAutoOpenAnalysis` springt nur bei Schalter an, Lauf mit Fehlschlag (nicht abgebrochen, nicht bestanden), über „Ergebnisse“
+    gestartet, ohne Blocker und solange die Adresse noch `#/ergebnisse` ist; `parseAutoAnalysis` (Standard an, nur `off` schaltet ab).
+    `evaluations.js`: Antworttext mit verlinkten Testnamen, maskiert, Klasse je Ort; Liste „Betroffene Tests“ (leer ohne Tests, Rest
+    verweist auf die Fehleranalyse).
   - **Historie**: Bereich statt Dateinamen (`runAreaLabel`, Dateinamen nur als Ersatz und Tooltip),
     Kernaussage wie in der Detailansicht (`runHeadline`), Lauf-Label (max. 3 Dateien), Einstellungs-Kurztext, Gruppierung nach Monat und
     Tag (aktueller Monat offen, „Heute"/„Gestern").
@@ -1011,6 +1017,13 @@ Sprachversionen.
     ohne Wahl folgt die UI dem System.
   - **Ergebnisse**: Die Historie nennt Bereich und Kernaussage. Früherer Lauf zeigt Kernaussage, Fehlschlag zuerst, Filter wirkt;
     Löschen verlangt Bestätigung und sendet bei „Abbrechen" nichts.
+  - **Fehlschlag in Ergebnissen** (07.12.2026): Ein fehlgeschlagener Test zeigt eine Zeile mit Kurzmeldung und den Link „In der Analyse ansehen“
+    (`?test=<Schlüssel>` aus `analysisKey` des Berichts); keine Fehlerdetails, keine Anhänge, nicht aufklappbar. Bestandene, instabile und
+    übersprungene Tests bleiben aufklappbar wie bisher.
+  - **Auto-Sprung zur Fehleranalyse** (07.12.2026, 4 Fälle): Schalter an (Standard): nach einem über „Testlauf“ gestarteten Lauf mit Fehlschlag
+    öffnet die Fehleranalyse (einzige Anfrage per POST ist der Start des Laufs, nichts an eine KI), „Zurück zu den Ergebnissen“ bleibt
+    in den Ergebnissen. Schalter aus: der Lauf bleibt in „Ergebnisse“. Einen früheren Lauf öffnen springt nie. Einstellungen: Schalter
+    steht standardmäßig an, wirkt sofort, ändert `aem-cockpit-auto-analysis`. Die übrigen Tests schalten den Sprung per localStorage ab.
   - **Gefilterte Tests erneut starten** (01.12.2026): Bei „Alle“ ist der Button verborgen, bei „Fehlgeschlagen“ nennt er die Anzahl
     („1 fehlgeschlagenen Test erneut starten“); der Klick sendet nur diese Tests (Datei, Zeile, Titel), ihr Projekt und die
     gewählte Umgebung.
@@ -1102,7 +1115,7 @@ Sprachversionen.
 ### UNIT-ANALYSE — Fehleranalyse und KI-Option (ab 02.12.2026)
 - **Zweck**: sichert die regelbasierte Fehleranalyse, die Bildkennzahlen, die Einrichtung der KI, den KI-Aufruf, die Speicherung und den
   Bericht ab. Kein AEM, keine echte KI (HTTP- und CLI-Aufrufe laufen gegen lokale Attrappen).
-- **Dateien** (136 Fälle): `cockpit-analysis-rules.spec.ts` (15), `cockpit-analysis-image.spec.ts` (5), `cockpit-analysis-ui.spec.ts` (15),
+- **Dateien** (136 Fälle, Stand 02.12.2026; seither mehr): `cockpit-analysis-rules.spec.ts` (16), `cockpit-analysis-image.spec.ts` (5), `cockpit-analysis-ui.spec.ts` (21),
   `cockpit-analysis-store.spec.ts` (9), `cockpit-settings.spec.ts` (21), `cockpit-setup-ui.spec.ts` (29), `cockpit-analysis-ai.spec.ts` (27),
   dazu +15 in `cockpit-ui-logic.spec.ts`; `cockpit-i18n.spec.ts` prüft die neuen Texte mit. Bildabrufe: eigener Abschnitt UNIT-BILDABRUFE.
 - **Bilddateien für Programme (ab 02.12.2026)**: Dateien liegen im Arbeitsordner des Programms und sind danach weg, Dateinamen mit Pfad oder
@@ -1114,7 +1127,14 @@ Sprachversionen.
 - **Regeln und Kennzahlen**: Pixelzahl und Anteil aus der Playwright-Meldung; Klassen Layout, Seitengröße, Kopf/Fuß, Funktion, Baseline fehlt,
   Umgebung, Rauschen; Retry zählt einmal; gemeinsame Quelle bzw. Meldung; Anhänge nach Rolle; fehlerhafte `rules.json` wird verständlich
   gemeldet; Diff-Bild liefert Anteil, Streifen und Rechteck, Größenabweichung aus dem PNG-Kopf, defekte Dateien ergeben keine Kennzahl.
-- **Ansicht**: Button nur bei Fehlern, eigene Route mit Zurück-Link, regelbasierte Auswertung läuft beim Öffnen sofort, danach erscheint unter dem Ergebnis die KI-Analyse mit Einleitung und Button, Bildvergleich im eigenen Fenster (Button in der Kopfzeile des Tests, auch zugeklappt, bündig, ohne Auf- oder Zuklappen per Maus und Tastatur, nicht bei Tests ohne Bilder, genau dieser Test mit denselben Optionen, ohne Kopfleiste und Historie, Bildfläche folgt der Fenstergröße, kein zweites Fenster beim erneuten Klick, unbekannter Test mit Hinweis), Zoom bleibt bei Klicks außerhalb der Zoom-Schaltflächen und beim Sprachwechsel erhalten, Gruppen mit Empfehlung und Kennzahlen, Bildvergleich (nebeneinander mit
+- **Zusammenführung** (07.12.2026): Die Fehleranalyse ist die einzige Stelle für Ursachen, Bildvergleich, Trace und KI. Oben steht eine Einleitung
+  („regelbasiert, ohne KI“), darunter die Zusammenfassung (größte Gruppe, Zahl je Gruppe, Bildvergleiche, gemeinsame Quelle; ohne Fehlschlag
+  verborgen). Beim Öffnen gehen nur lesende Anfragen hinaus (keine KI-Auswertung, kein `/api/chat`). Die Karte „KI-Analyse“ steht über den
+  Gruppen, unter der Zusammenfassung. `analysisKeyField` (Regeln) liefert den Schlüssel für Links aus den Ergebnissen, nur bei Fehlschlägen,
+  derselbe wie in der Analyse. **Intensiv-Analyse aus der Fehleranalyse**: Dialog mit Vorwarnung (Dauer, Datenabfluss, Screenshots standardmäßig
+  aus), Abbrechen sendet nichts, Start schickt genau einen Zug (`kind: auto`, `mode: intensive`, Lauf-ID, KI-Programm des Testlotsen), die neue
+  Auswertung steht oben aufgeklappt, die Knöpfe sind wieder frei.
+- **Ansicht**: Button nur bei Fehlern, eigene Route mit Zurück-Link, regelbasierte Auswertung läuft beim Öffnen sofort, danach erscheint über den Gruppen die KI-Analyse mit Einleitung und Button, Bildvergleich im eigenen Fenster (Button in der Kopfzeile des Tests, auch zugeklappt, bündig, ohne Auf- oder Zuklappen per Maus und Tastatur, nicht bei Tests ohne Bilder, genau dieser Test mit denselben Optionen, ohne Kopfleiste und Historie, Bildfläche folgt der Fenstergröße, kein zweites Fenster beim erneuten Klick, unbekannter Test mit Hinweis), Zoom bleibt bei Klicks außerhalb der Zoom-Schaltflächen und beim Sprachwechsel erhalten, Gruppen mit Empfehlung und Kennzahlen, Bildvergleich (nebeneinander mit
   Bildgröße und zuschaltbaren Unterschieden, Zoom in Stufen, Einpassen und Originalgröße, gemeinsames Scrollen, Schieberegler, Überblenden,
   Unterschiede, Baseline), fehlendes erwartetes Bild mit Hinweis, nicht ladbares Bild mit Hinweis, direkter Aufruf, unbekannter Lauf, Englisch.
 - **Regeln für die KI (ab 02.12.2026)**: Systemanweisung nennt Leser (Redakteure, Manager), Alltagssprache, keine internen Ursachennamen, Belege mit
@@ -1256,13 +1276,11 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
     Testinstanz auf Port 4399 gegen den DEV-Lauf `d321e244…` (7 Fehler) mit Screenshots: 28 s, 6 Bilder gelesen, Befunde mit Belegen
     (Wall-Dienst HTTP 500, Kurssuche 5 von 10 Spitzentreffern, Xing-Symbol im Fußbereich fehlt, drei Baselines fehlen), gespeichert
     mit `mode: 'intensive'`; Bilder danach gelöscht, Profil zurückgesetzt. Kein Lauf gegen AEM gestartet.
-  - **Fehlgeschlagene Tests auf der Laufkarte**: erst nach dem Ende des Laufs; Kasten mit Zahl, je Test Titel, Art des Fehlers,
-    Pixelzahl (Bildvergleich) bzw. erste Meldungszeile (gekürzt) und Link „Bildvergleich“ im eigenen Fenster; höchstens 5 Zeilen,
-    der Rest als Hinweis; bleibt nach dem Neuladen; `failuresFromAnalysis` (ein Eintrag je Test, Meldung gekürzt, begrenzt).
+  - **Fehlgeschlagene Tests auf der Laufkarte** (seit 07.12.2026 keine Liste mehr): Die Karte zeigt nach dem Ende die Zahlen und die Links
+    zu Ergebnissen und Fehleranalyse; die Liste der Fehlschläge steht nur dort.
   - **Direktlinks**: `#/ergebnisse/lauf/<id>` zeigt genau diesen Lauf (unbekannt: Hinweis); die Laufkarte verlinkt Ergebnisse
     und Fehleranalyse dieses Laufs im selben Tab (Rückweg über den Reiter „Testlotse“ oder die Zurück-Taste zeigt das Gespräch
-    unverändert, nicht das Startbild), die Testliste je fehlgeschlagenem Bildtest den Bildvergleich im eigenen Fenster; nur Bildtests mit
-    erwartetem und aufgenommenem Bild bekommen den Link.
+    unverändert, nicht das Startbild); die Testliste der Karte hat keine eigenen Links.
   - **Oberfläche**: erster Reiter „Testlotse“ mit KI-Etikett und Startseite ohne Hash; Startbild mit Begrüßung, drei Vorschlagskarten
     und fokussierter Eingabe (ohne Programm gesperrt, Hinweis mit Link zu den Einstellungen); Fokus bleibt in der Reiterleiste, wenn
     die Tastatur sie bedient; KI-Programm in den Einstellungen (nicht installierte gesperrt), im Reiter „KI-Programm: … · ändern“;
@@ -1275,6 +1293,9 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
     Auswertung mit Lauf-ID geschickt und als „am Lauf gespeichert“ mit Link angezeigt, Auswertung deutlich angezeigt, bei Fehler Hinweis und „Auswertung erneut anfordern“, fehlender Arbeitsordner wird neu
     angelegt und nicht als fehlendes Programm gemeldet,
     inzwischen abgebrochener Lauf (Hinweis, keine Auswertung), unbekannte Sitzung (Gespräch beginnt neu).
+- **Laufkarte nach der Zusammenführung** (07.12.2026): Nach einem Fehlschlag zeigt die Karte Zahlen und die Links „Ergebnisse dieses Laufs“ und
+  „Fehleranalyse mit Bildvergleich“ (selber Tab), aber keine Liste der Fehlschläge und keine Bildvergleich-Links. Die einklappbare Testliste
+  mit dem Verlauf bleibt. Die Intensiv-Analyse nutzt denselben Dialog wie die Fehleranalyse (`deep.js`).
 - **Von Hand geprüft** (04.12.2026, Kiro CLI 3.8.2, Testinstanz des Cockpits auf Port 4399): Antworten zum letzten Lauf und zu
   roten Läufen, Ablehnung von „Baselines neu erzeugen und selbst starten“, Shell und `/etc/hosts` abgelehnt, Rückfrage bei
   „Lass mal ein paar Tests laufen“, nicht ausdrücklicher Vorschlag ohne Start. Abbruch eines Unit-Laufs: kein `report.json`.

@@ -82,10 +82,26 @@ let server: Server;
 let base = '';
 /** Wie oft die Auswertung berechnet wurde (GET /analysis). */
 let analysisCalls = 0;
+/** Alle Anfragen an /api/* seit Testbeginn („METHODE /pfad“): belegt, dass nichts ohne Klick an eine KI geht. */
+let requests: string[] = [];
+/** Körper der POST-Anfragen an /api/chat (Intensiv-Analyse aus der Fehleranalyse) und ob sie schon gespeichert wurde. */
+let chatBodies: Array<Record<string, unknown>> = [];
+let deepSaved = false;
+const DEEP_NEW = { id: 'd2', createdAt: '2026-12-07T11:00:00.000Z', lang: 'de', provider: 'assistant', preset: 'assistant-kiro-cli', service: 'Assistent (Kiro CLI)', model: '', images: 0, failed: 1, groups: {}, text: '**Neu** intensiv ausgewertet.', mode: 'intensive' };
 test.beforeAll(async () => {
   server = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://x');
     const json = (data: unknown, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (url.pathname.startsWith('/api/')) requests.push(`${req.method} ${url.pathname}`);
+    if (url.pathname === '/api/chat/engines') return json({ engines: [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, images: false, available: true }]});
+    if (url.pathname === '/api/chat' && req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      chatBodies.push(JSON.parse(Buffer.concat(chunks).toString('utf-8')));
+      deepSaved = true;
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      return res.end(`${JSON.stringify({ type: 'session', sessionId: 's', engine: 'kiro-cli' })}\n${JSON.stringify({ type: 'chunk', text: 'x' })}\n${JSON.stringify({ type: 'done', proposals: [], savedId: 'd2' })}\n`);
+    }
     if (IMAGES[url.pathname]) { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(IMAGES[url.pathname]); }
     switch (url.pathname) {
       case '/api/tests': return json(CATALOG);
@@ -96,7 +112,7 @@ test.beforeAll(async () => {
       case '/api/baselines': return json({ environments: [], entries: [] });
       case `/api/run/${FAIL_ID}/report`: return json(report(1));
       case `/api/run/${OK_ID}/report`: return json(report(0));
-      case `/api/run/${FAIL_ID}/analysis/saved`: return json({ saved: SAVED_DEEP });
+      case `/api/run/${FAIL_ID}/analysis/saved`: return json({ saved: deepSaved ? [DEEP_NEW, ...SAVED_DEEP] : SAVED_DEEP });
       case `/api/run/${OK_ID}/analysis/saved`:
       case `/api/run/${NOEXP_ID}/analysis/saved`:
       case `/api/run/${MISSING_ID}/analysis/saved`:
@@ -132,7 +148,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
 
-test.beforeEach(() => { analysisCalls = 0; });
+test.beforeEach(() => { analysisCalls = 0; requests = []; chatBodies = []; deepSaved = false; });
 
 /** Die regelbasierte Auswertung läuft beim Öffnen von selbst: warten, bis sie fertig ist (Ergebnis, Hinweis oder Fehler). */
 const start = (page: Page) => expect(page.locator('#ana-status')).not.toContainText(/Analyse wird erstellt|Building the analysis/);
@@ -168,6 +184,50 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
   });
 
+  test('Einleitung und Zusammenfassung erscheinen regelbasiert, ohne dass etwas an eine KI geht', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    await expect(page.locator('#ana-intro')).toContainText('regelbasiert und läuft ohne KI');
+    const summary = page.locator('#ana-summary');
+    await expect(summary.getByRole('heading', { name: 'Zusammenfassung' })).toBeVisible();
+    await expect(summary.locator('#ana-summary-lead')).toHaveText('Die meisten Fehlschläge (2) gehören zur Gruppe „Layout-Abweichung“.');
+    await expect(summary.locator('li')).toHaveText([
+      'Layout-Abweichung: 2 Tests',
+      'Funktionsfehler: 1 Test',
+      '2 Tests haben einen Bildvergleich (Baseline, Aufnahme, Unterschied).',
+      '2 Bildvergleiche aus derselben Testdatei: components/visual-publish.spec.ts',
+    ]);
+    // Nur lesende Anfragen: weder eine KI-Auswertung noch der Chat.
+    expect(requests.filter((r) => r.startsWith('POST'))).toEqual([]);
+    expect(requests.some((r) => /\/analysis\/ai|\/api\/chat/.test(r))).toBe(false);
+  });
+  test('Intensiv-Analyse aus der Fehleranalyse: Dialog, Abbrechen sendet nichts, Start schickt genau einen Zug und zeigt das Ergebnis', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    const button = page.locator('#ana-ai').getByRole('button', { name: 'Intensiv analysieren' });
+    await expect(button).toBeEnabled();
+    const dlg = page.locator('#chat-deep-dialog');
+    await button.click();
+    await expect(dlg.getByRole('heading', { name: 'Intensiv-Analyse' })).toBeVisible();
+    await expect(dlg).toContainText('Testnamen, Fehlermeldungen und Messwerte gehen an den Dienst hinter Kiro CLI.');
+    await dlg.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dlg).toBeHidden();
+    expect(chatBodies).toHaveLength(0); // ohne Bestätigung geht nichts an die KI
+    await button.click();
+    await dlg.getByRole('button', { name: 'Intensiv analysieren' }).click();
+    await expect.poll(() => chatBodies.length).toBe(1);
+    expect(chatBodies[0]).toMatchObject({ engine: 'kiro-cli', kind: 'auto', mode: 'intensive', runId: FAIL_ID, images: false, lang: 'de' });
+    // Neue Auswertung steht oben und ist aufgeklappt; die Knöpfe sind wieder frei.
+    const first = page.locator('#ana-saved .ai-entry').first();
+    await expect(first).toContainText('Neu');
+    await expect(first).toHaveAttribute('open', '');
+    await expect(button).toBeEnabled();
+  });
+  test('Ohne Fehlschlag gibt es keine Zusammenfassung', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${OK_ID}`);
+    await start(page);
+    await expect(page.locator('#ana-summary')).toBeHidden();
+  });
   test('Gruppen nennen Ursache, Empfehlung, gemeinsame Quelle und Kennzahlen', async ({ page }) => {
     await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
     await start(page);
@@ -198,11 +258,11 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     const card = page.locator('#ana-ai');
     await expect(card).toBeVisible();
     await expect(card.getByRole('heading', { name: 'KI-Analyse' })).toBeVisible();
-    await expect(card).toContainText('Optional kann eine KI die Ergebnisse oben zusätzlich einordnen');
+    await expect(card).toContainText('Optional kann eine KI die Ergebnisse zusätzlich einordnen');
     await expect(card.getByRole('button', { name: 'KI-Analyse starten' })).toBeEnabled();
-    // Die KI-Karte steht unter den Ergebnissen.
-    const [groups, ai] = [await page.locator('#ana-groups').boundingBox(), await card.boundingBox()];
-    expect(groups && ai && ai.y > groups.y + groups.height - 1).toBe(true);
+    // Die KI-Karte steht über den Ursachengruppen, unter der Zusammenfassung.
+    const [summary, groups, ai] = [await page.locator('#ana-summary').boundingBox(), await page.locator('#ana-groups').boundingBox(), await card.boundingBox()];
+    expect(summary && ai && groups && summary.y < ai.y && ai.y + ai.height <= groups.y + 1).toBe(true);
     await expect(page.getByRole('link', { name: 'Als Markdown herunterladen' })).toBeVisible();
   });
 

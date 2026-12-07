@@ -99,7 +99,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 436 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 449 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -130,7 +130,6 @@ und einer neuen Aufnahme, wenn er sich während des Screenshots verschiebt; vorh
   „Unsupported dimensions requested“ (TEST: 200). Das würde die vier Layout-Abweichungen (Teaser, Messe, Slider klein, Startseite) und IMG-1
   erklären. **Nicht selbst geprüft.** Vorschläge: Befund lesend prüfen und für JET festhalten, Regel „Bild fehlt“ in der Fehleranalyse,
   fehlerhafte Bildabrufe im Test mitschreiben, Smoketest auf eine Rendition. Entscheidung offen.
-- Offene Frage: Karte „KI-Analyse“ in der Fehleranalyse über statt unter den Ursachengruppen?
 
 
 **Vorher-Stand ist gesichert** (Stand 25.11.2026, DEV und TEST laufen AEM 6.5.25.0):
@@ -238,7 +237,7 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
 - Neue Oberfläche in `cockpit/public/`: `index.html` (Shell, Icon-Sprite), `tokens.css`
   (einzige Farbpalette, hell/dunkel über `data-theme`), `app.css`, `app.js` (Router,
   Theme) und `js/` (`core.js` Zustand/API, `logic.js` reine Logik, `testrun.js`,
-  `results.js`, `history.js`, `tools.js`). Vanilla-ES-Module, kein Build.
+  `results.js`, `history.js`, `tools.js`, `evaluations.js` und `deep.js` gemeinsam für Fehleranalyse und Testlotse). Vanilla-ES-Module, kein Build.
 - Die Module sprechen über Ereignisse (`emit`/`on` in `core.js`), nicht über
   zyklische Importe. Reine Logik gehört nach `logic.js`: nur dort ist sie unter Node testbar.
 - localStorage-Schlüssel: `aem-cockpit-prefs-v2`, `aem-cockpit-theme` und `aem-cockpit-lang`.
@@ -306,8 +305,24 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
 - **Einstellungen:** Zahnrad `#settings-link` im Kopf, Seite `#tab-einstellungen` unter `#/einstellungen` (kein Reiter: `isSettings` in `app.js`, alle Reiter `aria-selected=false`, Zahnrad `aria-current=page`). Karte KI-Analyse mit Übersicht `#ai-summary` (`renderSummary` in `setup.js`), „Bearbeiten“ öffnet den Dialog, „Einwilligung widerrufen“ sendet `{ consent: false }`. Textschlüssel `prefs.*` (nicht `settings.*`, das gehört zu den Lauf-Einstellungen). Neue Einstellungsbereiche als weitere Karte in `.prefs-grid`. Die Werkzeuge (Aufräumen, UI-Mode, Referenzbilder; `tools.js`) stehen seit 05.12.2026 dort unter der Überschrift „Werkzeuge“, der Reiter und `#/werkzeuge` sind entfallen. Darstellung/Sprache und Standardwerte stehen in `js/prefs.js`: Theme über `aem-cockpit-theme` (fehlt = System), Sprache über `aem-cockpit-lang`, Standardwerte über `aem-cockpit-run-defaults` (`parseRunDefaults`/`applyRunDefaults` in `logic.js`, angewendet nach `loadPrefs` in `app.js`, `updateSnapshots`/`baselineOther` dann immer aus). app.js setzt Theme und Sprache über die Ereignisse `pref-theme`/`pref-lang` und meldet `theme-change`.
 - **Ablauf:** `onRoute` lädt die gespeicherten KI-Auswertungen (`GET /api/run/:id/analysis/saved`) und startet sofort die regelbasierte
   Auswertung (`loadRules`, `GET /api/run/:id/analysis`). Die Karte `#ana-ai` (Einleitung, Hinweis zu Dienst und Daten, `#ana-ai-run`
-  „KI-Analyse starten“) steht unter den Gruppen und erscheint erst, wenn das Ergebnis da ist und mindestens ein Test fehlschlug.
-  `runAi` öffnet ohne Einrichtung oder Einwilligung zuerst den Dialog. Eine Auswahl per Radio-Buttons gibt es nicht mehr (02.12.2026).
+  „KI-Analyse starten“) steht seit 07.12.2026 über den Gruppen (unter der Zusammenfassung) und erscheint erst, wenn das Ergebnis da ist und
+  mindestens ein Test fehlschlug. `runAi` öffnet ohne Einrichtung oder Einwilligung zuerst den Dialog. Eine Auswahl per Radio-Buttons gibt es nicht mehr (02.12.2026).
+- **Ergebnisse und Fehleranalyse zusammengeführt (07.12.2026):** Die Fehleranalyse ist die einzige Stelle für Ursachen, Bildvergleich, Trace
+  und KI. Ergebnisse (`rowHtml`/`failedRowHtml` in `results.js`) zeigt je fehlgeschlagenem Test nur Kurzmeldung (`errorSummary`) und den Link
+  „In der Analyse ansehen“ (`analysisTestHash(runId, row.analysisKey)`); `GET /api/run/:id/report` ergänzt `analysisKey` nur bei Fehlschlägen
+  (`analysisKeyField` in `analysis/rules.ts`, dieselbe Funktion wie in der Analyse). Bestandene, instabile und übersprungene Tests bleiben
+  aufklappbar. Die Analyse beginnt mit Einleitung (`#ana-intro`) und Zusammenfassung (`#ana-summary`, `analysisSummary` in `logic.js`, nur
+  Zählen, **kein KI-Aufruf**). **Auto-Sprung:** Nach einem Lauf mit Fehlschlag öffnet `results.js` im `done`-Handler die Analyse, wenn
+  `shouldAutoOpenAnalysis` zutrifft (Schalter an, nicht abgebrochen, kein Blocker, Lauf über „Ergebnisse“ gestartet, `navigate: true`,
+  Adresse noch `#/ergebnisse`); nicht bei alten Läufen aus der Historie und nicht bei Läufen aus dem Testlotsen (`navigate: false`).
+  Schalter: Einstellungen, Karte „Darstellung und Sprache“, localStorage `aem-cockpit-auto-analysis` (`on`/`off`, Standard an,
+  `autoAnalysisEnabled` in `core.js`). **KI nur auf Klick:** Zusammenfassung, Auto-Sprung und Öffnen der Analyse senden nichts an eine KI
+  (Test: nur lesende Anfragen); die KI-Auswertung (`#ana-ai-run`), die Intensiv-Analyse (`#ana-deep-run`, Dialog `#chat-deep-dialog` über
+  `deep.js`) und der Testlotse starten nur durch den Nutzer. Die Intensiv-Analyse aus der Analyse ist ein Einzelzug an `POST /api/chat`
+  (`runDeep`, `mode: 'intensive'`, ohne Sitzung; KI-Programm = das im Testlotsen gewählte, `ENGINE_KEY`), danach lädt die Analyse
+  `analysis/saved` neu; die Sitzung wird mit `/api/chat/reset` verworfen. Gemeinsame Darstellung von Auswertungen: `evaluations.js`
+  (`answerHtml`, `affectedHtml`) in Analyse und Testlotse; die Rahmen (Eintrag, Sprechblase) bleiben je Ort. Die Laufkarte des Testlotsen
+  zeigt nach einem Fehlschlag nur Zahlen und Links (kein `failuresFromAnalysis`/`compareKeysFromAnalysis` mehr, kein Analyse-Abruf in `finishRun`).
 - **Bildvergleich im eigenen Fenster:** Button `[data-popout-compare]` im `<summary>` jedes Tests mit Bildern, vor dem Prozent-Badge (Klick mit `preventDefault`, sonst klappt das `<details>` mit um; Badges mit fester Mindestbreite und leerem Platzhalter, damit die Buttons bündig stehen). Route
   `#/ergebnisse/vergleich/<Lauf-ID>?item=<analysisKey>` (`compareHash`/`compareFromHash` in `logic.js`), Abschnitt `#res-compare`, `loadCompare`
   ruft `GET /api/run/:id/analysis?item=<Schlüssel>` (Server filtert die Zeilen vor der Bildauswertung). `app.js` setzt `html.popup` (CSS blendet
@@ -745,7 +760,7 @@ README „Agent-Anbindung (MCP)“, Entscheidung in `docs/AGENT-RECHERCHE.md`). 
   brauchen `write: true`, eine Allowlist der Felder und den Bestätigungsablauf. Tests in `tests/unit/agent-tools.spec.ts`.
 - **Abhängigkeiten:** `@modelcontextprotocol/sdk` 1.32.2 und `zod` 3.25.76 (beide exakt gepinnt, devDependencies wie `tsx`).
   Das SDK verlangt `zod` als Peer.
-- **Intensiv-Analyse (07.12.2026):** Knopf `[data-deep]` und Dialog `#chat-deep-dialog` in `chat.js`; `/api/chat` mit `mode: 'intensive'`,
+- **Intensiv-Analyse (07.12.2026):** Knopf `[data-deep]` in `chat.js`, Dialog `#chat-deep-dialog` über `confirmDeep` in `deep.js` (auch in der Fehleranalyse); `/api/chat` mit `mode: 'intensive'`,
   `runId`, `images` (geprüft in `parseTurn`: nur `auto`, gültige UUID, beendeter Lauf, sonst 400 `chat.deepInvalid`). Die Anweisung
   `intensivePrompt` hängt nur der Server an, Zeitlimit `CHAT_INTENSIVE_TIMEOUT_MS` (600 s, Schätzwert). Belege über `get_run_evidence`
   (`GET /api/run/:id/evidence`, `cockpit/analysis/evidence.ts`: `testHistory` über die letzten 10 beendeten Läufe derselben Umgebung,

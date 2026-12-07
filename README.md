@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 436 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 449 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -291,8 +291,9 @@ npm run cockpit        # Service startet auf http://cockpit.localhost:4321/, öf
 auswählen → Umgebung wählen → Ausführung festlegen) und hat eine immer sichtbare
 Start-Leiste. Geschlossene Schritte zeigen ihre Auswahl als Zusammenfassung;
 Der Umschalter oben rechts wechselt zwischen „Assistent" (ein Schritt nach dem anderen) und „Alle Schritte" (alle zugleich). **Ergebnisse** zeigt die Kernaussage des
-Laufs („2 von 6 Tests fehlgeschlagen"), Fehlschläge zuerst, Statusfilter, Details
-und Artefakte je Test sowie rechts die früheren Läufe. Die **Einstellungen** (Zahnrad) enthalten unter „Werkzeuge“ Aufräumen,
+Laufs („2 von 6 Tests fehlgeschlagen"), Fehlschläge zuerst, Statusfilter, je Fehlschlag eine Kurzmeldung mit Link zur
+Fehleranalyse (Details, Bildvergleich und Trace stehen dort), bei den übrigen Tests Details und Artefakte sowie rechts die früheren Läufe.
+Endet ein über „Ergebnisse“ verfolgter Lauf mit Fehlschlägen, öffnet sich die Fehleranalyse von selbst (abschaltbar in den Einstellungen). Die **Einstellungen** (Zahnrad) enthalten unter „Werkzeuge“ Aufräumen,
 Referenzbilder vergleichen und den Playwright UI-Mode. Die Oberfläche ist hell oder
 dunkel und deutsch oder englisch (US). Beides wählst du in den **Einstellungen** (Zahnrad oben rechts): jeweils „Wie das System“ (Standard; Sprache: Deutsch → DE, sonst EN) oder fest. Die Wahl gilt dauerhaft, auch nach einem Neustart von `npm run cockpit`. Testtitel und Playwright-Texte bleiben unübersetzt. Die Farbpalette steht zentral
 in `cockpit/public/tokens.css`.
@@ -515,7 +516,11 @@ cockpit/
 ## Fehleranalyse und KI-Option
 
 Ist in einem Lauf mindestens ein Test fehlgeschlagen, zeigt die Ergebnisseite den Button **Fehleranalyse**. Er öffnet
-eine eigene Ansicht (`#/ergebnisse/analyse/<Lauf-ID>`, Zurück-Link oben) mit den fehlgeschlagenen Tests:
+eine eigene Ansicht (`#/ergebnisse/analyse/<Lauf-ID>`, Zurück-Link oben). Sie ist die einzige Stelle für Ursachen, Bildvergleich, Trace
+und KI. Oben stehen eine kurze Einleitung und die **Zusammenfassung** (größte Gruppe, Zahl je Gruppe, Bildvergleiche, gemeinsame Quelle; nur
+gezählt, ohne KI). Endet ein über „Ergebnisse“ verfolgter Lauf mit Fehlschlägen, öffnet sich die Ansicht von selbst. Der Schalter dafür
+(„Bei Fehlschlägen automatisch die Fehleranalyse öffnen“, Standard an) steht in den Einstellungen unter „Darstellung und Sprache“. Bei alten
+Läufen aus der Historie und bei Läufen aus dem Testlotsen springt nichts. Die Ansicht zeigt die fehlgeschlagenen Tests:
 
 - **Ursachengruppen** (regelbasiert, ohne KI): Layout-Abweichung, Seitengröße geändert, Änderung in Kopf- oder
   Fußbereich, Funktionsfehler, Baseline fehlt, Umgebung, Rauschen. Jede Gruppe nennt eine Empfehlung. Die Regeln stehen in
@@ -524,7 +529,7 @@ eine eigene Ansicht (`#/ergebnisse/analyse/<Lauf-ID>`, Zurück-Link oben) mit de
   Bildgrößen. Sie stammen aus Fehlertext und Diff-Bild.
 - **Bildvergleich**: Standard ist **nebeneinander** (Baseline erwartet, Aufnahme tatsächlich, jeweils mit Bildgröße; die Unterschiede lassen sich als dritte Spalte dazuschalten). Dazu Schieberegler, Überblenden und Einzelansichten. **Zoom** für alle Darstellungen (− / + in Stufen von 25 bis 400 %, Einpassen, Originalgröße), beide Felder scrollen gemeinsam. Alles per Tastatur bedienbar. Fehlt das erwartete Bild oder lässt es sich nicht laden, steht ein Hinweis statt einer leeren Fläche.
 
-**Ablauf.** Beim Öffnen der Ansicht läuft die regelbasierte Auswertung sofort (lokal, ohne KI, es werden keine Daten versendet). Unter dem Ergebnis steht die Karte **KI-Analyse** mit einem kurzen Einleitungssatz, einem Hinweis, was an welchen Dienst geht, und dem Button **KI-Analyse starten**. Erst dieser Klick befragt die KI. Ist sie noch nicht eingerichtet, öffnet der Klick zuerst die Einrichtung. Schon gespeicherte KI-Auswertungen des Laufs stehen sofort bereit.
+**Ablauf.** Beim Öffnen der Ansicht läuft die regelbasierte Auswertung sofort (lokal, ohne KI, es werden keine Daten versendet). Unter der Zusammenfassung und über den Ursachengruppen steht die Karte **KI-Analyse** mit einem kurzen Einleitungssatz, einem Hinweis, was an welchen Dienst geht, dem Button **KI-Analyse starten** und dem Button **Intensiv analysieren** (Dialog mit Dauer und Datenabfluss, nutzt das KI-Programm des Testlotsen). Erst ein Klick auf einen dieser Buttons befragt die KI; Öffnen der Ansicht, Zusammenfassung und Auto-Sprung senden nichts an eine KI. Ist sie noch nicht eingerichtet, öffnet der Klick zuerst die Einrichtung. Schon gespeicherte KI-Auswertungen des Laufs stehen sofort bereit.
 
 **Bildvergleich im eigenen Fenster.** Jeder Test mit Bildern hat in seiner Kopfzeile (neben dem Prozentwert) „In eigenem Fenster öffnen“, auch im zugeklappten Zustand. Das Fenster zeigt genau diesen Test mit denselben Optionen (nebeneinander, Unterschiede, Schieberegler, Überblenden, Zoom) und Kennzahlen. Es hat keine Kopfleiste und Historie, ist frei in der Größe änderbar und die Bildfläche nutzt die Fensterhöhe (`#/ergebnisse/vergleich/<id>?item=<Test>`). Berechnet wird dafür nur dieser eine Test. Ein zweiter Klick auf denselben Test holt das Fenster nach vorn. Blockiert der Browser das Fenster, erscheint ein Hinweis: Pop-ups für `cockpit.localhost` bzw. `localhost` erlauben.
 
@@ -627,13 +632,10 @@ Programme sind in der Auswahl gesperrt.
   den laufenden Test (zwischen zwei Tests bleibt der zuletzt gestartete stehen, damit die Karte ruhig bleibt), die Laufzeit
   und „Lauf abbrechen“. Die aufklappbare Liste nennt jeden fertigen Test mit Ergebnis und
   Dauer, bei übersprungenen Tests den Grund aus `test.skip(…)`. Quelle ist das Live-Log (`parseRunProgress` in `logic.js`).
-- **Fehlgeschlagene Tests auf einen Blick:** Nach einem Lauf mit Fehlern zeigt die Karte den Kasten „Fehlgeschlagene Tests (n)“: je
-  Test Titel, Art des Fehlers (wie in der Fehleranalyse, z. B. „Layout-Abweichung“), bei Bildvergleichen die Zahl der
-  abweichenden Pixel, sonst die erste Zeile der Meldung, dazu „Bildvergleich“. Gezeigt werden höchstens 5, der Rest steht in
-  der Fehleranalyse. Quelle ist die regelbasierte Analyse (`failuresFromAnalysis` in `logic.js`); ist sie nicht abrufbar,
-  stehen nur die Titel da.
+- **Fehlgeschlagene Tests:** Nach einem Lauf mit Fehlern zeigt die Karte nur die Zahlen und die Links zu Ergebnissen und Fehleranalyse.
+  Die Liste der Fehlschläge mit Ursache und Bildvergleich steht in der Fehleranalyse (eine Stelle statt zwei).
 - **Intensiv-Analyse:** Der Knopf „Intensiv analysieren“ steht auf der Laufkarte (beendeter Lauf mit Fehlern), unter der
-  Erstauswertung und bei einer gespeicherten Auswertung. Ein Dialog nennt vorher Dauer (einige Minuten, mehr KI-Verbrauch) und
+  Erstauswertung, bei einer gespeicherten Auswertung und in der Fehleranalyse (dort als Einzelzug ohne Gespräch). Ein Dialog nennt vorher Dauer (einige Minuten, mehr KI-Verbrauch) und
   Datenabfluss. Screenshots gehen nur mit Haken mit (Standard aus, je Start neu, nur bei KI-Programmen mit Bildunterstützung,
   derzeit Kiro CLI). Der Zug ist ein `auto`-Zug mit `mode: 'intensive'` und startet nie einen Lauf. Die Regeln der Analyse
   (`intensivePrompt` in `chat.ts`) hängt der Server an, nicht der Browser. Zeitlimit 600 s statt 240 s. Der Testlotse nutzt
@@ -658,7 +660,7 @@ Programme sind in der Auswahl gesperrt.
   wieder da. Ein neuer Tab hätte einen leeren Speicher und zeigte das Startbild; nur „Bildvergleich“ öffnet ein eigenes
   Fenster ohne Kopfleiste): „Ergebnisse dieses Laufs“
   (`#/ergebnisse/lauf/<id>`, zeigt genau diesen Lauf im Reiter „Ergebnisse“), bei Fehlern „Fehleranalyse mit Bildvergleich“
-  (`#/ergebnisse/analyse/<id>`) und in der Testliste je fehlgeschlagenem Bildtest „Bildvergleich“ (Einzelvergleich).
+  (`#/ergebnisse/analyse/<id>`). Die Testliste der Karte hat keine eigenen Links; der Bildvergleich steht in der Fehleranalyse.
 - **Nach dem Ende** schickt der Reiter genau einmal eine Auswertungsnachricht (Zugart `auto`). Die Karte zeigt dabei deutlich
   „Der Testlotse wertet das Ergebnis jetzt aus …“, bei einem Fehler „Auswertung erneut anfordern“. Die Auswertung wird
   dauerhaft am Lauf gespeichert (`analysis-ai.json`, Dienst „Assistent (Kiro CLI)“), wie eine KI-Analyse: sichtbar in der

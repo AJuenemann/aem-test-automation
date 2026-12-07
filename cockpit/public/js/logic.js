@@ -398,46 +398,6 @@ export function runFromHash(hash) {
   return m ? m[1].toLowerCase() : '';
 }
 
-/**
- * Bildvergleiche aus der Analyse eines Laufs: Testtitel -> Schlüssel für `compareHash`. Nur visuelle Tests mit erwartetem
- * und aufgenommenem Bild (sonst gibt es nichts zu vergleichen).
- */
-export function compareKeysFromAnalysis(analysis) {
-  const out = {};
-  for (const g of analysis?.groups || []) {
-    for (const i of g.items || []) {
-      if (i.visual && i.key && i.attachments?.expected && i.attachments?.actual && !(i.title in out)) out[i.title] = i.key;
-    }
-  }
-  return out;
-}
-
-/**
- * Kurzübersicht der fehlgeschlagenen Tests aus der Analyse eines Laufs (für die Laufkarte im Testlotsen):
- * Titel, Art des Fehlers (`classId`, Text `analysis.class.<id>.name`) und ein Merkmal. Bei Bildvergleichen die Zahl der
- * abweichenden Pixel, sonst die erste Zeile der Fehlermeldung (gekürzt). Ein Eintrag je Test (Wiederholungen zählen einmal),
- * höchstens `max` Einträge.
- */
-export function failuresFromAnalysis(analysis, max = 30) {
-  const seen = new Set();
-  const out = [];
-  for (const g of analysis?.groups || []) {
-    for (const i of g.items || []) {
-      const id = i.key || i.title;
-      if (!i.title || seen.has(id) || out.length >= max) continue;
-      seen.add(id);
-      const summary = i.visual ? '' : String(i.errorSummary || i.errorDetail || '').split('\n')[0].replace(/\s+/g, ' ').trim();
-      out.push({
-        title: i.title,
-        classId: i.classId || g.classId || '',
-        ...(i.visual && Number(i.evidence?.pixels) > 0 ? { pixels: Number(i.evidence.pixels) } : {}),
-        ...(summary ? { summary: summary.length > 140 ? `${summary.slice(0, 139)}…` : summary } : {}),
-      });
-    }
-  }
-  return out;
-}
-
 /** Lauf-ID aus `#/ergebnisse/analyse/<id>`; leer, wenn der Hash eine andere Ansicht meint. */
 export function analysisRunFromHash(hash) {
   const m = ANALYSIS_HASH.exec(hash || '');
@@ -453,6 +413,41 @@ export function analysisTestFromHash(hash) {
   if (!m?.[3]) return '';
   try { return decodeURIComponent(m[3]); } catch { return ''; }
 }
+
+/**
+ * Zusammenfassung der regelbasierten Analyse (ohne KI, nur Zählen): Zahl der Fehlschläge, Gruppen (Reihenfolge wie in der
+ * Analyse, `count` je Gruppe), Zahl der Bildvergleiche, größte Gruppe (`top`, bei Gleichstand die erste) und, wenn deren Tests
+ * eine gemeinsame Quelle haben, `shared` ({ n, source, visual }). Leere Gruppen zählen nicht.
+ */
+export function analysisSummary(analysis) {
+  const groups = (analysis?.groups || []).filter((g) => g.items?.length).map((g) => ({
+    classId: g.classId,
+    count: g.items.length,
+    ...(g.sharedSignature ? { shared: g.sharedSignature } : {}),
+  }));
+  const visual = (analysis?.groups || []).reduce((n, g) => n + (g.items || []).filter((i) => i.visual).length, 0);
+  const top = groups.reduce((best, g) => (!best || g.count > best.count ? g : best), null);
+  const sig = top?.shared;
+  return {
+    failed: Number(analysis?.failed) || 0,
+    groups: groups.map(({ classId, count }) => ({ classId, count })),
+    visual,
+    top: top ? { classId: top.classId, count: top.count } : null,
+    shared: sig ? { n: sig.count, source: sharedSource(sig.signature), visual: String(sig.signature).startsWith('visual:') } : null,
+  };
+}
+
+/**
+ * Springt die Ergebnisansicht nach dem Laufende zur Fehleranalyse? Nur wenn der Schalter an ist, der Lauf mit Fehlschlägen
+ * endete (nicht abgebrochen, kein Blocker), der Nutzer ihn über „Ergebnisse“ gestartet hat und dort noch ist.
+ * Reine Entscheidung, kein KI-Aufruf.
+ */
+export function shouldAutoOpenAnalysis({ status, failed, hash, navigated, blocker, enabled }) {
+  return !!enabled && !!navigated && !blocker && status === 'failed' && Number(failed) > 0 && hash === '#/ergebnisse';
+}
+
+/** Schalter „Nach einem Lauf mit Fehlschlägen die Fehleranalyse öffnen“: gespeichert als 'on' | 'off', Standard an. */
+export const parseAutoAnalysis = (raw) => raw !== 'off';
 
 /**
  * Fehlgeschlagene Tests eines Laufs mit Linkzielen (Testlotse, Fehleranalyse): jeder Test führt zu seiner Stelle in der

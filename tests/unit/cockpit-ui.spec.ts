@@ -50,7 +50,7 @@ const REPORT = {
   rows: [
     { level: 'smoke', title: 'login geht', file: 'smoke.spec.ts', line: 3, project: 'smoke', status: 'passed', durationMs: 900, attachments: [] },
     { level: 'smoke', title: 'seite laden', file: 'smoke.spec.ts', line: 7, project: 'smoke', status: 'failed', durationMs: 3000, retryCount: 1,
-      errorSummary: 'Timeout beim Laden', errorDetail: 'Zeile 1\nZeile 2', attachments: [{ name: 'screenshot', url: '/files/x.png' }] },
+      errorSummary: 'Timeout beim Laden', errorDetail: 'Zeile 1\nZeile 2', analysisKey: 'smoke.spec.ts|seite laden|smoke|', attachments: [{ name: 'screenshot', url: '/files/x.png' }] },
     { level: 'smoke', title: 'ende', file: 'smoke.spec.ts', line: 11, project: 'smoke', status: 'passed', durationMs: 300, attachments: [] },
   ],
 };
@@ -135,6 +135,8 @@ test.beforeAll(async () => {
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
 });
 test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
+// Der Auto-Sprung zur Fehleranalyse ist standardmäßig an. Die übrigen Tests bleiben in „Ergebnisse“; die Tests zum Sprung schalten ihn wieder an.
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('aem-cockpit-auto-analysis', 'off')); });
 test.beforeEach(() => { posts = []; runBodies = []; ffOn = false; serverStartId = 'srv-1'; activeOn = false; runsOverride = null; activeStream?.end(); activeStream = null; });
 
 // Startseite ist der Assistent; diese Tests beginnen im Reiter „Testlauf“.
@@ -398,6 +400,19 @@ test.describe('Cockpit (neu): Shell, Theme, Ergebnisse, Einstellungen', { tag: '
     await expect(rows).toHaveCount(3);
   });
 
+  test('Ergebnisse: Fehlschlag zeigt nur Kurzmeldung und Link zum Test in der Fehleranalyse, keine Details', async ({ page }) => {
+    await open(page, '#/ergebnisse');
+    await page.locator('.run-entry').first().click();
+    const failed = page.locator('.trow.st-failed');
+    await expect(failed).toHaveCount(1);
+    await expect(failed.locator('.err-summary')).toHaveText('Timeout beim Laden');
+    await expect(failed.locator('.err-detail, .artifacts, summary, details')).toHaveCount(0);
+    const link = failed.getByRole('link', { name: 'In der Analyse ansehen' });
+    await expect(link).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN.id}?test=${encodeURIComponent('smoke.spec.ts|seite laden|smoke|')}`);
+    // Bestandene Tests bleiben aufklappbar wie bisher.
+    await expect(page.locator('.trow.st-passed details, details.trow.st-passed').first()).toBeAttached();
+  });
+
   test('Ergebnisse: Button startet nur die gefilterten Tests, bei „Alle" ist er verborgen', async ({ page }) => {
     await open(page);
     await page.getByRole('button', { name: 'Alle Schritte' }).click();
@@ -585,6 +600,57 @@ async function openFiltered(page: Page) {
   await page.getByRole('button', { name: /^Fehlgeschlagen/ }).click();
   return page.locator('#res-rerun-filtered');
 }
+
+test.describe('Cockpit: Auto-Sprung zur Fehleranalyse', { tag: '@unit' }, () => {
+  /** Lauf mit Fehlschlag über „Testlauf“ starten (der Mock beendet ihn sofort als fehlgeschlagen). */
+  async function startFailingRun(page: Page) {
+    await open(page);
+    await selectTest(page, 'Smoketest', /Login geht/);
+    await page.getByRole('button', { name: 'Umgebung wählen' }).click();
+    await chooseEnv(page, 'DEV');
+    await page.getByRole('button', { name: 'Ausführung festlegen' }).click();
+    await page.locator('#run').click();
+  }
+
+  test('Schalter an: nach dem Lauf mit Fehlschlag öffnet die Fehleranalyse, ohne KI-Aufruf', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('aem-cockpit-auto-analysis', 'on'));
+    await startFailingRun(page);
+    await expect(page).toHaveURL(new RegExp(`#/ergebnisse/analyse/${RUN.id}$`));
+    await expect(page.locator('#res-analysis')).toBeVisible();
+    await expect(page.locator('#ana-intro')).toBeVisible();
+    expect(posts).toEqual(['/api/run']); // nur der Start des Laufs, nichts an eine KI
+    // Zurück zu den Ergebnissen: bleibt dort, springt nicht erneut.
+    await page.getByRole('link', { name: 'Zurück zu den Ergebnissen' }).click();
+    await expect(page).toHaveURL(/#\/ergebnisse$/);
+    await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
+  });
+
+  test('Schalter aus: der Lauf bleibt in „Ergebnisse“', async ({ page }) => {
+    await startFailingRun(page);
+    await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
+    await expect(page).toHaveURL(/#\/ergebnisse$/);
+    await expect(page.locator('#res-analysis')).toBeHidden();
+  });
+
+  test('Einen früheren Lauf öffnen springt nie zur Analyse', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('aem-cockpit-auto-analysis', 'on'));
+    await open(page, '#/ergebnisse');
+    await page.locator('.run-entry').first().click();
+    await expect(page.locator('#res-title')).toHaveText('1 von 3 Tests fehlgeschlagen');
+    await expect(page).toHaveURL(/#\/ergebnisse$/);
+  });
+
+  test('Einstellungen: Schalter steht standardmäßig an und wirkt sofort', async ({ page }) => {
+    await page.addInitScript(() => localStorage.removeItem('aem-cockpit-auto-analysis'));
+    await open(page, '#/einstellungen');
+    const box = page.getByRole('checkbox', { name: 'Bei Fehlschlägen automatisch die Fehleranalyse öffnen' });
+    await expect(box).toBeChecked();
+    await box.uncheck();
+    expect(await page.evaluate(() => localStorage.getItem('aem-cockpit-auto-analysis'))).toBe('off');
+    await box.check();
+    expect(await page.evaluate(() => localStorage.getItem('aem-cockpit-auto-analysis'))).toBe('on');
+  });
+});
 
 test.describe('Cockpit: Neu starten nutzt das Original (Frühere Läufe)', { tag: '@unit' }, () => {
   test('ohne Umgebungswahl startet der Lauf auf der Umgebung des Originals', async ({ page }) => {

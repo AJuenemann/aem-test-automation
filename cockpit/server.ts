@@ -24,7 +24,7 @@ import { parseCatalog, TestCatalog, CategoryDef } from './catalog.js';
 import { buildRun, RunRequest, type EnvironmentPreset } from './runArgs.js';
 import { buildReportView, detectBlocker, detectBlockerInfo, BlockerInfo, ReportView } from './report.js';
 import { analyzeRun, loadRules } from './analysis/run.js';
-import { analysisKey } from './analysis/rules.js';
+import { analysisKey, analysisKeyField } from './analysis/rules.js';
 import { AiError, callAi } from './analysis/providers.js';
 import { appendSaved, countIntensive, readSaved } from './analysis/store.js';
 import { HISTORY_RUNS, buildEvidence, type PreviousRun } from './analysis/evidence.js';
@@ -1032,6 +1032,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     // Attachment-Pfade in URLs übersetzen.
     const rows = view.rows.map((row) => ({
       ...row,
+      // Schlüssel des Tests in der Fehleranalyse (`?test=`): nur bei Fehlschlägen, Quelle ist dieselbe Funktion wie dort.
+      ...analysisKeyField(row),
       attachments: row.attachments.map((a) => ({
         name: a.name,
         contentType: a.contentType,

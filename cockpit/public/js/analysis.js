@@ -4,8 +4,10 @@ import { $, $$, esc, icon, api, apiError, emit, on, testTitle, contentLangAttr, 
 import { t, tn, locale, getLang } from './i18n.js';
 import * as setup from './setup.js';
 import {
-  affectedTests, affectedTestsHtml, analysisFocusFromHash, analysisRunFromHash, analysisTestFromHash, compareFromHash, focusEntry, linkTestNames, compareHash, compareModes, dominantBand, fmtPercent, renderMarkdown, sharedSource, stepZoom,
+  affectedTests, analysisFocusFromHash, analysisSummary, analysisRunFromHash, analysisTestFromHash, compareFromHash, focusEntry, compareHash, compareModes, dominantBand, fmtPercent, sharedSource, stepZoom,
 } from './logic.js';
+import { affectedHtml, answerHtml } from './evaluations.js';
+import { confirmDeep, loadEngine, runDeep } from './deep.js';
 
 const view = {
   runId: '',
@@ -257,6 +259,7 @@ function renderCore() {
   if (!view.runId) return;
   const status = $('#ana-status');
   const groupsEl = $('#ana-groups');
+  $('#ana-summary').hidden = true;
   const openKeys = new Set($$('#ana-groups details[open]').map((d) => d.dataset.key));
   $('#ana-back').setAttribute('href', '#/ergebnisse');
   if (view.status === 'loading' || view.status === 'idle') {
@@ -280,10 +283,27 @@ function renderCore() {
     return;
   }
   $('#ana-meta').textContent = tn('analysis.summary', failed, { groups: tn('analysis.groups', groups.length) });
+  renderSummary(view.data);
   const snap = cmpSnapshot(groupsEl);
   if (view.testFocus) openKeys.add(view.testFocus);
   groupsEl.innerHTML = groups.map((g) => groupHtml(g, openKeys, failed <= 3)).join('');
   cmpRestore(groupsEl, snap);
+}
+
+/** Zusammenfassung oben: nur gezählt aus der regelbasierten Auswertung, kein KI-Aufruf. */
+function renderSummary(data) {
+  const sum = analysisSummary(data);
+  const card = $('#ana-summary');
+  card.hidden = !sum.failed;
+  if (card.hidden) return;
+  const name = (g) => t(`analysis.class.${g.classId}.name`);
+  $('#ana-summary-lead').textContent = sum.groups.length === 1
+    ? t('analysis.sum.top.all', { name: name(sum.top) })
+    : t('analysis.sum.top.most', { n: sum.top.count, name: name(sum.top) });
+  const items = sum.groups.map((g) => `${name(g)}: ${tn('count.tests', g.count)}`);
+  if (sum.visual) items.push(tn('analysis.sum.visual', sum.visual));
+  if (sum.shared) items.push(t(sum.shared.visual ? 'analysis.shared.visual' : 'analysis.shared.message', { n: sum.shared.n, source: sum.shared.source }));
+  $('#ana-summary-list').innerHTML = items.map((x) => `<li>${esc(x)}</li>`).join('');
 }
 
 /**
@@ -325,24 +345,23 @@ function renderAi() {
   const ready = setup.aiReady();
   const s = setup.aiSettings();
   const running = view.ai.status === 'running';
+  const deepRunning = running && view.ai.kind === 'deep';
   // Vorab sagen, was an wen geht, oder dass der Klick erst die Einrichtung öffnet.
   $('#ana-ai-hint').textContent = ready
     ? `${t('analysis.ai.sends', { service: setup.serviceName(s) })}${s.sendImages ? ` ${t(s.provider === 'cli' ? 'analysis.ai.sends.images.cli' : 'analysis.ai.sends.images')}` : setup.imagesPossible() ? ` ${t('analysis.ai.sends.noImages')}` : ''}`
     : t('analysis.ai.notReady');
   const button = $('#ana-ai-run');
   button.disabled = running;
-  button.setAttribute('aria-busy', String(running));
-  button.textContent = t(running ? 'analysis.ai.running' : 'analysis.ai.run');
+  button.setAttribute('aria-busy', String(running && !deepRunning));
+  button.textContent = t(running && !deepRunning ? 'analysis.ai.running' : 'analysis.ai.run');
+  const deep = $('#ana-deep-run');
+  deep.disabled = running;
+  deep.setAttribute('aria-busy', String(deepRunning));
+  $('#ana-deep-label').textContent = t(deepRunning ? 'analysis.deep.running' : 'chat.deep.button');
   $('#ana-ai-result').innerHTML = view.ai.status === 'error'
     ? `<div class="banner banner-fail" role="alert">${icon('alert')}<div class="banner-text">${esc(view.ai.error)}</div></div>`
-    : '';
+    : deepRunning ? `<p class="chat-waiting" role="status"><span class="spinner" aria-hidden="true"></span>${esc(t('analysis.deep.waiting'))}</p>` : '';
 }
-
-/** Texte der Liste „Betroffene Tests“ (gleich im Testlotsen). */
-const testLabels = (moreHref = '') => ({
-  title: t('tests.affected', { n: '{n}' }), compare: t('chat.run.compare'), more: t('tests.more', { n: '{n}' }), moreHref,
-  className: (id) => t(`analysis.class.${id}.name`),
-});
 
 /** Am Lauf gespeicherte KI-Auswertungen: neueste zuerst, die neueste aufgeklappt. Sichtbar in jedem Modus. */
 function renderSaved() {
@@ -355,7 +374,7 @@ function renderSaved() {
   const openIds = target ? new Set([target.id]) : new Set($$('#ana-saved-list details[open]').map((d) => d.dataset.id));
   // Fehlgeschlagene Tests verlinken und als Liste unter jede Auswertung stellen (erst, wenn die Auswertung geladen ist).
   const tests = view.status === 'ready' ? affectedTests(view.data, view.runId) : [];
-  const affected = affectedTestsHtml(tests, testLabels(), { max: 50, lang: getLang() });
+  const affected = affectedHtml(tests, { max: 50 });
   $('#ana-saved-list').innerHTML = list.map((e, i) => {
     const when = new Date(e.createdAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
     const service = setup.presetName(e.preset) || e.service || e.provider;
@@ -364,7 +383,7 @@ function renderSaved() {
     const open = openIds.has(e.id) || e.id === view.freshId || (i === 0 && !openIds.size && !view.freshId);
     return `<details class="trow ai-entry" data-id="${esc(e.id)}"${open ? ' open' : ''}>` +
       `<summary><span class="st-ico">${icon('activity')}</span><span class="trow-title"><span>${esc(bits)}</span>${deep}</span>${icon('chevron', 'chev')}</summary>` +
-      `<div class="trow-body"><div class="ai-answer md">${linkTestNames(renderMarkdown(e.text), tests)}</div>${affected}` +
+      `<div class="trow-body">${answerHtml(e.text, tests)}${affected}` +
       `<p class="hint">${esc(t('analysis.ai.disclaimer'))}</p></div></details>`;
   }).join('');
   // Hinscrollen und hervorheben erst, wenn die Ansicht steht: Das Neuzeichnen nach dem Laden würde beides verwerfen.
@@ -384,7 +403,7 @@ async function runAi() {
     return;
   }
   const id = view.runId;
-  view.ai = { status: 'running', error: '' };
+  view.ai = { status: 'running', error: '', kind: 'normal' };
   renderAi();
   const r = await api(`/api/run/${id}/analysis/ai`, { lang: getLang() });
   if (view.runId !== id) return;
@@ -395,6 +414,39 @@ async function runAi() {
     emit('analysis-saved', { id });
   } else {
     view.ai = { status: 'error', error: apiError(r.data, t('net.error', { message: String(r.status) })) };
+  }
+  renderAi();
+  if (r.ok) $('#ana-saved').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+/**
+ * Intensiv-Analyse aus der Fehleranalyse: erst der Dialog (Dauer, Datenabfluss, Screenshots), dann ein einzelner Zug an das
+ * KI-Programm des Testlotsen. Ohne Klick und Bestätigung geschieht nichts.
+ */
+async function runDeepAnalysis() {
+  const id = view.runId;
+  if (!id || view.ai.status === 'running') return;
+  const engine = await loadEngine();
+  if (!engine) {
+    view.ai = { status: 'error', error: t('analysis.deep.noEngine'), kind: 'deep' };
+    renderAi();
+    return;
+  }
+  const answer = await confirmDeep(engine);
+  if (!answer || view.runId !== id) return;
+  view.ai = { status: 'running', error: '', kind: 'deep' };
+  renderAi();
+  const r = await runDeep(id, engine, answer.images);
+  if (view.runId !== id) return;
+  if (r.ok) {
+    const saved = await api(`/api/run/${id}/analysis/saved`);
+    if (view.runId !== id) return;
+    if (saved.ok) view.saved = saved.data.saved || view.saved;
+    view.freshId = r.savedId;
+    view.ai = { status: 'idle', error: '' };
+    emit('analysis-saved', { id });
+  } else {
+    view.ai = { status: 'error', error: r.error, kind: 'deep' };
   }
   renderAi();
   if (r.ok) $('#ana-saved').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -513,6 +565,7 @@ export function init() {
     openCompareWindow(b.dataset.popoutCompare);
   });
   $('#ana-ai-run').addEventListener('click', runAi);
+  $('#ana-deep-run').addEventListener('click', runDeepAnalysis);
   on('ai-settings', renderAi);
   on('lang-change', () => { render(); renderCompare(); });
 }

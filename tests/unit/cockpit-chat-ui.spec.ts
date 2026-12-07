@@ -420,7 +420,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     await expect(page.locator('.chat-run-eval')).toHaveCount(0);
   });
 
-  test('Direktlinks: Laufkarte öffnet Ergebnisse und Analyse dieses Laufs im selben Tab, Bildvergleich je fehlgeschlagenem Test im eigenen Fenster', async ({ page }) => {
+  test('Direktlinks: Laufkarte öffnet Ergebnisse und Analyse dieses Laufs im selben Tab', async ({ page }) => {
     await startViaProposal(page);
     pushLog(`${LOG_START}  ✘ 2.0s\n\n✘ Lauf failed nach 3.0s\n`);
     endRun('failed');
@@ -429,35 +429,25 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     const results = card.getByRole('link', { name: 'Ergebnisse dieses Laufs' });
     await expect(results).toHaveAttribute('href', `#/ergebnisse/lauf/${RUN_ID}`);
     await expect(results).not.toHaveAttribute('target', /.+/);
-    await expect(card.getByRole('link', { name: 'Fehleranalyse mit Bildvergleich' })).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN_ID}`);
-    await card.locator('summary').click();
-    const cmp = card.locator('.chat-run-list').getByRole('link', { name: 'Bildvergleich' });
-    await expect(cmp).toHaveCount(1);
-    await expect(cmp).toHaveAttribute('target', '_blank'); // eigenes Fenster ohne Kopfleiste
-    await expect(cmp).toHaveAttribute('href', `#/ergebnisse/vergleich/${RUN_ID}?item=${encodeURIComponent('smoke.spec.ts|Tools lädt|smoke|')}`);
+    const analysis = card.getByRole('link', { name: 'Fehleranalyse mit Bildvergleich' });
+    await expect(analysis).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN_ID}`);
+    await expect(analysis).not.toHaveAttribute('target', /.+/);
     await expect(page).toHaveURL(/#\/assistent$/);
   });
 
-  test('Fehlgeschlagene Tests: Kurzübersicht auf der Laufkarte mit Art, Pixeln und Meldung, ohne die Fehleranalyse zu öffnen', async ({ page }) => {
+  test('Laufkarte nach einem Fehlschlag: Zahlen und Links, keine Liste der Fehlschläge (die steht in Ergebnissen und Fehleranalyse)', async ({ page }) => {
     await startViaProposal(page);
     pushLog(`${LOG_START}  ✘ 2.0s\n\n✘ Lauf failed nach 3.0s\n`);
-    const fails = page.locator('#chat-side .chat-fails');
-    await expect(fails).toHaveCount(0); // erst nach dem Ende
     endRun('failed');
-    await expect(fails.locator('.chat-fails-title')).toHaveText('Fehlgeschlagene Tests (2)');
-    const rows = fails.locator('li');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0)).toContainText('Tools lädt');
-    await expect(rows.nth(0)).toContainText('Layout-Abweichung · 1.234 Pixel weichen ab');
-    await expect(rows.nth(0).getByRole('link', { name: 'Bildvergleich' })).toHaveAttribute('target', '_blank');
-    await expect(rows.nth(1)).toContainText('Sites lädt');
-    await expect(rows.nth(1)).toContainText('Funktionsfehler');
-    await expect(rows.nth(1)).toContainText('Timeout 5000ms exceeded.');
-    await expect(rows.nth(1)).not.toContainText('zweite Zeile');
-    await expect(page).toHaveURL(/#\/assistent$/);
-    // Die Übersicht bleibt nach dem Neuladen (aus dem Speicher des Tabs).
-    await page.reload();
-    await expect(page.locator('#chat-side .chat-fails li')).toHaveCount(2);
+    const card = page.locator('.chat-run');
+    await expect(card.locator('.chat-run-status')).toHaveText('fehlgeschlagen');
+    await expect(card.locator('[data-part="counts"]')).toContainText('fehlgeschlagen');
+    await expect(card.getByRole('link', { name: 'Fehleranalyse mit Bildvergleich' })).toBeVisible();
+    await expect(page.locator('#chat-side .chat-fails, #chat-side .chat-fail-msg')).toHaveCount(0);
+    // Die einklappbare Testliste mit dem Verlauf bleibt, aber ohne eigene Bildvergleich-Links.
+    await card.locator('summary').click();
+    await expect(card.locator('.chat-run-list li')).not.toHaveCount(0);
+    await expect(card.locator('.chat-run-list').getByRole('link')).toHaveCount(0);
   });
 
   /** Lauf mit Fehler bis zur fertigen Erstauswertung: Karte und Auswertung zeigen den Knopf „Intensiv analysieren“. */

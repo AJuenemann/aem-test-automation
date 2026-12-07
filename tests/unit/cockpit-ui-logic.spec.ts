@@ -279,6 +279,45 @@ test.describe('Cockpit-Logik: Fehleranalyse', { tag: '@unit' }, () => {
     expect(L.compareModes({})).toEqual([]);
   });
 
+  test('Zusammenfassung: zählt Fehlschläge, Gruppen und Bildvergleiche, größte Gruppe, gemeinsame Quelle', () => {
+    const item = (visual: boolean) => ({ title: 't', key: 'k', visual });
+    const s = L.analysisSummary({
+      failed: 5,
+      groups: [
+        { classId: 'functional', items: [item(false)] },
+        { classId: 'layout', items: [item(true), item(true), item(true)], sharedSignature: { signature: 'visual: a.spec.ts', count: 3 } },
+        { classId: 'noise', items: [item(true)] },
+        { classId: 'leer', items: [] },
+      ],
+    });
+    expect(s).toEqual({
+      failed: 5,
+      groups: [{ classId: 'functional', count: 1 }, { classId: 'layout', count: 3 }, { classId: 'noise', count: 1 }],
+      visual: 4,
+      top: { classId: 'layout', count: 3 },
+      shared: { n: 3, source: 'a.spec.ts', visual: true },
+    });
+    expect(L.analysisSummary({ failed: 1, groups: [{ classId: 'functional', items: [item(false)], sharedSignature: { signature: 'TimeoutError', count: 2 } }] }).shared)
+      .toEqual({ n: 2, source: 'TimeoutError', visual: false });
+    expect(L.analysisSummary(undefined)).toEqual({ failed: 0, groups: [], visual: 0, top: null, shared: null });
+  });
+
+  test('Auto-Sprung: nur bei Fehlschlag, live in Ergebnissen gestartet, ohne Blocker, Schalter an', () => {
+    const ok = { status: 'failed', failed: 2, hash: '#/ergebnisse', navigated: true, blocker: null, enabled: true };
+    expect(L.shouldAutoOpenAnalysis(ok)).toBe(true);
+    for (const patch of [
+      { enabled: false }, { navigated: false }, { blocker: 'Umgebung nicht erreichbar' }, { status: 'cancelled' }, { status: 'passed' },
+      { failed: 0 }, { hash: '#/testlauf' }, { hash: `#/ergebnisse/lauf/${ID}` },
+    ]) expect(L.shouldAutoOpenAnalysis({ ...ok, ...patch })).toBe(false);
+  });
+
+  test('Schalter Auto-Sprung: Standard an, nur „off“ schaltet ab', () => {
+    expect(L.parseAutoAnalysis(null)).toBe(true);
+    expect(L.parseAutoAnalysis('on')).toBe(true);
+    expect(L.parseAutoAnalysis('Unsinn')).toBe(true);
+    expect(L.parseAutoAnalysis('off')).toBe(false);
+  });
+
   test('Gemeinsame Quelle: technisches Präfix entfällt', () => {
     expect(L.sharedSource('visual: components/a.spec.ts')).toBe('components/a.spec.ts');
     expect(L.sharedSource('TimeoutError')).toBe('TimeoutError');
@@ -467,5 +506,28 @@ test.describe('Neustart-Plan (rerunPlan, rerunHint)', { tag: '@unit' }, () => {
       if (!p.blocked && R.length) expect(p.request).toBeTruthy();
       expect(L.rerunPlan(runs, ENVS)).toEqual(p);
     }
+  });
+});
+
+test.describe('Cockpit: gemeinsame Darstellung der KI-Auswertung (evaluations.js)', { tag: '@unit' }, () => {
+  const tests = [{ title: 'kurssuche: treffer', classId: 'functional', href: '#/ergebnisse/analyse/x?test=c' }];
+
+  test('Antwort: Testnamen werden verlinkt, Markdown wird maskiert; Klasse je Ort wählbar', async () => {
+    const E = await import(pathToFileURL(path.join(PUBLIC, 'js/evaluations.js')).href);
+    const html = E.answerHtml('Der Test kurssuche: treffer hängt. <script>x</script>', tests);
+    expect(html).toContain('<div class="ai-answer md">');
+    expect(html).toContain('<a class="link test-link" href="#/ergebnisse/analyse/x?test=c">kurssuche: treffer</a>');
+    expect(html).not.toContain('<script>');
+    expect(E.answerHtml('x', [], 'md')).toBe('<div class="md"><p>x</p></div>');
+  });
+
+  test('Betroffene Tests: Liste mit Ursachenname, leer ohne Tests, Rest verweist auf die Fehleranalyse', async () => {
+    const E = await import(pathToFileURL(path.join(PUBLIC, 'js/evaluations.js')).href);
+    expect(E.affectedHtml([])).toBe('');
+    const one = E.affectedHtml(tests, { moreHref: '#/x' });
+    expect(one).toContain('Betroffene Tests (1)');
+    expect(one).toContain('Funktionsfehler');
+    const many = E.affectedHtml(Array.from({ length: 3 }, (_, i) => ({ ...tests[0], title: `t${i}` })), { moreHref: '#/x', max: 1 });
+    expect(many).toContain('<a class="link" href="#/x">… und 2 weitere in der Fehleranalyse</a>');
   });
 });

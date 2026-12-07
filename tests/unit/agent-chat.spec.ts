@@ -336,28 +336,6 @@ test.describe('Assistent: Logik der Oberfläche (logic.js)', { tag: '@unit', ann
     expect(L.splitAgentOutput('nur Text').tools).toEqual([]);
   });
 
-  test('Fehlgeschlagene Tests (failuresFromAnalysis): Art, Pixel oder erste Meldungszeile, ein Eintrag je Test, begrenzt', () => {
-    const analysis = { groups: [
-      { classId: 'layout', items: [
-        { key: 'a', title: 'Teaser', classId: 'layout', visual: true, evidence: { pixels: 900 }, errorSummary: 'ignoriert bei Bildern' },
-        { key: 'a', title: 'Teaser', classId: 'layout', visual: true, evidence: { pixels: 900 } },
-      ] },
-      { classId: 'functional', items: [
-        { key: 'b', title: 'Suche', visual: false, errorSummary: '  Timeout   5000ms\nzweite Zeile' },
-        { key: 'c', title: 'Lang', visual: false, errorSummary: 'x'.repeat(300) },
-        { key: 'd', title: 'Leer', visual: false },
-      ] },
-    ] };
-    const out = L.failuresFromAnalysis(analysis);
-    expect(out.map((x: { title: string }) => x.title)).toEqual(['Teaser', 'Suche', 'Lang', 'Leer']);
-    expect(out[0]).toEqual({ title: 'Teaser', classId: 'layout', pixels: 900 });
-    expect(out[1]).toEqual({ title: 'Suche', classId: 'functional', summary: 'Timeout 5000ms' });
-    expect(out[2].summary).toHaveLength(140);
-    expect(out[3]).toEqual({ title: 'Leer', classId: 'functional' });
-    expect(L.failuresFromAnalysis(analysis, 2)).toHaveLength(2);
-    expect(L.failuresFromAnalysis(undefined)).toEqual([]);
-  });
-
   test('Sprung zur Auswertung (analysisHash, analysisFocusFromHash, focusEntry): Ziel je Art, ungültige Ziele ignoriert', () => {
     const id = '11111111-1111-4111-8111-111111111111';
     expect(L.analysisHash(id)).toBe(`#/ergebnisse/analyse/${id}`);
@@ -505,19 +483,12 @@ test.describe('Assistent: Logik der Oberfläche (logic.js)', { tag: '@unit', ann
     expect(p.items[1].reason).toBe('Nur TEST');
   });
 
-  test('Direktlinks: Adresse eines Laufs (runHash/runFromHash) und Bildvergleiche aus der Analyse (compareKeysFromAnalysis)', () => {
+  test('Direktlinks: Adresse eines Laufs (runHash/runFromHash)', () => {
     const id = '22222222-2222-4222-8222-222222222222';
     expect(L.runHash(id)).toBe(`#/ergebnisse/lauf/${id}`);
     expect(L.runFromHash(L.runHash(id))).toBe(id);
     expect(L.runFromHash('#/ergebnisse')).toBe('');
     expect(L.runFromHash('#/ergebnisse/lauf/../x')).toBe('');
-    const keys = L.compareKeysFromAnalysis({ groups: [
-      { items: [{ title: 'Teaser', key: 'k1', visual: true, attachments: { expected: 'e', actual: 'a' } },
-        { title: 'Login', key: 'k2', visual: false, attachments: {} }] },
-      { items: [{ title: 'Messe', key: 'k3', visual: true, attachments: { actual: 'a' } }] },
-    ] });
-    expect(keys).toEqual({ Teaser: 'k1' });
-    expect(L.compareKeysFromAnalysis(null)).toEqual({});
   });
 
   test('NDJSON zerlegen (takeNdjson): ganze Zeilen raus, Rest bleibt, defekte Zeilen übersprungen', () => {

@@ -312,21 +312,32 @@
                 </a>
               </div>
               <p id="ana-meta" class="muted"></p>
+              <p id="ana-intro" class="ana-intro" data-i18n="analysis.intro">Diese Seite sortiert die fehlgeschlagenen Tests nach Ursache. Die Auswertung ist regelbasiert und läuft ohne KI. Eine KI-Einschätzung gibt es nur, wenn du sie selbst startest.</p>
             </div>
             <div id="ana-status" role="status" aria-live="polite"></div>
+            <section id="ana-summary" class="card ana-summary" aria-labelledby="ana-summary-title" hidden>
+              <h3 id="ana-summary-title" data-i18n="analysis.sum.title">Zusammenfassung</h3>
+              <p id="ana-summary-lead"></p>
+              <ul id="ana-summary-list"></ul>
+              <p id="ana-summary-next" class="hint" data-i18n="analysis.sum.next">Darunter stehen die Ursachengruppen mit Empfehlung und den betroffenen Tests.</p>
+            </section>
+            <section id="ana-ai" class="card ana-ai" aria-labelledby="ana-ai-title" hidden>
+              <h3 id="ana-ai-title" data-i18n="analysis.ai.title">KI-Analyse</h3>
+              <p id="ana-ai-intro" data-i18n="analysis.ai.intro">Optional kann eine KI die Ergebnisse zusätzlich einordnen, etwa eine gemeinsame Ursache benennen oder die nächsten Prüfschritte vorschlagen.</p>
+              <p id="ana-ai-hint" class="hint"></p>
+              <div id="ana-ai-result" aria-live="polite"></div>
+              <div class="tool-actions">
+                <button type="button" id="ana-ai-run" class="btn btn-primary" data-i18n="analysis.ai.run">KI-Analyse starten</button>
+                <button type="button" id="ana-deep-run" class="btn"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span id="ana-deep-label" data-i18n="chat.deep.button">Intensiv analysieren</span></button>
+              </div>
+              <p class="hint" data-i18n="analysis.deep.hint">„Intensiv analysieren“ prüft jeden Fehlschlag genau, dauert einige Minuten und nutzt das KI-Programm des Testlotsen. Vor dem Start erklärt ein Dialog, was gesendet wird.</p>
+            </section>
             <section id="ana-saved" class="card ana-saved" aria-labelledby="ana-saved-title" hidden>
               <h3 id="ana-saved-title" data-i18n="analysis.saved.title">Gespeicherte KI-Auswertungen</h3>
               <p class="hint" data-i18n="analysis.saved.hint">Dauerhaft am Testlauf gespeichert und im Bericht enthalten.</p>
               <div id="ana-saved-list"></div>
             </section>
             <div id="ana-groups"></div>
-            <section id="ana-ai" class="card ana-ai" aria-labelledby="ana-ai-title" hidden>
-              <h3 id="ana-ai-title" data-i18n="analysis.ai.title">KI-Analyse</h3>
-              <p id="ana-ai-intro" data-i18n="analysis.ai.intro">Optional kann eine KI die Ergebnisse oben zusätzlich einordnen, etwa eine gemeinsame Ursache benennen oder die nächsten Prüfschritte vorschlagen.</p>
-              <p id="ana-ai-hint" class="hint"></p>
-              <div id="ana-ai-result" aria-live="polite"></div>
-              <div class="tool-actions"><button type="button" id="ana-ai-run" class="btn btn-primary" data-i18n="analysis.ai.run">KI-Analyse starten</button></div>
-            </section>
           </section>
 
           <!-- Einzelner Bildvergleich (eigenes Fenster, Route #/ergebnisse/vergleich/<Lauf-ID>?item=<Schlüssel>) -->
@@ -407,6 +418,11 @@
                 <label class="check"><input type="radio" name="pref-lang" value="de" /><span data-i18n="lang.name.de">Deutsch</span></label>
                 <label class="check"><input type="radio" name="pref-lang" value="en" /><span data-i18n="lang.name.en">Englisch</span></label>
                 <p id="pref-lang-hint" class="hint"></p>
+              </fieldset>
+              <fieldset class="prefs-choice">
+                <legend class="field-label" data-i18n="prefs.auto.legend">Nach einem Testlauf</legend>
+                <label class="check"><input type="checkbox" id="pref-auto-analysis" /><span data-i18n="prefs.auto.label">Bei Fehlschlägen automatisch die Fehleranalyse öffnen</span></label>
+                <p class="hint" data-i18n="prefs.auto.hint">Gilt nur für Läufe, die du über „Ergebnisse“ verfolgst. Die Fehleranalyse läuft ohne KI.</p>
               </fieldset>
             </div>
           </article>

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DEFAULT_MAX_DIFF_PIXELS } from '../../fixtures/visual-tolerance.js';
 import { buildReportView } from '../../cockpit/report.js';
 import {
-  analyzeRows, analysisKey, parsePixelInfo, parseRules, signatureOf, type ImageStats, type RulesConfig,
+  analyzeRows, analysisKey, analysisKeyField, parsePixelInfo, parseRules, signatureOf, type ImageStats, type RulesConfig,
 } from '../../cockpit/analysis/rules.js';
 
 const rules = (): RulesConfig =>
@@ -48,6 +48,16 @@ test.describe('Cockpit: regelbasierte Fehleranalyse', { tag: '@unit' }, () => {
     expect(a.groups[0].items[0].evidence.tolerancePixels).toBe(DEFAULT_MAX_DIFF_PIXELS);
     // gleiche Quelle (Datei) = gemeinsame Ursache
     expect(a.groups[0].sharedSignature).toEqual({ signature: 'visual: components/visual-publish.spec.ts', count: 2 });
+  });
+
+  test('Schlüssel für die Ergebnisansicht: nur Fehlschläge, derselbe wie in der Analyse', () => {
+    const rows = rowsOf([
+      failing('Teaser entspricht Baseline', shot('0.20', 974189)),
+      { title: 'ok', file: 'a.spec.ts', tests: [{ projectName: 'chromium', results: [{ status: 'passed', duration: 1 }] }] },
+    ]);
+    const a = analyzeRows(rows, rules());
+    expect(analysisKeyField(rows[0])).toEqual({ analysisKey: a.groups[0].items[0].key });
+    expect(analysisKeyField(rows[1])).toEqual({});
   });
 
   test('Retry: pro Test zählt nur das letzte Ergebnis, ein Test erscheint einmal', () => {
