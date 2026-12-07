@@ -464,6 +464,13 @@ Newsroom. Rein lesend — der Schreib-Guard ist nicht berührt.
   ihren Dialog geprüft (`visual: false`). Baselines für DEV und TEST (TEST seit 27.11.2026).
 - **Weitere Seiten (27.11.2026, nur TEST)**: 10 Bildvergleiche (eine Seite je Komponentenseite; Bühne Bild/Video und
   die übrigen Formularfelder liegen auf derselben Seite, `visual: false`), dreimal grün. Auf DEV ohne Baseline.
+- **Baselines DEV neu erzeugt (07.12.2026, Entscheidung Nutzer):** „Teaser (inkl. Stage)" und „Messe" wichen mit je 865 Pixeln ab.
+  Ursache: Der eingespielte Produktionsinhalt hat die Social Bookmarks im Fußbereich geändert (Xing-Symbol entfernt); das
+  Diff-Bild zeigt nur dort Abweichungen. Statt den Link zu setzen, wurden `teaser.png` und `tradefair.png` unter
+  `tests/__snapshots__/dev/` aus dem Nach-Stand neu erzeugt. Vorher-Stand: Git-Tag `vorher-stand-dev-20261126`.
+  TEST unverändert (grün). Die auf DEV fehlenden Baselines `link.png`, `teaseroverview.png` und `teasermixed.png` (Link, Teaser-Übersicht,
+  Teaser gemischt) wurden am 07.12.2026 mit Freigabe des Nutzers ebenfalls aus dem Nach-Stand erzeugt; sie haben keinen Vorher-Stand
+  auf DEV. Danach zweimal ohne Schreiben verglichen: grün.
 - **Grenze**: nur Publish (JET-Vorgabe). Ohne Publish-URL überspringt sich der
   Test sauber. Baselines pro `AEM_ENV` getrennt (Vorher-/Nachher). Bekannte
   Unterschiede zwischen TEST und DEV (z.B. Tags, Newsroom-Sortierung) stehen in
@@ -843,6 +850,10 @@ Sprachversionen.
   Gelesen werden „Ergebnisse 1-10 von N" und die ersten 10 Treffer (Titel und Link, `.coursesearchresults--title a`).
 - **Erwartet**: Trefferzahl höchstens 10 % unter dem Vorher-Stand, mindestens 7 der 10 Spitzentreffer wieder dabei.
 - **Stand**: DEV und TEST am 25.11.2026: 48 Kurse, 12 Treffer für „Management".
+- **Referenz DEV neu erfasst (07.12.2026, Entscheidung Nutzer):** Der Produktionsinhalt auf DEV hat die Reihenfolge der Kurse
+  geändert (nur 5 von 10 Spitzentreffern bei „alle Kurse"). Nur der Eintrag „alle Kurse" in `fixtures/references/dev/course-search.json`
+  stammt jetzt aus dem Nach-Stand (48 Kurse), „Management" bleibt der Vorher-Stand. Vorher-Stand: Git-Tag `vorher-stand-dev-20261126`.
+  TEST unverändert (grün).
 - **Grenze**: Die Filter (Branche, Typ) sind nicht geprüft. Der Dienst `GET /bin/wcm/coursesearch/query` verlangt in
   `currentPage` den Seitenpfad, eine Zahl ergibt 400.
 

@@ -3,44 +3,44 @@
     "total": 48,
     "top": [
       {
-        "href": "/content/academy/de/ueber-uns/train-the-trainer.html",
-        "title": "Train the Trainer Workshops"
-      },
-      {
-        "href": "/content/academy/de/ueber-uns/certified-scientific-trainer/foundation-level-cst.html",
-        "title": "Certified Scientific Trainer*in - Foundation Level"
-      },
-      {
-        "href": "/content/academy/de/weiterbildung/energiewende/Wasserstoff/fachwissen-wasserstoff.html",
-        "title": "Fachwissen Wasserstoff"
+        "href": "/content/academy/de/weiterbildung/energiewende/Wasserstoff/gruener-wasserstoff.html",
+        "title": "Grüner Wasserstoff"
       },
       {
         "href": "/content/academy/de/ueber-uns/certified-scientific-trainer/cst-advanced-level.html",
         "title": "Certified Scientific Trainer*in - Advanced Level"
       },
       {
-        "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/Wasserstoff/produktion-wasserstoffsysteme.html",
-        "title": "Produktion von Wasserstoffsystemen"
+        "href": "/content/academy/de/ueber-uns/train-the-trainer.html",
+        "title": "Train the Trainer Workshops"
       },
       {
         "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/Wasserstoff/wasserstoff-anwendungen-in-der-mobilitaet.html",
         "title": "Wasserstoff in der Mobilität"
       },
       {
-        "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/Wasserstoff/H2-Fachwissen.html",
-        "title": "Wasserstoff für Fach und Führungskräfte"
-      },
-      {
         "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/Wasserstoff/wasserstoff-h2-erzeugungssysteme.html",
         "title": "HySys-Lokale H2-Energiesysteme"
       },
       {
-        "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/Wasserstoff/basiswissen-wasserstoff.html",
-        "title": "Fachwissen Wasserstoff"
+        "href": "/content/academy/de/weiterbildung/energiewende/Wasserstoff/wasserstoff-h2-erzeugungssysteme.html",
+        "title": "HySys-Lokale H2-Energiesysteme"
       },
       {
-        "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/Wasserstoff/praxiswissen-wasserstoffprojekte.html",
-        "title": "Praxiswissen für Wasserstoffprojekte"
+        "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/Wasserstoff/produktion-wasserstoffsysteme.html",
+        "title": "Produktion von Wasserstoffsystemen"
+      },
+      {
+        "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/seminar_elektromobilitaet.html",
+        "title": "Elektromobilität"
+      },
+      {
+        "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/bauphysik.html",
+        "title": "Bauphysik | Master"
+      },
+      {
+        "href": "/content/academy/de/weiterbildung/energie-nachhaltigkeit/windenergiesysteme.html",
+        "title": "Wind Energy Systems | Master"
       }
     ]
   },
