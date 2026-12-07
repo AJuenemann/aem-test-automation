@@ -99,7 +99,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 435 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 436 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -753,7 +753,8 @@ README „Agent-Anbindung (MCP)“, Entscheidung in `docs/AGENT-RECHERCHE.md`). 
 - **Betroffene Tests (07.12.2026):** Jede Auswertung zu genau einem Lauf (Testlotse: `savedTo`, `savedRefs`; Fehleranalyse; Bericht)
   verlinkt die Testnamen im KI-Text und hängt die Liste „Betroffene Tests“ an. Linkziele kommen nur aus der regelbasierten Analyse
   (`affectedTests`): Bildtest mit Baseline und Aufnahme → `compareHash` (eigenes Fenster), sonst `analysisTestHash` (`?test=<Schlüssel>`,
-  `renderCore` klappt den Test auf). `linkTestNames` ersetzt nur maskierten Text zwischen Tags, ganze Wörter, nicht in `<code>`;
+  `renderCore` klappt den Test auf, `applyTestFocus` scrollt erst nach dem ganzen `render()` dorthin und hebt ihn mit `flash`/`.is-flash`
+  kurz hervor; dasselbe beim Sprung über die Chips, dort erst, wenn die Ansicht fertig geladen ist, sonst verwirft das Neuzeichnen beides). `linkTestNames` ersetzt nur maskierten Text zwischen Tags, ganze Wörter, nicht in `<code>`;
   Prompt-Injection über Testnamen ergibt kein HTML (Unit-Test). Der Testlotse lädt die Tests je Lauf einmal (`chat.tests`, Tab-Speicher).
   Bericht: `baseUrl` = `PUBLIC_URL`, ohne `baseUrl` keine Links und keine Liste. Bilder nur bei `ChatEngine.images` (Kiro CLI): `chats.addEvidence` schreibt nach `evidence/` und setzt Leserechte
   (`readAccessFor`: absolute Pfade, `realpath`, gesperrt `.kiro/` und `*.json`), `clearEvidence` im `finally`. **Kiro-Profil

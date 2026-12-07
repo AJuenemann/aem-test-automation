@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 435 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 436 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -649,7 +649,8 @@ Programme sind in der Auswahl gesperrt.
 - **Betroffene Tests in jeder Auswertung** (Testlotse, Fehleranalyse, Markdown-Bericht): Das Cockpit verlinkt die Namen der
   fehlgeschlagenen Tests im Text der KI (wörtlich oder mit „…“ statt "…", nur ganze Wörter, nicht in Code). Bildtests führen zum
   Bildvergleich, die übrigen zu ihrer Stelle in der Fehleranalyse (`#/ergebnisse/analyse/<id>?test=<Schlüssel>`, klappt den Test
-  auf). Darunter steht immer die Liste „Betroffene Tests (n)“ mit Art des Fehlers und Links, auch wenn die KI einen Namen abwandelt.
+  auf und hebt ihn rund 2 Sekunden mit Rahmen und Hintergrund hervor; ebenso die Auswertung beim Sprung über die Chips der Historie).
+  Darunter steht immer die Liste „Betroffene Tests (n)“ mit Art des Fehlers und Links, auch wenn die KI einen Namen abwandelt.
   Die Ziele baut das Cockpit aus der regelbasierten Analyse, nie die KI (`affectedTests`, `linkTestNames`, `affectedTestsHtml` in
   `logic.js`; im Bericht `linkTestNamesMd` in `analysis/export.ts`). Im Bericht zeigen die Links auf die Cockpit-Adresse
   (`COCKPIT_URL`) und funktionieren nur auf diesem Rechner; das steht dabei.

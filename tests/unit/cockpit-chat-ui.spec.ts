@@ -543,6 +543,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     await expect(page.locator('#res-analysis')).toBeVisible();
     const item = page.locator(`#ana-groups details[data-key="smoke.spec.ts|Sites lädt|smoke|"]`);
     await expect(item).toHaveAttribute('open', '');
+    await expect(item).toHaveClass(/\bis-flash\b/);
     await expect(item.locator('summary')).toBeFocused();
     // Zurück im Testlotsen ist alles noch da.
     await page.getByRole('tab', { name: 'Testlotse' }).click();
