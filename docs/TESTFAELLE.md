@@ -766,6 +766,10 @@ Sprachversionen.
   „Jahresbericht", „Datenschutz"; „Künstliche Intelligenz" mit genauer Wortgruppe und mit mindestens einem Wort;
   „Energie" nur PDF, in allen Sprachen und ohne „Solar"; „hydrogen" nur Englisch (27.11.2026). Neue Fälle ergänzt die
   Erfassung, vorhandene bleiben unverändert (`extendReference`).
+- **Referenz TEST neu erfasst (07.12.2026, Entscheidung Nutzer, TEST noch AEM 6.5.25.0):** Die zwei Fälle „Künstliche Intelligenz" (genaue
+  Wortgruppe, mindestens ein Wort) wichen in drei Läufen gleich ab (6 bzw. 5 von 10 Spitzentreffern; Trefferzahl 16274 → 16392 und 18968 → 19092,
+  also neuer Inhalt auf TEST seit 27.11.2026). Beide Einträge in `fixtures/references/test/search.json` wurden vor dem Upgrade neu erfasst, die
+  zehn übrigen Fälle sind unverändert. Danach grün.
 - **Erwartet**: Trefferzahl höchstens 10 % unter dem Vorher-Stand, mindestens 7 der 10 vorherigen Spitzentreffer
   (Links) wieder auf der ersten Seite. Der Index wird außerhalb von AEM gepflegt und wächst, daher die Toleranz.
   Wartezeit bis zur Trefferliste höchstens doppelt so lang und höchstens 5 s länger (nur für Fälle ab 27.11.2026, die
@@ -991,12 +995,16 @@ Sprachversionen.
 - **Zweck**: prüft die Oberfläche im Browser gegen einen lokalen Server, der `cockpit/public`
   ausliefert und `/api/*` mit festen Daten beantwortet. Kein AEM, kein Login, kein echter Lauf;
   gelöscht oder gestartet wird nichts.
-- **Fälle** (39):
+- **Fälle** (40):
+  - **Instabiler Test** (07.12.2026): Die Zeile zeigt den Fehler des ersten Versuchs mit Hinweis, Screenshot und Trace. Der Fehler-Kontext von Playwright (`error-context.md`) erscheint nicht.
   - **Live-Stand in Ergebnisse** (07.12.2026): Beim aktiven Lauf zeigt die Karte „Live-Stand" aus dem Live-Log: „N von M Tests fertig" mit
     Balken, bestanden, fehlgeschlagen, übersprungen, den laufenden Test und die Liste der Tests (Fehlschläge zuerst, dann der laufende Test).
     Das Live-Log bleibt zugeklappt. Beim ersten Fehlschlag wechselt die Kopfzeile auf „Tests laufen, mit Fehlern" (rot, Icon und Text), der
     Fehlerzähler ist hervorgehoben; Pille und Abbrechen bleiben. Nach dem Ende verschwindet die Karte, die Ergebnisliste übernimmt.
     Verbindungsverlust klappt das Log auf. Logik: `liveRunView` (Unit-Test in `agent-chat.spec.ts`: Reihenfolge, `failing`, Retry, Abbruch, leer).
+    **Wiederholung (07.12.2026):** Ein Fehlschlag, auf den noch eine Wiederholung folgt, zählt nicht als fehlgeschlagen: Der Reporter schreibt dazu
+    die Zeile „Wiederholung folgt“ (`retryFollows`, Unit-Test in `cockpit-live-reporter.spec.ts`), die Liste zeigt „wird wiederholt“, Zähler und Kopfzeile
+    bleiben unverändert, bis das Ergebnis der Wiederholung feststeht (Anlass: Lauf `bb586720…`, Timeout nach 30 s, Wiederholung grün).
   - **Firefox und fremde Baselines** (30.11.2026): Der Bereich „Firefox" steht eigen am Ende, Firefox-Tests lassen sich
     nicht mit anderen mischen und fehlen bei „Alle auswählen", der Lauf geht nur ins Projekt `firefox`. „Bildvergleiche
     gegen die Baselines von TEST" folgt der gewählten Umgebung, sperrt „Baselines aktualisieren", die Anforderung trägt
@@ -1083,7 +1091,7 @@ Sprachversionen.
 - **Gekürzt 07.12.2026** (Doppelungen, das Wörterbuch ist über die statischen Fälle abgesichert): Beenden-Dialog, Ergebnisse
   (Kernaussage/Blocker/Durchlauf/Datum), Historie-Auswahl, Werkzeuge, Meldung beim Umgebungswechsel und die deutsche Gegenprobe
   im Browser. Der Fall „in EN kein deutscher Anzeigetext“ prüft weiter Reiter, Schritte, Aufräum-Ergebnis und Ergebnisansicht.
-- **Dazu erweitert**: `cockpit-report.spec.ts` (+1 am 01.12.2026: `line` der Ergebniszeile; zuvor +4: `detectBlockerInfo`, `blockerText`,
+- **Dazu erweitert**: `cockpit-report.spec.ts` (+1 am 07.12.2026: instabiler Test trägt Meldung und Anhänge des fehlgeschlagenen Versuchs, `errorFromRetry`; +1 am 01.12.2026: `line` der Ergebniszeile; zuvor +4: `detectBlockerInfo`, `blockerText`,
   `repeatIndex`/`repeatTotal`), `cockpit-catalog.spec.ts` (+1: `labelEn`/`descriptionEn` additiv).
   `cockpit-ui.spec.ts` nagelt die Sprache auf `de-DE` fest.
 - **Erwartet**: alle Fälle grün.

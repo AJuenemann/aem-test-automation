@@ -888,11 +888,14 @@ export function parseRunProgress(log) {
   let total = 0;
   let finished = '';
   let lastSkipped = null;
+  let lastFinished = null;
   const finish = (item, mark, duration) => {
     item.status = PROGRESS_STATUS[mark] || 'failed';
     item.duration = duration;
     item.retrying = false;
+    item.pending = false;
     lastSkipped = item.status === 'skipped' ? item : null;
+    lastFinished = item;
   };
   lines.forEach((raw, i) => {
     let line = raw;
@@ -918,7 +921,7 @@ export function parseRunProgress(log) {
       if (/:\d+:\d+$/.test(parts[0] || '')) parts.shift(); // Datei:Zeile:Spalte
       let item = retry ? [...items].reverse().find((x) => x.key === key) : null;
       // Wiederholung: Das bisherige Ergebnis zählt weiter, bis das neue feststeht (sonst springt „fertig“ zurück).
-      if (item) item.retrying = true;
+      if (item) { item.retrying = true; item.pending = true; }
       else {
         item = { key, title: parts[parts.length - 1] || rest, suite: parts.slice(0, -1).join(' › '), status: 'running', duration: '' };
         items.push(item);
@@ -935,6 +938,8 @@ export function parseRunProgress(log) {
       if (item) finish(item, arrow[1], arrow[2]);
       return;
     }
+    // Der Reporter kündigt eine Wiederholung an, bevor sie startet: der Fehlschlag ist noch nicht das Ergebnis.
+    if (/^\s+Wiederholung folgt$/.test(line)) { if (lastFinished) lastFinished.pending = true; return; }
     const reason = /^\s+Grund: (.*)$/.exec(line);
     if (reason && lastSkipped) { lastSkipped.reason = reason[1].trim(); lastSkipped = null; }
   });
@@ -949,7 +954,8 @@ export function parseRunProgress(log) {
     skipped: count('skipped'),
     interrupted: count('interrupted'),
     current: current ? current.title : '',
-    items: items.map(({ key: _key, retrying: _retrying, ...rest }) => rest),
+    // `retryPending`: Fehlschlag, auf den noch eine Wiederholung folgt (nur der Live-Stand wertet es aus, `liveRunView`).
+    items: items.map(({ key: _key, retrying: _retrying, pending, ...rest }) => (pending ? { ...rest, retryPending: true } : rest)),
     finished,
   };
 }
@@ -960,14 +966,21 @@ export function parseRunProgress(log) {
  */
 export function liveRunView(progress) {
   const p = progress || {};
-  const rank = (x) => (x.status === 'failed' ? 0 : x.status === 'running' ? 1 : 2);
-  const items = (p.items || []).map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map(({ x }) => x);
+  // Ein Fehlschlag mit anstehender Wiederholung gilt als „wird wiederholt“ (Status `retrying`): weder fehlgeschlagen noch fertig, bis das Ergebnis feststeht.
+  const items = (p.items || []).map((x) => (x.retryPending && x.status === 'failed' ? { ...x, status: 'retrying', duration: '' } : x));
+  const rank = (x) => (x.status === 'failed' ? 0 : x.status === 'running' || x.status === 'retrying' ? 1 : 2);
+  const sorted = items.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map(({ x }) => x);
+  const pending = (p.items || []).filter((x) => x.retryPending && x.status === 'failed').length;
+  const failed = (p.failed || 0) - pending;
+  const done = (p.done || 0) - pending;
   const total = p.total || 0;
   return {
-    failing: (p.failed || 0) > 0,
-    percent: total ? Math.min(100, Math.round(((p.done || 0) / total) * 100)) : 0,
+    failing: failed > 0,
+    failed,
+    done,
+    percent: total ? Math.min(100, Math.round((done / total) * 100)) : 0,
     current: p.current || '',
-    items,
+    items: sorted,
   };
 }
 

@@ -272,98 +272,6 @@
     ],
     "durationMs": 1352
   },
-  "Künstliche Intelligenz [genaue Wortgruppe]": {
-    "total": 16274,
-    "top": [
-      {
-        "href": "https://www.iosb.fraunhofer.de/content/dam/iosb/iosbtest/documents/kompetenzen/optronik/SPR/JB2021-22_Maschinenbau-und-Verfahrenstechnik_Recycling_leicht_gemacht_MC_62-63.pdf",
-        "title": "Fraunhofer ITWM: Jahresbericht 2021/22"
-      },
-      {
-        "href": "https://www.iis.fraunhofer.de/content/dam/iis/de/doc/PR/pm_2019/20191218_nachbericht_ada-auftakt.pdf",
-        "title": "ADA Lovelace Center for Analytics, Data and Applications"
-      },
-      {
-        "href": "https://www.isi.fraunhofer.de/content/dam/isi/dokumente/modernisierung-produktion/erhebung2022/2024-12_pi_mod_produktion_83_ki_produktion.pdf",
-        "title": "PI 83 Künstliche Intelligenz in der Produktion"
-      },
-      {
-        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2025/2025-10-09_PM-AI4Lungs_de.pdf",
-        "title": "Wie Künstliche Intelligenz die nächste Generation der Lungenheilkunde prägt"
-      },
-      {
-        "href": "https://www.bigdata.fraunhofer.de/de/big-data/kuenstliche-intelligenz-und-maschinelles-lernen.html",
-        "title": "Künstliche Intelligenz und Maschinelles Lernen"
-      },
-      {
-        "href": "https://www.ipt.fraunhofer.de/content/dam/ipt/de/documents/whitepaper/fraunhofer-ipt-publikation-whitepaper-ready-for-take-off-ki-in-der-raumfahrtproduktion.pdf",
-        "title": "Ready for Take-off - Künstliche Intelligenz in der Raumfahrtproduktion. Whitepaper"
-      },
-      {
-        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2025/20240127_Bescheiduebergabe_RePro3.pdf",
-        "title": "Ressourcenoptimierte Produktion durch Inline-Prozess- und Produktüberwachung"
-      },
-      {
-        "href": "https://www.bigdata.fraunhofer.de/de/geschaeftsfelder/produktion_industrie/ai-kick-starter-bundle.html",
-        "title": "AI Kick-Starter Bundle"
-      },
-      {
-        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2020/20200518_KEEN-Kick-off-FraunhoferITWM.pdf",
-        "title": "Künstliche Intelligenz für die Prozessindustrie"
-      },
-      {
-        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/190507_Tellerrand_Dengel_DFKI.pdf",
-        "title": "Tellerrand Mai 2019 Künstliche Intelligenz: vom Infobutler zur Bilderkennung"
-      }
-    ],
-    "durationMs": 354
-  },
-  "Künstliche Intelligenz [mindestens ein Wort]": {
-    "total": 18968,
-    "top": [
-      {
-        "href": "https://www.iosb.fraunhofer.de/content/dam/iosb/iosbtest/documents/kompetenzen/optronik/SPR/JB2021-22_Maschinenbau-und-Verfahrenstechnik_Recycling_leicht_gemacht_MC_62-63.pdf",
-        "title": "Fraunhofer ITWM: Jahresbericht 2021/22"
-      },
-      {
-        "href": "https://www.iis.fraunhofer.de/content/dam/iis/de/doc/PR/pm_2019/20191218_nachbericht_ada-auftakt.pdf",
-        "title": "ADA Lovelace Center for Analytics, Data and Applications"
-      },
-      {
-        "href": "https://www.isi.fraunhofer.de/content/dam/isi/dokumente/modernisierung-produktion/erhebung2022/2024-12_pi_mod_produktion_83_ki_produktion.pdf",
-        "title": "PI 83 Künstliche Intelligenz in der Produktion"
-      },
-      {
-        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2025/2025-10-09_PM-AI4Lungs_de.pdf",
-        "title": "Wie Künstliche Intelligenz die nächste Generation der Lungenheilkunde prägt"
-      },
-      {
-        "href": "https://www.bigdata.fraunhofer.de/de/big-data/kuenstliche-intelligenz-und-maschinelles-lernen.html",
-        "title": "Künstliche Intelligenz und Maschinelles Lernen"
-      },
-      {
-        "href": "https://www.ipt.fraunhofer.de/content/dam/ipt/de/documents/whitepaper/fraunhofer-ipt-publikation-whitepaper-ready-for-take-off-ki-in-der-raumfahrtproduktion.pdf",
-        "title": "Ready for Take-off - Künstliche Intelligenz in der Raumfahrtproduktion. Whitepaper"
-      },
-      {
-        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2025/20240127_Bescheiduebergabe_RePro3.pdf",
-        "title": "Ressourcenoptimierte Produktion durch Inline-Prozess- und Produktüberwachung"
-      },
-      {
-        "href": "https://www.bigdata.fraunhofer.de/de/geschaeftsfelder/produktion_industrie/ai-kick-starter-bundle.html",
-        "title": "AI Kick-Starter Bundle"
-      },
-      {
-        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2020/20200518_KEEN-Kick-off-FraunhoferITWM.pdf",
-        "title": "Künstliche Intelligenz für die Prozessindustrie"
-      },
-      {
-        "href": "https://www.bigdata.fraunhofer.de/de/big-data/kuenstliche-intelligenz-und-maschinelles-lernen/ml-studie.html",
-        "title": "Maschinelles Lernen: Kompetenzen, Forschung, Anwendung"
-      }
-    ],
-    "durationMs": 317
-  },
   "Energie [nur PDF]": {
     "total": 6919,
     "top": [
@@ -547,5 +455,97 @@
       }
     ],
     "durationMs": 474
+  },
+  "Künstliche Intelligenz [genaue Wortgruppe]": {
+    "total": 16392,
+    "top": [
+      {
+        "href": "https://www.iais.fraunhofer.de/content/dam/iais/publikationen/studien-und-whitepaper/2019/Positionspapier_Ökosysteme_für_Daten_und_Künstliche_Intelligenz.pdf",
+        "title": "Innenseiten_PSI_Positionspapier_RZ.indd"
+      },
+      {
+        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2023-05-12_Fraunhofer ITWM_Eworld_2023.pdf",
+        "title": "Mit KI Anlagen effizienter betreiben"
+      },
+      {
+        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/Jahresberichte/jb2020-21/abteilungsaufteilungeinzelpdf/hpc/JB2020-21_Gesundheit_Medizin_HPC_HALF_KI-Chips_Vorhofflimmern_026.pdf",
+        "title": "Fraunhofer ITWM: Jahresbericht 2020/21; Gesundheit und Medizin; HALF"
+      },
+      {
+        "href": "https://www.iosb.fraunhofer.de/content/dam/iosb/iosbtest/documents/kompetenzen/optronik/SPR/JB2021-22_Maschinenbau-und-Verfahrenstechnik_Recycling_leicht_gemacht_MC_62-63.pdf",
+        "title": "Fraunhofer ITWM: Jahresbericht 2021/22"
+      },
+      {
+        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/Jahresberichte/jb2023-2024/einzelartikelpdf-abteilungen/sys/JB2023-24_04_Energie_ENERDING_SYS_Web_DE.pdf",
+        "title": "Fraunhofer ITWM: Jahresbericht 2023/24; ENERDING"
+      },
+      {
+        "href": "https://www.isi.fraunhofer.de/content/dam/isi/dokumente/modernisierung-produktion/erhebung2022/2024-12_pi_mod_produktion_83_ki_produktion.pdf",
+        "title": "PI 83 Künstliche Intelligenz in der Produktion"
+      },
+      {
+        "href": "https://www.iis.fraunhofer.de/content/dam/iis/de/doc/PR/pm_2019/20191218_nachbericht_ada-auftakt.pdf",
+        "title": "ADA Lovelace Center for Analytics, Data and Applications"
+      },
+      {
+        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2025/2025-10-09_PM-AI4Lungs_de.pdf",
+        "title": "Wie Künstliche Intelligenz die nächste Generation der Lungenheilkunde prägt"
+      },
+      {
+        "href": "https://www.bigdata.fraunhofer.de/de/big-data/kuenstliche-intelligenz-und-maschinelles-lernen.html",
+        "title": "Künstliche Intelligenz und Maschinelles Lernen"
+      },
+      {
+        "href": "https://www.ipt.fraunhofer.de/content/dam/ipt/de/documents/whitepaper/fraunhofer-ipt-publikation-whitepaper-ready-for-take-off-ki-in-der-raumfahrtproduktion.pdf",
+        "title": "Ready for Take-off - Künstliche Intelligenz in der Raumfahrtproduktion. Whitepaper"
+      }
+    ],
+    "durationMs": 516
+  },
+  "Künstliche Intelligenz [mindestens ein Wort]": {
+    "total": 19092,
+    "top": [
+      {
+        "href": "https://www.iais.fraunhofer.de/content/dam/iais/publikationen/studien-und-whitepaper/2019/Positionspapier_Ökosysteme_für_Daten_und_Künstliche_Intelligenz.pdf",
+        "title": "Innenseiten_PSI_Positionspapier_RZ.indd"
+      },
+      {
+        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2023-05-12_Fraunhofer ITWM_Eworld_2023.pdf",
+        "title": "Mit KI Anlagen effizienter betreiben"
+      },
+      {
+        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/Jahresberichte/jb2020-21/abteilungsaufteilungeinzelpdf/hpc/JB2020-21_Gesundheit_Medizin_HPC_HALF_KI-Chips_Vorhofflimmern_026.pdf",
+        "title": "Fraunhofer ITWM: Jahresbericht 2020/21; Gesundheit und Medizin; HALF"
+      },
+      {
+        "href": "https://www.iosb.fraunhofer.de/content/dam/iosb/iosbtest/documents/kompetenzen/optronik/SPR/JB2021-22_Maschinenbau-und-Verfahrenstechnik_Recycling_leicht_gemacht_MC_62-63.pdf",
+        "title": "Fraunhofer ITWM: Jahresbericht 2021/22"
+      },
+      {
+        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/Jahresberichte/jb2023-2024/einzelartikelpdf-abteilungen/sys/JB2023-24_04_Energie_ENERDING_SYS_Web_DE.pdf",
+        "title": "Fraunhofer ITWM: Jahresbericht 2023/24; ENERDING"
+      },
+      {
+        "href": "https://www.isi.fraunhofer.de/content/dam/isi/dokumente/modernisierung-produktion/erhebung2022/2024-12_pi_mod_produktion_83_ki_produktion.pdf",
+        "title": "PI 83 Künstliche Intelligenz in der Produktion"
+      },
+      {
+        "href": "https://www.iis.fraunhofer.de/content/dam/iis/de/doc/PR/pm_2019/20191218_nachbericht_ada-auftakt.pdf",
+        "title": "ADA Lovelace Center for Analytics, Data and Applications"
+      },
+      {
+        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/PressemitteilungenPDF/2025/2025-10-09_PM-AI4Lungs_de.pdf",
+        "title": "Wie Künstliche Intelligenz die nächste Generation der Lungenheilkunde prägt"
+      },
+      {
+        "href": "https://www.bigdata.fraunhofer.de/de/big-data/kuenstliche-intelligenz-und-maschinelles-lernen.html",
+        "title": "Künstliche Intelligenz und Maschinelles Lernen"
+      },
+      {
+        "href": "https://www.itwm.fraunhofer.de/content/dam/itwm/de/documents/Jahresberichte/jb2021-22/einzelpdf-abteilungen/hpc/JB2021-22_Mobilitaet_Europäische_Daten-Cloud_für_die_Mobilität_HPC_28-29.pdf",
+        "title": "Fraunhofer ITWM: Jahresbericht 2021/22; Mathematik macht mobil – seit 25 Jahren"
+      }
+    ],
+    "durationMs": 561
   }
 }

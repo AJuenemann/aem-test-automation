@@ -487,6 +487,20 @@ test.describe('Assistent: Logik der Oberfläche (logic.js)', { tag: '@unit', ann
     expect(L.liveRunView(L.parseRunProgress(`${head}${at(1)}  ✘ 1.0s\n`)).failing).toBe(true);
     expect(L.liveRunView(L.parseRunProgress(retried)).failing).toBe(false);
 
+    // Wiederholung angekündigt oder gestartet: der Fehlschlag zählt noch nicht (Lauf `bb586720…`: ✘ nach 30 s, Wiederholung grün nach 42 s).
+    const folgt = `${head}${at(1)}  ✓ 1.0s\n${at(2)}  ✘ Timeout 30.0s\n    Wiederholung folgt\n    Error: Timeout\n`;
+    const gap = L.liveRunView(L.parseRunProgress(folgt));
+    expect(gap).toMatchObject({ failing: false, failed: 0, done: 1, percent: 20 });
+    expect(gap.items.map((x: { status: string }) => x.status)).toEqual(['retrying', 'passed']);
+    const during = L.liveRunView(L.parseRunProgress(`${folgt}${at(2, ' (Wiederholung 1)')}`));
+    expect(during).toMatchObject({ failing: false, failed: 0, done: 1, current: 'T2' });
+    expect(during.items[0]).toMatchObject({ status: 'retrying', duration: '' });
+    // Nach der Wiederholung: grün (zählt bestanden) bzw. endgültig fehlgeschlagen (ohne „folgt“-Zeile).
+    expect(L.liveRunView(L.parseRunProgress(`${folgt}${at(2, ' (Wiederholung 1)')}  ✓ 42.0s\n`))).toMatchObject({ failing: false, failed: 0, done: 2 });
+    const final = L.liveRunView(L.parseRunProgress(`${folgt}${at(2, ' (Wiederholung 1)')}  ✘ Timeout 30.0s\n`));
+    expect(final).toMatchObject({ failing: true, failed: 1, done: 2 });
+    expect(final.items[0]).toMatchObject({ status: 'failed' });
+
     expect(L.liveRunView(L.parseRunProgress(`${head}${at(1)}  ⊘ abgebrochen 3.0s\n`))).toMatchObject({ failing: false, percent: 20 });
     expect(L.liveRunView(L.parseRunProgress(''))).toMatchObject({ failing: false, percent: 0, current: '', items: [] });
   });
