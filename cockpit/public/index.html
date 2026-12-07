@@ -75,7 +75,7 @@
 
       <nav class="tabs" role="tablist" aria-label="Bereiche" data-i18n-aria-label="nav.label">
         <a role="tab" id="tab-btn-assistent" href="#/assistent" aria-controls="tab-assistent" data-tab="assistent">
-          <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span data-i18n="tab.assistent">Assistent</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span data-i18n="tab.assistent">Testlotse</span> <span class="badge-ai" title="Die Antworten kommen von einer künstlichen Intelligenz und können Fehler enthalten." data-i18n="chat.badge" data-i18n-title="chat.badge.title">KI</span>
         </a>
         <a role="tab" id="tab-btn-testlauf" href="#/testlauf" aria-controls="tab-testlauf" data-tab="testlauf">
           <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span data-i18n="tab.testlauf">Testlauf</span>
@@ -346,36 +346,40 @@
         </aside>
       </section>
 
-      <!-- ===================== Assistent (Agent mit den Werkzeugen der Testsuite) ===================== -->
+      <!-- ===================== Testlotse (KI-Gespräch mit den Werkzeugen der Testsuite, Route #/assistent) ===================== -->
       <section id="tab-assistent" class="panel" role="tabpanel" aria-labelledby="tab-btn-assistent" hidden>
         <div class="panel-head">
           <div>
-            <h2 data-i18n="chat.title">Assistent</h2>
-            <p class="lede" data-i18n="chat.lede">Fragen zu Testläufen, beantwortet in einfacher Sprache. Der Assistent liest die Ergebnisse. Einen Lauf startet nur ein Mensch per Schaltfläche.</p>
+            <h2><span data-i18n="chat.title">Testlotse</span> <span class="badge-ai" title="Die Antworten kommen von einer künstlichen Intelligenz und können Fehler enthalten." data-i18n="chat.badge" data-i18n-title="chat.badge.title">KI</span></h2>
+            <p class="lede" data-i18n="chat.lede">Stell Fragen zu Testläufen. Der Testlotse liest die Ergebnisse und erklärt sie in einfachen Worten. Einen Testlauf startet er nur auf deinen Wunsch.</p>
           </div>
           <div class="chat-controls">
-            <label class="field"><span class="field-label" data-i18n="chat.engine.label">Agent</span><select id="chat-engine"></select></label>
+            <p id="chat-engine-line" class="hint"></p>
             <button type="button" id="chat-new" class="btn" data-i18n="chat.new" disabled>Neues Gespräch</button>
           </div>
         </div>
-        <p id="chat-notice" class="hint chat-notice"></p>
 
-        <div class="card chat-card">
-          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Gesprächsverlauf" data-i18n-aria-label="chat.log"></div>
-          <div class="chat-suggestions">
-            <button type="button" class="btn chat-suggest" data-i18n="chat.suggest.last">Was ist im letzten Lauf passiert? Erkläre es einfach.</button>
-            <button type="button" class="btn chat-suggest" data-i18n="chat.suggest.flaky">Welche Tests waren in den letzten Läufen instabil oder rot?</button>
-            <button type="button" class="btn chat-suggest" data-i18n="chat.suggest.smoke">Schlage einen Smoketest auf DEV vor.</button>
+        <div id="chat-layout" class="chat-layout" data-side="off">
+          <div class="card chat-card">
+            <div id="chat-log" class="chat-log is-empty" role="log" aria-live="polite" aria-label="Gespräch" data-i18n-aria-label="chat.log"></div>
+            <form id="chat-form" class="chat-form">
+              <label for="chat-input" class="sr-only" data-i18n="chat.input.label">Nachricht an den Testlotsen</label>
+              <div class="chat-field">
+                <textarea id="chat-input" rows="3" maxlength="4000" placeholder="Deine Frage …" data-i18n-placeholder="chat.input.placeholder"></textarea>
+                <div class="chat-actions">
+                  <span id="chat-status" class="hint" role="status"></span>
+                  <button type="button" id="chat-stop" class="btn" data-i18n="chat.stop" hidden>Abbrechen</button>
+                  <button type="submit" id="chat-send" class="btn btn-primary" data-i18n="chat.send">Senden</button>
+                </div>
+              </div>
+              <p class="hint chat-keys" data-i18n="chat.input.hint">Enter sendet, Umschalt+Enter macht eine neue Zeile.</p>
+              <p id="chat-privacy" class="hint chat-privacy"></p>
+            </form>
           </div>
-          <form id="chat-form" class="chat-form">
-            <label for="chat-input" class="sr-only" data-i18n="chat.input.label">Nachricht an den Assistenten</label>
-            <textarea id="chat-input" rows="2" maxlength="4000" placeholder="Frage stellen … (Enter sendet, Umschalt+Enter neue Zeile)" data-i18n-placeholder="chat.input.placeholder"></textarea>
-            <div class="chat-actions">
-              <button type="submit" id="chat-send" class="btn btn-primary" data-i18n="chat.send">Senden</button>
-              <button type="button" id="chat-stop" class="btn" data-i18n="chat.stop" hidden>Abbrechen</button>
-              <span id="chat-status" class="hint" role="status"></span>
-            </div>
-          </form>
+          <aside id="chat-side" class="chat-side" aria-labelledby="chat-side-title" hidden>
+            <h3 id="chat-side-title" data-i18n="chat.side.title">Testlauf</h3>
+            <div id="chat-runs"></div>
+          </aside>
         </div>
       </section>
       <!-- ===================== Einstellungen (Zahnrad im Kopf) ===================== -->
@@ -387,6 +391,7 @@
           </div>
         </div>
         <div class="prefs-grid">
+          <h3 class="prefs-group prefs-group-first" data-i18n="prefs.group.general">Allgemein</h3>
           <article class="card tool" aria-labelledby="prefs-look-title">
             <h3 id="prefs-look-title"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span data-i18n="prefs.look.title">Darstellung und Sprache</span></h3>
             <div id="pref-appearance" class="prefs-fields">
@@ -443,6 +448,7 @@
               <div class="tool-actions"><button type="submit" id="pref-run-save" class="btn btn-primary" data-i18n="setup.save" disabled>Speichern</button></div>
             </form>
           </article>
+          <h3 class="prefs-group" data-i18n="prefs.group.ai">Künstliche Intelligenz</h3>
           <article class="card tool" aria-labelledby="prefs-ai-title">
             <h3 id="prefs-ai-title"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="prefs.ai.title">KI-Analyse</span></h3>
             <p data-i18n="setup.tool.text">Optional: Die Fehleranalyse kann zusätzlich eine KI befragen. Hier wählst du den Dienst, hinterlegst den Zugang und bestätigst, dass die Daten geteilt werden dürfen. Alles bleibt auf diesem Rechner.</p>
@@ -452,6 +458,14 @@
               <button type="button" id="ai-setup-open" class="btn btn-primary" data-i18n="prefs.ai.edit">Bearbeiten</button>
               <button type="button" id="ai-consent-revoke" class="btn" data-i18n="prefs.ai.revoke" hidden>Einwilligung widerrufen</button>
             </div>
+          </article>
+
+          <article class="card tool" aria-labelledby="prefs-chat-title">
+            <h3 id="prefs-chat-title"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span data-i18n="prefs.chat.title">Testlotse</span></h3>
+            <p data-i18n="prefs.chat.text">Der Testlotse beantwortet Fragen zu Testläufen. Dafür nutzt er ein KI-Programm auf diesem Rechner.</p>
+            <label class="field setup-narrow"><span class="field-label" data-i18n="chat.engine.label">KI-Programm</span><select id="chat-engine"></select></label>
+            <p id="chat-notice" class="hint"></p>
+            <p class="hint" data-i18n="prefs.chat.switch">Ein Wechsel beginnt ein neues Gespräch. Solange der Testlotse arbeitet oder ein Lauf aus dem Gespräch läuft, lässt sich das Programm nicht wechseln.</p>
           </article>
 
           <h3 class="prefs-group" data-i18n="tools.title">Werkzeuge</h3>

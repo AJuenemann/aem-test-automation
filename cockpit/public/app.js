@@ -124,7 +124,7 @@ function route() {
     link.tabIndex = selected || (settings && name === TABS[0]) ? 0 : -1;
   }
   updateTitle();
-  if (settings) { setup.onShow(); prefs.onShow(); tools.onShow(); }
+  if (settings) { setup.onShow(); prefs.onShow(); tools.onShow(); chat.ensureEngines(); }
   if (tab === 'testlauf') testrun.onShow();
   if (!settings && runFromHash(location.hash)) results.openRunById(runFromHash(location.hash)).catch(() => {});
   if (!settings && tab === 'assistent') chat.onShow();

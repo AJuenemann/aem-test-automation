@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 401 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 409 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -583,13 +583,24 @@ Zusätzlich: Zeitlimit, optional Screenshots (standardmäßig aus; bei API-Diens
   Lokale Pfade sind geschwärzt. Die Sprache
   folgt der Oberfläche.
 
-## Assistent (Reiter im Cockpit)
+## Testlotse (Reiter im Cockpit)
 
-Der Reiter „Assistent“ ist der erste Reiter in der Kopfleiste und die Startseite des Cockpits. Er beantwortet Fragen zu Testläufen in einfacher Sprache, etwa „Was ist im
+Der Reiter „Testlotse“ (mit dem Etikett „KI“, Adresse `#/assistent`) ist der erste Reiter in der Kopfleiste und die Startseite
+des Cockpits. Er beantwortet Fragen zu Testläufen in einfacher Sprache, etwa „Was ist im
 letzten Lauf passiert?“. Er nutzt die Werkzeuge aus „Agent-Anbindung (MCP)“, startet auf Wunsch Läufe, zeigt ihren Fortschritt
 und wertet sie danach aus. Der Reiter wird dabei nicht verlassen.
 
-**Voraussetzung:** ein Agenten-Programm auf dem Rechner, auf dem das Cockpit läuft. Erprobt ist Kiro CLI (`kiro-cli`, einmal
+**Aufbau**
+- **Startbild:** Ein leeres Gespräch zeigt „Was möchtest du wissen?“ mit drei Fragen als Karten. Die Eingabe steht darunter und
+  hat beim Öffnen den Cursor (nicht, wenn die Tastatur gerade die Reiterleiste bedient).
+- **Antworten:** Die Arbeitsschritte des KI-Programms stehen als eingeklappte Zeile „Arbeitsschritte (n)“ in Klartext, nie mit
+  Werkzeugnamen (`stepTextKey` in `logic.js`, Texte `chat.step.*`). Fehlgeschlagene oder gesperrte Schritte stehen offen.
+- **Bereich „Testlauf“:** Vorschläge und Läufe stehen in einer eigenen Spalte rechts neben dem Gespräch (unter 900 px darüber).
+  Ohne Vorschlag fehlt die Spalte. Im Gespräch bleibt nur ein Verweis.
+- **KI-Programm:** Die Auswahl und der Hinweis zum Datenabfluss stehen in den Einstellungen (Abschnitt „Künstliche Intelligenz“,
+  Karte „Testlotse“). Im Reiter steht nur „KI-Programm: … · ändern“ mit Link dorthin.
+
+**Voraussetzung:** ein KI-Programm auf dem Rechner, auf dem das Cockpit läuft. Erprobt ist Kiro CLI (`kiro-cli`, einmal
 `kiro-cli login`). Claude Code (`claude`) ist vorbereitet, aber nicht erprobt (Auswahl zeigt „ungeprüft“). Nicht installierte
 Programme sind in der Auswahl gesperrt.
 
@@ -597,12 +608,12 @@ Programme sind in der Auswahl gesperrt.
 - Je Gespräch legt das Cockpit einen leeren Arbeitsordner im Temp-Verzeichnis an (`aem-cockpit-chat-<port>/<id>`, je Cockpit
   getrennt; fehlt er, wird er vor der nächsten Nachricht neu angelegt), mit der
   MCP-Konfiguration und einem eigenen Agentenprofil. Je Nachricht startet es das Programm darin (ohne Shell, Zeitlimit 240 s,
-  eine Nachricht zugleich). Folgenachrichten setzen das Gespräch fort. „Neues Gespräch“, Wechsel des Agenten oder ein
+  eine Nachricht zugleich). Folgenachrichten setzen das Gespräch fort. „Neues Gespräch“, Wechsel des KI-Programms oder ein
   Neustart des Cockpits beginnen neu, die Ordner werden gelöscht.
 - Freigegeben sind nur die MCP-Werkzeuge. Shell und Dateizugriff lehnt das Programm ab (Kiro CLI geprüft).
 - **Läufe starten auf zwei Wegen.** Der MCP-Server läuft hier mit `AEM_AGENT_WRITE=propose`: `start_run` übergibt dem
   Cockpit einen Vorschlag (Umgebung, Dateien, Kommandovorschau).
-  - Vorschlag: Unter der Antwort erscheint „Lauf starten“. Der Klick startet ihn im Reiter.
+  - Vorschlag: Im Bereich „Testlauf“ erscheint „Lauf starten“. Der Klick startet ihn im Reiter.
   - Direktstart: Bittet der Mensch ausdrücklich darum („Lass den Smoketest auf DEV laufen“), setzt der Agent `explicit`. Ob
     gestartet wird, entscheidet das Cockpit (`decideStart`): nur in einer Nachricht des Menschen, höchstens ein Lauf je
     Nachricht, nur wenn kein Lauf aktiv ist. In automatischen Nachrichten (Auswertung) entsteht immer nur ein Vorschlag.
@@ -616,11 +627,18 @@ Programme sind in der Auswahl gesperrt.
   den laufenden Test (zwischen zwei Tests bleibt der zuletzt gestartete stehen, damit die Karte ruhig bleibt), die Laufzeit
   und „Lauf abbrechen“. Die aufklappbare Liste nennt jeden fertigen Test mit Ergebnis und
   Dauer, bei übersprungenen Tests den Grund aus `test.skip(…)`. Quelle ist das Live-Log (`parseRunProgress` in `logic.js`).
-- **Direktlinks** auf der Karte (öffnen einen neuen Browser-Tab, das Gespräch bleibt): „Ergebnisse dieses Laufs“
+- **Fehlgeschlagene Tests auf einen Blick:** Nach einem Lauf mit Fehlern zeigt die Karte den Kasten „Fehlgeschlagene Tests (n)“: je
+  Test Titel, Art des Fehlers (wie in der Fehleranalyse, z. B. „Layout-Abweichung“), bei Bildvergleichen die Zahl der
+  abweichenden Pixel, sonst die erste Zeile der Meldung, dazu „Bildvergleich“. Gezeigt werden höchstens 5, der Rest steht in
+  der Fehleranalyse. Quelle ist die regelbasierte Analyse (`failuresFromAnalysis` in `logic.js`); ist sie nicht abrufbar,
+  stehen nur die Titel da.
+- **Direktlinks** auf der Karte (öffnen im selben Browser-Tab; mit dem Reiter „Testlotse“ oder der Zurück-Taste ist das Gespräch
+  wieder da. Ein neuer Tab hätte einen leeren Speicher und zeigte das Startbild; nur „Bildvergleich“ öffnet ein eigenes
+  Fenster ohne Kopfleiste): „Ergebnisse dieses Laufs“
   (`#/ergebnisse/lauf/<id>`, zeigt genau diesen Lauf im Reiter „Ergebnisse“), bei Fehlern „Fehleranalyse mit Bildvergleich“
   (`#/ergebnisse/analyse/<id>`) und in der Testliste je fehlgeschlagenem Bildtest „Bildvergleich“ (Einzelvergleich).
 - **Nach dem Ende** schickt der Reiter genau einmal eine Auswertungsnachricht (Zugart `auto`). Die Karte zeigt dabei deutlich
-  „Der Assistent wertet das Ergebnis jetzt aus …“, bei einem Fehler „Auswertung erneut anfordern“. Die Auswertung wird
+  „Der Testlotse wertet das Ergebnis jetzt aus …“, bei einem Fehler „Auswertung erneut anfordern“. Die Auswertung wird
   dauerhaft am Lauf gespeichert (`analysis-ai.json`, Dienst „Assistent (Kiro CLI)“), wie eine KI-Analyse: sichtbar in der
   Fehleranalyse (Link „Gespeicherte Auswertung“ bzw. „Fehleranalyse mit Bildvergleich“), in der Historie und im
   Markdown-Bericht. Der Gesprächsverlauf selbst wird nicht dauerhaft gespeichert.

@@ -99,7 +99,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 401 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 409 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -741,7 +741,14 @@ README „Agent-Anbindung (MCP)“, Entscheidung in `docs/AGENT-RECHERCHE.md`). 
   brauchen `write: true`, eine Allowlist der Felder und den Bestätigungsablauf. Tests in `tests/unit/agent-tools.spec.ts`.
 - **Abhängigkeiten:** `@modelcontextprotocol/sdk` 1.32.2 und `zod` 3.25.76 (beide exakt gepinnt, devDependencies wie `tsx`).
   Das SDK verlangt `zod` als Peer.
-- **Reiter „Assistent“** (`cockpit/agent/chat.ts`, `cockpit/public/js/chat.js`): Motor (Kiro CLI erprobt, Claude Code
+- **Reiter „Testlotse“** (seit 07.12.2026, vorher „Assistent“; Route `#/assistent`, `tab-assistent` und `data-tab="assistent"` bleiben,
+  `steps.wizard` im Testlauf heißt weiter „Assistent“). Aufbau: Startbild mit drei Vorschlagskarten im Verlauf (Klick-Delegation auf
+  `#tab-assistent`, nicht je Button), Laufkarten (`proposalCard`/`runCard`) in `#chat-side` (`renderSide`, nur mit Vorschlag sichtbar,
+  Verweiszeile im Gespräch), Arbeitsschritte als `<details class="chat-steps">` in Klartext (`stepTextKey` in `logic.js`,
+  `chat.step.<Werkzeug>`; ein neues Werkzeug in `tools.ts` braucht einen Text in `de.js`/`en.js`, `agent-chat.spec.ts` prüft das).
+  Auswahl des KI-Programms (`#chat-engine`) und Datenschutz-Hinweis stehen in den Einstellungen (Gruppe „Künstliche Intelligenz“);
+  `chat.ensureEngines()` lädt sie auch beim Öffnen der Einstellungen. Fokus in die Eingabe nur, wenn nicht die Tastatur die
+  Reiterleiste bedient (`:focus-visible`). Motor (Kiro CLI erprobt, Claude Code
   vorbereitet) läuft je Gespräch in einem leeren Temp-Ordner mit eigenem Agentenprofil, nur MCP-Werkzeuge frei. Der
   MCP-Server läuft dort mit `AEM_AGENT_WRITE=propose`: `start_run` übergibt einen Vorschlag. Direkt starten darf nur das
   Cockpit per `decideStart` (ausdrücklich, Zug des Menschen, einmal je Zug, kein aktiver Lauf); Auswertungszüge (`auto`)

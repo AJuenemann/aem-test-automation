@@ -180,7 +180,6 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
       'sum.tests', 'res.row.repeat', 'cleanup.dialog.where', 'cleanup.env.pages.one', 'cleanup.env.pages.other',
       'slowmo.0', 'cleanup.toast.done', 'cleanup.toast.doneFailed', 'opt.grep', 'uimode.hint.filter',
       'analysis.cmp.mode.expected', 'export.col.test', 'analysis.zoom.group', 'prefs.ai.seconds', 'prefs.ai.images', 'prefs.theme',
-      'chat.engine.label',
     ]);
     const unchanged = Object.keys(DE).filter((k) => DE[k] === EN[k] && !same.has(k));
     expect(unchanged, unchanged.join('\n')).toEqual([]);
@@ -210,7 +209,7 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
     // Schlüsselfamilien, die zur Laufzeit zusammengesetzt werden (z. B. `level.${tag}`).
     const dynamic = ['level.', 'slowmo.', 'artifact.', 'blocker.', 'err.', 'status.', 'res.filter.', 'res.rerun.', 'step.block.', 'lang.name.', 'tab.',
       'analysis.class.', 'analysis.band.', 'analysis.cmp.mode.', 'analysis.img.', 'setup.group.', 'export.',
-      'history.rerun.mixed', 'history.rerun.noSettings', 'history.rerun.noEnv', 'chat.tool.', 'chat.run.status.', 'chat.run.item.'];
+      'history.rerun.mixed', 'history.rerun.noSettings', 'history.rerun.noEnv', 'chat.step.', 'chat.run.status.', 'chat.run.item.'];
     const unused = Object.keys(DE).filter((k) => {
       const base = k.replace(/\.(one|other)$/, '');
       return !literals.has(k) && !literals.has(base) && !dynamic.some((p) => k.startsWith(p));

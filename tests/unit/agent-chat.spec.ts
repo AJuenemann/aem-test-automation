@@ -200,6 +200,43 @@ test.describe('Assistent: Logik der Oberfläche (logic.js)', { tag: '@unit', ann
     expect(L.splitAgentOutput('nur Text').tools).toEqual([]);
   });
 
+  test('Fehlgeschlagene Tests (failuresFromAnalysis): Art, Pixel oder erste Meldungszeile, ein Eintrag je Test, begrenzt', () => {
+    const analysis = { groups: [
+      { classId: 'layout', items: [
+        { key: 'a', title: 'Teaser', classId: 'layout', visual: true, evidence: { pixels: 900 }, errorSummary: 'ignoriert bei Bildern' },
+        { key: 'a', title: 'Teaser', classId: 'layout', visual: true, evidence: { pixels: 900 } },
+      ] },
+      { classId: 'functional', items: [
+        { key: 'b', title: 'Suche', visual: false, errorSummary: '  Timeout   5000ms\nzweite Zeile' },
+        { key: 'c', title: 'Lang', visual: false, errorSummary: 'x'.repeat(300) },
+        { key: 'd', title: 'Leer', visual: false },
+      ] },
+    ] };
+    const out = L.failuresFromAnalysis(analysis);
+    expect(out.map((x: { title: string }) => x.title)).toEqual(['Teaser', 'Suche', 'Lang', 'Leer']);
+    expect(out[0]).toEqual({ title: 'Teaser', classId: 'layout', pixels: 900 });
+    expect(out[1]).toEqual({ title: 'Suche', classId: 'functional', summary: 'Timeout 5000ms' });
+    expect(out[2].summary).toHaveLength(140);
+    expect(out[3]).toEqual({ title: 'Leer', classId: 'functional' });
+    expect(L.failuresFromAnalysis(analysis, 2)).toHaveLength(2);
+    expect(L.failuresFromAnalysis(undefined)).toEqual([]);
+  });
+
+  test('Arbeitsschritte (stepTextKey): bekannte Werkzeuge, Präfixe toleriert, Unbekanntes und Befehle nie als Rohname', async () => {
+    const known = ['get_status', 'list_environments', 'list_tests', 'list_runs', 'get_run_report', 'get_run_analysis',
+      'get_saved_analysis', 'rerun_run', 'start_run', 'cancel_run'];
+    for (const name of known) {
+      expect(L.stepTextKey(name)).toBe(`chat.step.${name}`);
+      expect(L.stepTextKey(`@aem-test-automation/${name}`)).toBe(`chat.step.${name}`);
+      expect(L.stepTextKey(`aem-test-automation___${name}`)).toBe(`chat.step.${name}`);
+    }
+    // Die Liste deckt genau die Werkzeuge des Servers ab (neues Werkzeug ohne Klartext fällt hier auf).
+    const src = await fs.readFile(path.resolve(process.cwd(), 'cockpit/agent/tools.ts'), 'utf8');
+    const declared = [...src.matchAll(/defineTool\(\{\s*name: '([a-z_]+)'/g)].map((m) => m[1]);
+    expect([...declared].sort()).toEqual([...known].sort());
+    for (const name of ['ls /', '', undefined, 'fremd_start_run_x', 'restart_run']) expect(L.stepTextKey(name)).toBe('chat.step.other');
+  });
+
   test('Vorschlag in Lauf-Anforderung (proposalRequest): Umgebung aus eigenen Presets, feste sichere Werte', () => {
     const envs = [{ id: 'dev', label: 'DEV', baseUrl: 'https://dev.example', env: 'dev' }];
     const req = L.proposalRequest({ ...PROPOSAL, environment: 'dev', baseUrl: 'https://evil.example' }, envs);

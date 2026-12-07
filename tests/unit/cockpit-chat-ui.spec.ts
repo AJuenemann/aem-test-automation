@@ -94,6 +94,12 @@ test.beforeAll(async () => {
           res.write(`${JSON.stringify({ type: 'proposal', proposal: { ...PROPOSAL, runId: RUN_ID } })}\n`);
           return res.end(`${JSON.stringify({ type: 'chunk', text: 'Der Smoketest läuft.' })}\n${JSON.stringify({ type: 'done', proposals: [{ ...PROPOSAL, runId: RUN_ID }] })}\n`);
         }
+        if (String(b.message).includes('Problem')) {
+          // Unbekanntes Werkzeug schlägt fehl, ein bekanntes wird gesperrt.
+          const text = '[tool] Running: @aem-test-automation/mystery_tool\n[tool] status: Failed: @aem-test-automation/mystery_tool\n'
+            + '[tool] Running: @aem-test-automation/start_run\n[denied] not allowed\n';
+          return res.end(`${JSON.stringify({ type: 'tool', text })}\n${JSON.stringify({ type: 'chunk', text: 'Das ging nicht.' })}\n${JSON.stringify({ type: 'done', proposals: [] })}\n`);
+        }
         res.write(`${JSON.stringify({ type: 'tool', text: '[tool] Running: @aem-test-automation/list_runs\n[tool] status: Completed\n' })}\n`);
         await new Promise((r) => setTimeout(r, 50));
         res.write(`${JSON.stringify({ type: 'chunk', text: 'Der letzte Lauf war **grün**.\n<img src=x onerror=alert(1)>' })}\n`);
@@ -108,7 +114,10 @@ test.beforeAll(async () => {
         streamRes = res;
         return;
       case `/api/run/${RUN_ID}/analysis`:
-        return json({ failed: 1, groups: [{ classId: 'layout', items: [{ title: 'Tools lädt', key: 'smoke.spec.ts|Tools lädt|smoke|', visual: true, attachments: { expected: 'e.png', actual: 'a.png' } }] }] });
+        return json({ failed: 2, groups: [
+          { classId: 'layout', items: [{ title: 'Tools lädt', key: 'smoke.spec.ts|Tools lädt|smoke|', visual: true, evidence: { pixels: 1234 }, attachments: { expected: 'e.png', actual: 'a.png' } }] },
+          { classId: 'functional', items: [{ title: 'Sites lädt', key: 'smoke.spec.ts|Sites lädt|smoke|', visual: false, errorSummary: 'Timeout 5000ms exceeded.\nzweite Zeile', attachments: {} }] },
+        ] });
       case `/api/run/${RUN_ID}/report`: return json({ summary: { total: 0, passed: 0, failed: 0, skipped: 0, flaky: 0, durationMs: 0 }, rows: [] });
       default: {
         if (url.pathname.startsWith('/api/')) return json({});
@@ -133,37 +142,74 @@ test.beforeEach(() => {
   engines = [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, available: true }, { id: 'claude-code', label: 'Claude Code', verified: false, available: false }];
 });
 
-test.describe('Cockpit: Reiter Assistent', { tag: '@unit', annotation: { type: '_describe-en', description: 'Cockpit: Assistant tab' } }, () => {
-  test('Assistent ist der erste Reiter und die Startseite ohne Hash', async ({ page }) => {
+test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '_describe-en', description: 'Cockpit: Test guide tab' } }, () => {
+  test('Testlotse ist der erste Reiter und die Startseite ohne Hash, mit KI-Kennzeichnung', async ({ page }) => {
     await page.goto(`${base}/`);
-    await expect(page.getByRole('tab').first()).toHaveText('Assistent');
-    await expect(page.getByRole('tab', { name: 'Assistent' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab').first()).toHaveText('Testlotse KI');
+    await expect(page.getByRole('tab').first().locator('.badge-ai')).toHaveText('KI');
+    await expect(page.getByRole('tab', { name: 'Testlotse' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#tab-assistent')).toBeVisible();
-    await expect(page).toHaveTitle('Assistent · AEM Test-Cockpit');
+    await expect(page).toHaveTitle('Testlotse · AEM Test-Cockpit');
+    await expect(page.locator('#tab-assistent h2')).toHaveText('Testlotse KI');
+    await expect(page.locator('#tab-assistent .badge-ai')).toHaveAttribute('title', /künstlichen Intelligenz/);
   });
 
-  test('Reiter in der Kopfleiste, Agentenwahl mit nicht installiertem Programm gesperrt', async ({ page }) => {
+  test('Startbild: Begrüßung mit drei Vorschlagskarten, Eingabe fokussiert, kein Laufbereich', async ({ page }) => {
     await page.goto(`${base}/#/assistent`);
-    const tab = page.getByRole('tab', { name: 'Assistent' });
-    await expect(tab).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('#tab-assistent')).toBeVisible();
+    const welcome = page.locator('#chat-log .chat-welcome');
+    await expect(welcome.getByRole('heading', { name: 'Was möchtest du wissen?' })).toBeVisible();
+    await expect(welcome.locator('.chat-suggest')).toHaveCount(3);
+    await expect(welcome.locator('.chat-suggest').first()).toBeEnabled();
+    await expect(page.locator('#chat-input')).toBeFocused();
+    await expect(page.locator('#chat-side')).toBeHidden();
+    // Nach der ersten Nachricht ist das Startbild weg.
+    await page.locator('#chat-input').fill('Was ist passiert?');
+    await page.locator('#chat-input').press('Enter');
+    await expect(page.locator('.chat-welcome')).toHaveCount(0);
+    await expect(page.locator('#chat-input')).toBeFocused();
+  });
+
+  test('Mit der Tastatur bleibt der Fokus in der Reiterleiste: Pfeiltasten wandern weiter', async ({ page }) => {
+    await page.goto(`${base}/#/ergebnisse`);
+    await page.getByRole('tab', { name: 'Ergebnisse' }).focus();
+    await page.keyboard.press('Home');
+    await expect(page.getByRole('tab', { name: 'Testlotse' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/#\/testlauf$/);
+  });
+
+  test('Einstellungen: KI-Programm im Abschnitt „Künstliche Intelligenz“, nicht installiertes Programm gesperrt, Reiter nennt es mit Link', async ({ page }) => {
+    await page.goto(`${base}/#/einstellungen`);
+    await expect(page.getByRole('heading', { name: 'Allgemein' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Künstliche Intelligenz' })).toBeVisible();
     await expect(page.locator('#chat-engine option[value="kiro-cli"]')).toHaveText('Kiro CLI');
     await expect(page.locator('#chat-engine option[value="claude-code"]')).toBeDisabled();
     await expect(page.locator('#chat-notice')).toContainText('Kiro CLI');
+    await expect(page.locator('#chat-notice')).not.toContainText('Agent');
+    await page.goto(`${base}/#/assistent`);
+    await expect(page.locator('#chat-engine-line')).toContainText('KI-Programm: Kiro CLI');
+    await expect(page.locator('#chat-engine-line').getByRole('link', { name: 'ändern' })).toHaveAttribute('href', '#/einstellungen');
+    await expect(page.locator('#chat-privacy')).toContainText('Kiro CLI');
+    await expect(page.locator('#chat-privacy').getByRole('link', { name: 'Mehr dazu in den Einstellungen' })).toHaveAttribute('href', '#/einstellungen');
     // Pfeiltasten wandern weiter durch alle Reiter.
     await page.getByRole('tab', { name: 'Ergebnisse' }).click();
     await page.getByRole('tab', { name: 'Ergebnisse' }).press('ArrowRight');
     await expect(page).toHaveURL(/#\/assistent$/);
   });
 
-  test('Frage senden: Antwort erscheint als Markdown ohne HTML, Werkzeug als Zeile, Gespräch wird fortgesetzt', async ({ page }) => {
+  test('Frage senden: Antwort erscheint als Markdown ohne HTML, Arbeitsschritte in Klartext eingeklappt, Gespräch wird fortgesetzt', async ({ page }) => {
     await page.goto(`${base}/#/assistent`);
     await page.locator('#chat-input').fill('Was ist passiert?');
     await page.locator('#chat-input').press('Enter');
     const agent = page.locator('.chat-agent').last();
     await expect(agent.locator('.md strong')).toHaveText('grün');
     await expect(agent.locator('img')).toHaveCount(0);
-    await expect(agent.locator('.chat-tool')).toHaveText('Werkzeug list_runs genutzt');
+    const steps = agent.locator('details.chat-steps');
+    await expect(steps.locator('summary')).toHaveText('Arbeitsschritte (1)');
+    await expect(steps).not.toHaveAttribute('open', '');
+    await steps.locator('summary').click();
+    await expect(agent.locator('.chat-tool')).toHaveText('Sieht sich die letzten Läufe an');
+    await expect(page.locator('#chat-log')).not.toContainText('list_runs');
     expect(chatBodies[0]).toMatchObject({ engine: 'kiro-cli', message: 'Was ist passiert?', lang: 'de', sessionId: null });
     await expect(page.locator('#chat-send')).toBeEnabled();
     await page.locator('#chat-input').fill('Und weiter?');
@@ -175,12 +221,17 @@ test.describe('Cockpit: Reiter Assistent', { tag: '@unit', annotation: { type: '
   test('Vorschlag startet erst per Klick, mit sicheren Werten, und der Reiter bleibt offen', async ({ page }) => {
     await page.goto(`${base}/#/assistent`);
     await page.getByRole('button', { name: 'Schlage einen Smoketest auf DEV vor.' }).click();
-    const card = page.locator('.chat-proposal');
+    const card = page.locator('#chat-side .chat-proposal');
+    await expect(page.locator('#chat-side')).toBeVisible();
+    await expect(page.locator('#chat-side')).toContainText('Testlauf');
+    await expect(page.locator('#chat-log .chat-ref')).toContainText('Testlauf auf DEV');
+    await expect(page.locator('#chat-log .chat-ref')).toContainText('Details im Bereich „Testlauf“');
+    await expect(page.locator('#chat-log .chat-proposal')).toHaveCount(0);
     await expect(card).toContainText('DEV (Entwicklung)');
     await expect(card).toContainText('smoke.spec.ts');
     expect(runBodies).toEqual([]);
     await card.getByRole('button', { name: 'Lauf starten' }).click();
-    await expect(page.locator('.chat-run')).toBeVisible();
+    await expect(page.locator('#chat-side .chat-run')).toBeVisible();
     await expect(page).toHaveURL(/#\/assistent$/);
     expect(runBodies).toHaveLength(1);
     expect(runBodies[0]).toMatchObject({
@@ -192,12 +243,39 @@ test.describe('Cockpit: Reiter Assistent', { tag: '@unit', annotation: { type: '
     await page.goto(`${base}/#/assistent`);
     await page.locator('#chat-input').fill('besetzt');
     await page.locator('#chat-send').click();
-    await expect(page.locator('.chat-error')).toHaveText('Der Assistent beantwortet gerade eine andere Nachricht.');
+    await expect(page.locator('.chat-error')).toHaveText('Der Testlotse beantwortet gerade eine andere Nachricht.');
 
     engines = [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, available: false }];
+    await page.evaluate(() => sessionStorage.clear()); // sonst käme das Gespräch von oben zurück und das Startbild fehlt
     await page.goto(`${base}/?x=1#/assistent`);
-    await expect(page.locator('#chat-notice')).toContainText('Kein Agenten-Programm gefunden');
+    await expect(page.locator('#chat-privacy')).toContainText('Es ist kein KI-Programm installiert');
+    await expect(page.locator('#chat-privacy').getByRole('link', { name: 'Zu den Einstellungen' })).toHaveAttribute('href', '#/einstellungen');
     await expect(page.locator('#chat-input')).toBeDisabled();
+    await expect(page.locator('.chat-suggest').first()).toBeDisabled();
+  });
+
+  test('Arbeitsschritte: fehlgeschlagene und gesperrte Schritte stehen offen und in Klartext, nie mit Werkzeugnamen', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    await page.locator('#chat-input').fill('Gibt es ein Problem?');
+    await page.locator('#chat-input').press('Enter');
+    const steps = page.locator('details.chat-steps');
+    await expect(steps).toHaveAttribute('open', '');
+    await expect(steps.locator('.chat-tool').nth(0)).toHaveText('Ein Schritt ist fehlgeschlagen: Arbeitsschritt');
+    await expect(steps.locator('.chat-tool').nth(1)).toHaveText('Das war nicht erlaubt: Bereitet einen Testlauf vor');
+    await expect(page.locator('#chat-log')).not.toContainText(/mystery_tool|start_run/);
+  });
+
+  test('Laufbereich: erscheint erst mit dem Vorschlag, ist unter 900 px über dem Gespräch', async ({ page }) => {
+    await page.setViewportSize({ width: 1300, height: 900 });
+    await page.goto(`${base}/#/assistent`);
+    await page.locator('.chat-suggest').nth(2).click();
+    const side = page.locator('#chat-side');
+    await expect(side).toBeVisible();
+    const wide = { chat: await page.locator('.chat-card').boundingBox(), side: await side.boundingBox() };
+    expect(wide.side!.x).toBeGreaterThan(wide.chat!.x + wide.chat!.width - 1);
+    await page.setViewportSize({ width: 700, height: 900 });
+    const narrow = { chat: await page.locator('.chat-card').boundingBox(), side: await side.boundingBox() };
+    expect(narrow.side!.y).toBeLessThan(narrow.chat!.y);
   });
 
   /** Startet über den Vorschlag „Smoketest auf DEV“ und wartet auf den verbundenen Strom. */
@@ -324,7 +402,7 @@ test.describe('Cockpit: Reiter Assistent', { tag: '@unit', annotation: { type: '
     await expect(page.locator('.chat-run-eval')).toHaveCount(0);
   });
 
-  test('Direktlinks: Laufkarte öffnet Ergebnisse und Analyse dieses Laufs im neuen Tab, Bildvergleich je fehlgeschlagenem Test', async ({ page }) => {
+  test('Direktlinks: Laufkarte öffnet Ergebnisse und Analyse dieses Laufs im selben Tab, Bildvergleich je fehlgeschlagenem Test im eigenen Fenster', async ({ page }) => {
     await startViaProposal(page);
     pushLog(`${LOG_START}  ✘ 2.0s\n\n✘ Lauf failed nach 3.0s\n`);
     endRun('failed');
@@ -332,13 +410,57 @@ test.describe('Cockpit: Reiter Assistent', { tag: '@unit', annotation: { type: '
     await expect(card.locator('.chat-run-status')).toHaveText('fehlgeschlagen');
     const results = card.getByRole('link', { name: 'Ergebnisse dieses Laufs' });
     await expect(results).toHaveAttribute('href', `#/ergebnisse/lauf/${RUN_ID}`);
-    await expect(results).toHaveAttribute('target', '_blank');
+    await expect(results).not.toHaveAttribute('target', /.+/);
     await expect(card.getByRole('link', { name: 'Fehleranalyse mit Bildvergleich' })).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN_ID}`);
     await card.locator('summary').click();
     const cmp = card.locator('.chat-run-list').getByRole('link', { name: 'Bildvergleich' });
     await expect(cmp).toHaveCount(1);
+    await expect(cmp).toHaveAttribute('target', '_blank'); // eigenes Fenster ohne Kopfleiste
     await expect(cmp).toHaveAttribute('href', `#/ergebnisse/vergleich/${RUN_ID}?item=${encodeURIComponent('smoke.spec.ts|Tools lädt|smoke|')}`);
     await expect(page).toHaveURL(/#\/assistent$/);
+  });
+
+  test('Fehlgeschlagene Tests: Kurzübersicht auf der Laufkarte mit Art, Pixeln und Meldung, ohne die Fehleranalyse zu öffnen', async ({ page }) => {
+    await startViaProposal(page);
+    pushLog(`${LOG_START}  ✘ 2.0s\n\n✘ Lauf failed nach 3.0s\n`);
+    const fails = page.locator('#chat-side .chat-fails');
+    await expect(fails).toHaveCount(0); // erst nach dem Ende
+    endRun('failed');
+    await expect(fails.locator('.chat-fails-title')).toHaveText('Fehlgeschlagene Tests (2)');
+    const rows = fails.locator('li');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText('Tools lädt');
+    await expect(rows.nth(0)).toContainText('Layout-Abweichung · 1.234 Pixel weichen ab');
+    await expect(rows.nth(0).getByRole('link', { name: 'Bildvergleich' })).toHaveAttribute('target', '_blank');
+    await expect(rows.nth(1)).toContainText('Sites lädt');
+    await expect(rows.nth(1)).toContainText('Funktionsfehler');
+    await expect(rows.nth(1)).toContainText('Timeout 5000ms exceeded.');
+    await expect(rows.nth(1)).not.toContainText('zweite Zeile');
+    await expect(page).toHaveURL(/#\/assistent$/);
+    // Die Übersicht bleibt nach dem Neuladen (aus dem Speicher des Tabs).
+    await page.reload();
+    await expect(page.locator('#chat-side .chat-fails li')).toHaveCount(2);
+  });
+
+  test('Fehleranalyse aus dem Testlotsen öffnen und zurück: Gespräch und Lauf sind noch da, kein Startbild', async ({ page }) => {
+    await startViaProposal(page);
+    pushLog(`${LOG_START}  ✘ 2.0s\n\n✘ Lauf failed nach 3.0s\n`);
+    endRun('failed');
+    const card = page.locator('#chat-side .chat-run');
+    await expect(card.locator('.chat-run-status')).toHaveText('fehlgeschlagen');
+    // Gleicher Browser-Tab: Ein neuer Tab hätte einen leeren Speicher und zeigte das Startbild.
+    await card.getByRole('link', { name: 'Fehleranalyse mit Bildvergleich' }).click();
+    await expect(page).toHaveURL(new RegExp(`#/ergebnisse/analyse/${RUN_ID}$`));
+    await expect(page.locator('#tab-assistent')).toBeHidden();
+    await page.getByRole('tab', { name: 'Testlotse' }).click();
+    await expect(page.locator('.chat-user')).toHaveCount(1);
+    await expect(page.locator('.chat-welcome')).toHaveCount(0);
+    await expect(card.locator('.chat-run-status')).toHaveText('fehlgeschlagen');
+    // Auch die Zurück-Taste des Browsers führt ins unveränderte Gespräch.
+    await card.getByRole('link', { name: 'Ergebnisse dieses Laufs' }).click();
+    await page.goBack();
+    await expect(page.locator('.chat-user')).toHaveCount(1);
+    await expect(page.locator('.chat-welcome')).toHaveCount(0);
   });
 
   test('Adresse #/ergebnisse/lauf/<id> zeigt genau diesen Lauf, unbekannter Lauf meldet sich', async ({ page }) => {
