@@ -3,7 +3,7 @@
 // oder direkt, wenn der Mensch ausdrücklich darum bittet (das entscheidet der Server). Der Reiter zeigt den Fortschritt,
 // lässt abbrechen und holt nach dem Ende automatisch eine Auswertung. Der Zustand übersteht ein Neuladen (sessionStorage).
 import { $, api, apiError, esc, icon, on, state, envLabel, toast } from './core.js';
-import { renderMarkdown, splitAgentOutput, stepTextKey, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, compareHash, compareKeysFromAnalysis, failuresFromAnalysis } from './logic.js';
+import { renderMarkdown, splitAgentOutput, stepTextKey, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, compareHash, compareKeysFromAnalysis, failuresFromAnalysis, affectedTests, affectedTestsHtml, linkTestNames } from './logic.js';
 import { t, getLang, locale } from './i18n.js';
 import { startRunRequest, attachRun, cancelRun } from './results.js';
 
@@ -20,6 +20,8 @@ const chat = {
   messages: [],
   /** Läufe aus diesem Gespräch: { status, elapsed, evaluation: none|queued|sending|sent|failed, progress, listOpen, cancelling } */
   runs: {},
+  /** Fehlgeschlagene Tests je ausgewertetem Lauf (aus der regelbasierten Analyse), für Links und die Liste „Betroffene Tests“. */
+  tests: {},
   controller: null,
   /** Wiederherstellen nach dem Neuladen ist abgeschlossen (erst dann Auswertungen schicken). */
   ready: false,
@@ -32,7 +34,7 @@ const storedEngine = () => { try { return localStorage.getItem(ENGINE_KEY) || ''
 function save() {
   try {
     sessionStorage.setItem(STORE_KEY, JSON.stringify({
-      sessionId: chat.sessionId, engineId: chat.engineId, messages: chat.messages, runs: chat.runs,
+      sessionId: chat.sessionId, engineId: chat.engineId, messages: chat.messages, runs: chat.runs, tests: chat.tests,
     }));
   } catch { /* voll oder privater Modus */ }
 }
@@ -139,6 +141,35 @@ const tabLink = (hash, label, cls = 'link', newTab = false) => (newTab
   ? `<a class="${cls}" href="${esc(hash)}" target="_blank" rel="noopener">${esc(label)}${icon('external')}</a>`
   : `<a class="${cls}" href="${esc(hash)}">${esc(label)}</a>`);
 
+/** Läufe, deren Tests gerade geladen werden oder nicht geladen werden konnten (nicht gespeichert: nach F5 neuer Versuch). */
+const testLoads = new Set();
+
+/**
+ * Fehlgeschlagene Tests eines Laufs mit Linkzielen. Beim ersten Bedarf aus der regelbasierten Analyse geladen (einmal je Lauf),
+ * danach im Speicher des Tabs. Bis dahin leer: Die Antwort erscheint sofort, Links und Liste folgen.
+ */
+function testsOf(runId) {
+  if (Array.isArray(chat.tests[runId])) return chat.tests[runId];
+  if (!testLoads.has(runId)) {
+    testLoads.add(runId);
+    api(`/api/run/${runId}/analysis`).then((r) => {
+      if (!r.ok) return;
+      chat.tests[runId] = affectedTests(r.data, runId);
+      save();
+      renderLog();
+    }).catch(() => {});
+  }
+  return [];
+}
+
+/** Liste „Betroffene Tests“ unter einer Auswertung (höchstens 10, der Rest über die Fehleranalyse). */
+function affectedHtml(runId) {
+  return affectedTestsHtml(testsOf(runId), {
+    title: t('tests.affected', { n: '{n}' }), compare: t('chat.run.compare'), more: t('tests.more', { n: '{n}' }),
+    moreHref: analysisHash(runId), className: (id) => t(`analysis.class.${id}.name`),
+  }, { max: 10, lang: getLang() });
+}
+
 function itemsHtml(pr, run, runId) {
   return pr.items.filter((x) => x.status !== 'running').map((x) => {
     const key = x.status === 'failed' && run?.compare?.[x.title];
@@ -178,7 +209,7 @@ function runParts(p, run, pr) {
 }
 
 /** Phase einer Karte: Ändert sie sich, wird die Karte ganz neu gezeichnet (sonst nur ihre Teile). */
-const phaseOf = (run) => `${run.status}${run.cancelling ? '-c' : ''}-${run.evaluation}${run.savedEval ? '-s' : ''}${run.failures ? '-f' : ''}`;
+const phaseOf = (run) => `${run.status}${run.cancelling ? '-c' : ''}-${run.evaluation}${run.savedEval ? '-s' : ''}${run.deepSaved ? 'd' : ''}${run.failures ? '-f' : ''}${chat.busy ? '-b' : ''}`;
 
 const FAILS_SHOWN = 5;
 
@@ -229,8 +260,10 @@ function runCard(p) {
     const links = [tabLink(runHash(p.runId), t('chat.run.openResults'))];
     if (pr.failed) links.push(tabLink(analysisHash(p.runId), t('chat.run.openAnalysis')));
     else if (run.savedEval) links.push(tabLink(analysisHash(p.runId), t('chat.run.openSaved')));
-    const saved = run.savedEval ? `<p class="hint chat-run-saved">${icon('check')}<span>${esc(t('chat.run.saved'))}</span></p>` : '';
-    footer = `${box}${saved}<p class="chat-run-links">${links.join('')}</p>`;
+    const saved = run.savedEval ? `<p class="hint chat-run-saved">${icon('check')}<span>${esc(t(run.deepSaved ? 'chat.run.savedDeep' : 'chat.run.saved'))}</span></p>` : '';
+    // Intensiv-Analyse: nur bei Fehlern, nicht während einer laufenden Auswertung.
+    const deep = pr.failed && !evaluating ? `<div class="tool-actions">${deepButton(p.runId)}</div>` : '';
+    footer = `${box}${saved}<p class="chat-run-links">${links.join('')}</p>${deep}`;
   }
   return `<div class="chat-run card" data-run-card="${esc(p.id)}" data-phase="${esc(phaseOf(run))}">
     <p class="chat-run-title">${icon('play')}<strong>${esc(t('chat.run.title', { env: envName(p.environment) }))}</strong>
@@ -273,22 +306,33 @@ const envShortLabel = (label) => String(label).split(' (')[0];
 function savedHtml(m) {
   let html = '';
   if (m.savedTo) {
-    html += `<p class="hint chat-saved">${icon('check')}<span>${esc(t('chat.saved.to', { run: runText(m.savedTo) || m.savedTo.runId.slice(0, 8) }))}</span>`
-      + ` ${tabLink(analysisHash(m.savedTo.runId), t('chat.saved.open'))}</p>`;
+    // Nach einer Intensiv-Analyse wird kein weiterer Intensiv-Knopf angeboten; bei einem Lauf ohne Fehler gibt es nichts zu vertiefen.
+    const deep = !m.deep && m.savedTo.failed !== 0 ? ` ${deepButton(m.savedTo.runId)}` : '';
+    html += `<p class="hint chat-saved">${icon('check')}<span>${esc(t(m.deep ? 'chat.saved.toDeep' : 'chat.saved.to', { run: runText(m.savedTo) || m.savedTo.runId.slice(0, 8) }))}</span>`
+      + ` ${tabLink(analysisHash(m.savedTo.runId), t('chat.saved.open'))}${deep}</p>`;
   } else if (m.notSaved === 'multiple') {
     html += `<p class="hint chat-saved">${icon('info')}<span>${esc(t('chat.saved.multiple'))}</span></p>`;
   }
   for (const ref of m.savedRefs || []) {
+    const label = t('chat.saved.ref', { when: when(ref.entry.createdAt), service: ref.entry.service || '', run: runText(ref) });
     html += `<details class="chat-saved-ref card">
-      <summary>${icon('history')}<span>${esc(t('chat.saved.ref', { when: when(ref.entry.createdAt), service: ref.entry.service || '', run: runText(ref) }))}</span></summary>
-      <div class="md">${renderMarkdown(ref.entry.text || '')}</div>
+      <summary>${icon('history')}<span>${esc(label)}${ref.entry.mode === 'intensive' ? ` · ${esc(t('chat.saved.deep'))}` : ''}</span></summary>
+      <div class="md">${linkTestNames(renderMarkdown(ref.entry.text || ''), testsOf(ref.runId))}</div>
+      ${affectedHtml(ref.runId)}
       <div class="tool-actions">
         <button type="button" class="btn" data-reeval="${esc(ref.runId)}"${chat.busy ? ' disabled' : ''}>${esc(t('chat.saved.reeval'))}</button>
+        ${ref.failed === 0 ? '' : deepButton(ref.runId)}
         ${tabLink(analysisHash(ref.runId), t('chat.saved.open'))}
       </div>
     </details>`;
   }
   return html;
+}
+
+/** Knopf „Intensiv analysieren“: öffnet den Dialog (Dauer, Datenabfluss, Screenshots). Gesperrt, solange der Testlotse arbeitet oder ein Lauf läuft. */
+function deepButton(runId) {
+  const lock = chat.busy || runningChatRun();
+  return `<button type="button" class="btn chat-deep-btn" data-deep="${esc(runId)}"${lock ? ' disabled' : ''}>${icon('search')}${esc(t('chat.deep.button'))}</button>`;
 }
 
 const SUGGESTIONS = ['chat.suggest.last', 'chat.suggest.flaky', 'chat.suggest.smoke'];
@@ -318,8 +362,11 @@ function renderLog() {
       return `<div class="chat-msg chat-user"><p class="chat-who">${esc(t('chat.you'))}</p><div class="chat-bubble">${esc(m.text)}</div></div>`;
     }
     const { answer, tools } = splitAgentOutput(`${m.toolText || ''}${m.text}`);
-    const waiting = m.auto ? t('chat.run.evaluating') : t('chat.thinking');
-    const body = answer ? `<div class="md">${renderMarkdown(answer)}</div>`
+    const waiting = m.deep ? t('chat.deep.working') : m.auto ? t('chat.run.evaluating') : t('chat.thinking');
+    // Antwort zu genau einem Lauf: Testnamen verlinken, darunter die Liste der betroffenen Tests.
+    const runOf = !m.pending && m.savedTo?.runId;
+    const tests = runOf ? testsOf(runOf) : [];
+    const body = answer ? `<div class="md">${linkTestNames(renderMarkdown(answer), tests)}</div>${runOf ? affectedHtml(runOf) : ''}`
       : m.pending ? `<p class="chat-waiting"><span class="spinner" aria-hidden="true"></span><span>${esc(waiting)}</span></p>` : '';
     return `<div class="chat-msg chat-agent"><p class="chat-who">${esc(t('chat.agent'))}</p><div class="chat-bubble">
       ${stepsHtml(tools, m, i)}
@@ -389,12 +436,13 @@ function mergeProposal(reply, p) {
  * Schickt eine Nachricht. `kind: 'auto'` = Auswertung nach einem Lauf (ohne Sprechblase des Menschen); der Server
  * startet in solchen Zügen nie einen Lauf.
  */
-async function send(text, { kind = 'human', runId = null } = {}) {
+async function send(text, { kind = 'human', runId = null, mode = 'normal', images = false } = {}) {
   const message = text.trim();
   if (!message || chat.busy) return;
+  const deep = mode === 'intensive';
   chat.busy = true;
   if (kind === 'human') chat.messages.push({ role: 'user', text: message });
-  const reply = { role: 'agent', text: '', toolText: '', pending: true, proposals: [], auto: kind === 'auto' };
+  const reply = { role: 'agent', text: '', toolText: '', pending: true, proposals: [], auto: kind === 'auto', ...(deep ? { deep: true } : {}) };
   chat.messages.push(reply);
   renderAll();
   chat.controller = new AbortController();
@@ -402,7 +450,10 @@ async function send(text, { kind = 'human', runId = null } = {}) {
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId: chat.sessionId, engine: chat.engineId, message, lang: getLang(), kind, ...(runId ? { runId } : {}) }),
+      body: JSON.stringify({
+        sessionId: chat.sessionId, engine: chat.engineId, message, lang: getLang(), kind, ...(runId ? { runId } : {}),
+        ...(deep ? { mode, images: images === true } : {}),
+      }),
       signal: chat.controller.signal,
     });
     if (!res.ok || !res.body) {
@@ -426,12 +477,16 @@ async function send(text, { kind = 'human', runId = null } = {}) {
           else if (ev.type === 'proposal' && ev.proposal) mergeProposal(reply, ev.proposal);
           else if (ev.type === 'done') {
             (ev.proposals || []).forEach((p) => mergeProposal(reply, p));
-            if (ev.savedId && runId && chat.runs[runId]) chat.runs[runId].savedEval = true;
+            if (ev.savedId && runId && chat.runs[runId]) { chat.runs[runId].savedEval = true; if (deep) chat.runs[runId].deepSaved = true; }
             if (ev.savedTo) reply.savedTo = ev.savedTo;
             if (ev.savedRefs) reply.savedRefs = ev.savedRefs;
             if (ev.notSaved) reply.notSaved = ev.notSaved;
             // Laufkarte im Gespräch: Hinweis „gespeichert“ auch, wenn die Antwort eine eigene Frage war.
-            if (ev.savedTo && chat.runs[ev.savedTo.runId]) { chat.runs[ev.savedTo.runId].savedEval = true; patchRun(ev.savedTo.runId); }
+            if (ev.savedTo && chat.runs[ev.savedTo.runId]) {
+              chat.runs[ev.savedTo.runId].savedEval = true;
+              if (deep) chat.runs[ev.savedTo.runId].deepSaved = true;
+              patchRun(ev.savedTo.runId);
+            }
           }
           else if (ev.type === 'error') {
             reply.error = apiError(ev, t('chat.error.generic'));
@@ -447,11 +502,40 @@ async function send(text, { kind = 'human', runId = null } = {}) {
     reply.pending = false;
     chat.busy = false;
     chat.controller = null;
-    if (runId && chat.runs[runId]) chat.runs[runId].evaluation = reply.error ? 'failed' : 'sent';
+    // Die Intensiv-Analyse ist eine zusätzliche Auswertung: Ein Fehler dort setzt die erste Auswertung nicht zurück.
+    if (runId && chat.runs[runId] && !deep) chat.runs[runId].evaluation = reply.error ? 'failed' : 'sent';
     renderAll();
     if (kind === 'human') $('#chat-input').focus();
     pump();
   }
+}
+
+// --- Intensiv-Analyse -----------------------------------------------------------------------------------------
+
+/** Notiz im Verlauf, dann ein Zug `auto` mit `mode: 'intensive'`. Die Regeln der Analyse hängt der Server an, nicht der Browser. */
+function startDeep(runId, images) {
+  if (chat.busy) return;
+  chat.messages.push({ role: 'note', key: 'chat.deep.note', params: {} });
+  send(t('chat.deep.prompt', { id: runId }), { kind: 'auto', runId, mode: 'intensive', images });
+}
+
+/**
+ * Dialog vor der Intensiv-Analyse: Dauer und Datenabfluss stehen dort, Screenshots nur per Haken (Standard aus) und nur,
+ * wenn das KI-Programm Bilder unterstützt. Abbrechen oder Esc schickt nichts.
+ */
+function askDeep(runId) {
+  const dlg = $('#chat-deep-dialog');
+  const current = chat.engines.find((e) => e.id === chat.engineId);
+  const engine = current?.label || '';
+  const supported = current?.images === true;
+  const box = $('#chat-deep-images');
+  box.checked = false;
+  box.disabled = !supported;
+  $('#chat-deep-data').textContent = t('chat.deep.data', { engine });
+  $('#chat-deep-images-hint').textContent = supported ? t('chat.deep.images.hint', { engine }) : t('chat.deep.images.unsupported');
+  dlg.returnValue = 'cancel';
+  dlg.addEventListener('close', () => { if (dlg.returnValue === 'ok') startDeep(runId, supported && box.checked); }, { once: true });
+  dlg.showModal();
 }
 
 // --- Läufe ---------------------------------------------------------------------------------------------------
@@ -522,6 +606,7 @@ async function restore() {
     chat.sessionId = saved.sessionId || null;
     chat.messages = Array.isArray(saved.messages) ? saved.messages : [];
     chat.runs = saved.runs && typeof saved.runs === 'object' ? saved.runs : {};
+    chat.tests = saved.tests && typeof saved.tests === 'object' ? saved.tests : {};
     if (saved.engineId) chat.engineId = saved.engineId;
     for (const m of chat.messages) {
       if (m.pending) { m.pending = false; m.error = t('chat.reloaded'); }
@@ -612,6 +697,8 @@ export function init() {
   root.addEventListener('click', (e) => {
     const suggest = e.target.closest('[data-suggest]');
     if (suggest) { send(t(suggest.dataset.suggest)); return; }
+    const deep = e.target.closest('[data-deep]');
+    if (deep) { if (!chat.busy) askDeep(deep.dataset.deep); return; }
     const start = e.target.closest('[data-start]');
     if (start) { startProposal(start.dataset.start); return; }
     const reeval = e.target.closest('[data-reeval]');

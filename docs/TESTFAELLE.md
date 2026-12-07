@@ -45,7 +45,7 @@ Bereich 5 bündelt nur die Prüfungen bekannter Einzelrisiken.
 ## Gesamtübersicht (Stand 02.12.2026)
 
 139 AEM-Testfälle inklusive Login (LOGIN-1), dazu 43 Capture-Läufe (COMP-CAP)
-und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 409 Unit-Tests. Zusätzlich laufen Smoketest und
+und 9 Referenz-Erfassungen (REF-CAP, nur auf Anforderung) und 435 Unit-Tests. Zusätzlich laufen Smoketest und
 Bildvergleiche in Firefox (FF-1, FF-2). „Verifiziert" nennt die Umgebungen mit
 grünem Lauf.
 
@@ -1187,10 +1187,10 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
   gegen das laufende Cockpit, ohne Änderung an Läufen.
 - **Erwartet**: alle Fälle grün.
 
-### UNIT-ASSISTENT — Reiter „Testlotse“ (`tests/unit/agent-chat.spec.ts`, `tests/unit/cockpit-chat-ui.spec.ts`, ab 04.12.2026)
+### UNIT-ASSISTENT — Reiter „Testlotse“ (`tests/unit/agent-chat.spec.ts`, `tests/unit/cockpit-chat-ui.spec.ts`, `tests/unit/analysis-evidence.spec.ts`, ab 04.12.2026)
 - **Zweck**: sichert den Chat-Reiter des Cockpits ab: Motoren, Gespräche, Vorschläge, Läufe im Reiter und Oberfläche. Ohne AEM
   und ohne echten Agenten (ein Node-Skript ersetzt das Programm, ein Mock-Server mit steuerbarem Live-Strom das Cockpit).
-- **Fälle** (50):
+- **Fälle** (71):
   - **Motoren**: Kiro CLI mit eigenem Agentenprofil, nur MCP-Werkzeuge, kein `--trust-all-tools`, `--resume` ab der zweiten
     Nachricht; Claude Code als ungeprüft markiert, Shell und Dateien gesperrt; Systemanweisung verbietet Baselines und
     unbestätigte Starts, verlangt Rückfrage bei fehlenden Angaben, Erklärung übersprungener Tests und den Abbruch-Hinweis.
@@ -1213,6 +1213,37 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
     stört nicht), `get_saved_analysis` mit `brief` liefert nur die neueste gekürzt, `latest` überspringt laufende Läufe;
     Systemanweisung verlangt erst die Prüfung, dann den Verweis. Oberfläche: „Am Lauf gespeichert“ mit Link, gespeicherte
     Auswertung zum Aufklappen, „Erneut auswerten“ schickt eine neue Auswertung mit Lauf-ID, Hinweis bei mehreren Läufen.
+  - **Intensiv-Analyse** (ab 07.12.2026):
+    - Belege (`testHistory`, `buildEvidence`): Verlauf neu rot, immer rot, wiederkehrend, instabil, ohne frühere Läufe; übersprungene
+      Läufe zählen nicht; bis 40 Tests, Meldung bis 4000 Zeichen ohne Farbcodes, bis 30 Bildabrufe, keine Anhangspfade. Werkzeug
+      `get_run_evidence` nur lesend, meldet den gelesenen Lauf, lehnt ungültige Lauf-IDs und unbekannte Felder ab.
+    - Zug (`parseTurn`): nur als `auto`-Zug mit gültiger Lauf-ID, sonst `chat.deepInvalid`; Bilder nur bei echtem `true`;
+      `decideStart` startet nie. Zeitlimit 600 s, sonst 240 s.
+    - Anweisung (`intensivePrompt`): Schritte mit `get_run_evidence`, keine Läufe, Belegmarken und Sicherheitsstufen je Sprache,
+      Gliederung mit „Nicht prüfbar“, ohne Bilder kein Raten; mit Bildern genau die Dateiliste, nur Lesen; Testnamen maskiert.
+    - Screenshots: Bildunterstützung nur Kiro CLI; Profil mit Lese-Werkzeug nur bei Leserechten (`evidence/` erlaubt, `.kiro/` und
+      `*.json` gesperrt, auch der aufgelöste Pfad); `addEvidence` schreibt nur sichere Namen, `clearEvidence` nimmt Bilder und
+      Leserechte zurück; Motor ohne Bildunterstützung schreibt nichts.
+    - Oberfläche: Knopf auf der Laufkarte, unter der Erstauswertung und bei der gespeicherten Auswertung (nicht bei einem Lauf ohne
+      Fehler, nicht nach einer Intensiv-Analyse); Dialog mit Dauer und Datenabfluss, Abbrechen und Esc senden nichts; Haken
+      „Screenshots mitsenden“ Standard aus, je Start neu, gesperrt ohne Bildunterstützung; Anfrage mit `mode`, `runId`, `images`;
+      Notiz und Wartetext, Knöpfe währenddessen gesperrt; Etikett „Intensiv“; ein Fehler setzt die Erstauswertung nicht zurück.
+    - Kennzeichnung (`cockpit-analysis-store.spec.ts`, `cockpit-analysis-ui.spec.ts`): Markierung bleibt gespeichert, `meta.json`
+      zählt Intensiv-Analysen getrennt; Historie zeigt die Chips „KI-Auswertung“ und „Intensiv-Analyse“ ohne Zahl, den zweiten
+      mit Kostenhinweis nur bei Läufen mit einer; ein Klick öffnet die Fehleranalyse und klappt genau die neueste Auswertung der Art
+      auf (Fokus darauf); Fehleranalyse markiert den Eintrag „Intensiv“; Markdown-Bericht nennt sie in DE und EN.
+  - **Betroffene Tests** (Testlotse, Fehleranalyse, Bericht): `affectedTests` (ein Eintrag je Test, Bildvergleich nur mit Baseline
+    und Aufnahme), `linkTestNames` (wörtlich und mit „…“, längere Namen zuerst, nur ganze Wörter, nicht in Code, kein HTML aus
+    Testnamen), `affectedTestsHtml` (Zahl, Art, Bildvergleich, „… und n weitere“, englische Namen); Testlotse: Liste unter der
+    Erstauswertung auch ohne genannte Namen, Namen in der Intensiv-Analyse verlinkt, Klick klappt den Test in der Fehleranalyse auf
+    (Fokus), zurück ist das Gespräch unverändert; Fehleranalyse: Link im gespeicherten Text, Liste unter jeder Auswertung, Klick klappt
+    den Test auf; Bericht: Links auf die Cockpit-Adresse, Liste mit Bildvergleich und Hinweis, ohne Adresse weder Links noch Liste.
+    Von Hand am DEV-Lauf `d321e244…`: Bericht mit 9 Links, gespeicherte Intensiv-Analyse mit 2 verlinkten Namen und Liste mit 7 Tests.
+  - **Von Hand geprüft (Intensiv-Analyse, 07.12.2026, Kiro CLI 3.8.2):** Profil aus `chat.ts` im echten Temp-Ordner: Bild unter
+    `evidence/` gelesen (Farben richtig), `.kiro/settings/mcp.json` und `/etc/hosts` abgelehnt, kein Shell- und kein Schreib-Werkzeug.
+    Testinstanz auf Port 4399 gegen den DEV-Lauf `d321e244…` (7 Fehler) mit Screenshots: 28 s, 6 Bilder gelesen, Befunde mit Belegen
+    (Wall-Dienst HTTP 500, Kurssuche 5 von 10 Spitzentreffern, Xing-Symbol im Fußbereich fehlt, drei Baselines fehlen), gespeichert
+    mit `mode: 'intensive'`; Bilder danach gelöscht, Profil zurückgesetzt. Kein Lauf gegen AEM gestartet.
   - **Fehlgeschlagene Tests auf der Laufkarte**: erst nach dem Ende des Laufs; Kasten mit Zahl, je Test Titel, Art des Fehlers,
     Pixelzahl (Bildvergleich) bzw. erste Meldungszeile (gekürzt) und Link „Bildvergleich“ im eigenen Fenster; höchstens 5 Zeilen,
     der Rest als Hinweis; bleibt nach dem Neuladen; `failuresFromAnalysis` (ein Eintrag je Test, Meldung gekürzt, begrenzt).

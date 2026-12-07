@@ -5,7 +5,7 @@ import {
 import { t, tn, hasKey, locale } from './i18n.js';
 
 import {
-  fmtSize, groupRunsByMonthDay, runAreaLabel, runHeadline, runSelectionLabel, runSettingsLabel, rerunPlan,
+  analysisHash, fmtSize, groupRunsByMonthDay, runAreaLabel, runHeadline, runSelectionLabel, runSettingsLabel, rerunPlan,
 } from './logic.js';
 import { showRun, startRunRequest, rerunHintText } from './results.js';
 import { fileToGroupMap } from './testrun.js';
@@ -104,6 +104,20 @@ function syncGroups() {
 
 const RUN_ICON = { passed: 'check', failed: 'x', cancelled: 'skip', running: 'activity' };
 
+/**
+ * Chips „KI-Auswertung“ und „Intensiv-Analyse“ (ohne Zähler): Links in die Fehleranalyse des Laufs, die die neueste Auswertung
+ * der jeweiligen Art aufklappt. Die Intensiv-Analyse ist eigens hervorgehoben, weil sie deutlich mehr kostet.
+ */
+function aiChips(run) {
+  const a = run.analysis;
+  if (!a?.ai) return '';
+  const deep = a.intensive || 0;
+  const chip = (focus, cls, label, title, ico = '') =>
+    ` <a class="run-chip ${cls}" href="${esc(analysisHash(run.id, focus))}" title="${esc(title)}">${ico}${esc(label)}</a>`;
+  return (a.ai > deep ? ` ·${chip('ai', 'run-ai', t('history.ai'), t('history.ai.title'))}` : ' ·')
+    + (deep ? chip('intensive', 'run-deep', t('history.deep'), t('history.deep.title'), icon('search')) : '');
+}
+
 function renderRun(run) {
   const li = document.createElement('li');
   li.className = 'run-entry';
@@ -127,11 +141,13 @@ function renderRun(run) {
     `<span class="run-ico ${kind}" title="${esc(flaky ? t('history.flakyTitle') : statusText(run.status))}">${icon(flaky ? 'alert' : RUN_ICON[run.status] || 'skip')}</span>` +
     `<span class="run-sel" title="${esc(`${sel} · ${files}`)}"><span class="run-time">${esc(time)}</span> · ${esc(sel)}</span>` +
     `<a class="run-link" href="/report/${esc(run.id)}/" target="_blank" rel="noopener" aria-label="${esc(t('history.report.aria'))}">${esc(t('history.report'))}</a>` +
-    `<span class="run-sub"><span class="run-head ${headKind}">${esc(headline)}</span> · ${esc(env)}${settings ? ' · ' + esc(settings) : ''} · ${fmtSize(run.sizeBytes).replace(' ', '\u00a0')}${run.analysis?.ai ? ` · <span class="run-ai" title="${esc(`${run.analysis.service} · ${run.analysis.model}`)}">${esc(tn('history.aiAnalysis', run.analysis.ai))}</span>` : ''}</span>`;
+    `<span class="run-sub"><span class="run-head ${headKind}">${esc(headline)}</span> · ${esc(env)}${settings ? ' · ' + esc(settings) : ''} · ${fmtSize(run.sizeBytes).replace(' ', '\u00a0')}${aiChips(run)}</span>`;
 
   $('.run-cb', li).addEventListener('click', (e) => e.stopPropagation());
   $('.run-cb', li).addEventListener('change', () => { syncGroups(); updateActions(); });
   $('.run-link', li).addEventListener('click', (e) => e.stopPropagation());
+  // Chips führen in die Fehleranalyse dieses Laufs, nicht in die Ergebnisansicht (Klick auf die Zeile).
+  $$('.run-chip', li).forEach((a) => a.addEventListener('click', (e) => e.stopPropagation()));
   li.addEventListener('click', () => {
     shownRunId = run.id;
     $$('.run-entry.selected').forEach((el) => el.classList.remove('selected'));

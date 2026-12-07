@@ -521,6 +521,15 @@ textarea { resize: vertical; font-family: var(--mono); font-size: var(--fs-sm); 
 #ana-saved-list { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 .ai-entry .st-ico { background: var(--accent-soft); color: var(--accent-ink); }
 .run-ai { color: var(--accent-ink); font-weight: 600; }
+/* Chips in der Historie sind Links in die Fehleranalyse. */
+a.run-chip { text-decoration: none; }
+a.run-chip.run-ai { text-decoration: underline; text-underline-offset: 2px; }
+a.run-chip:hover { filter: brightness(0.95); text-decoration: underline; }
+a.run-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 999px; }
+/* Intensiv-Analyse: eine Stufe über der normalen KI-Auswertung (kostet mehr), daher als Etikett hervorgehoben. */
+.run-deep { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.run-deep .icon { width: 12px; height: 12px; }
+.trow-title .run-deep { align-self: flex-start; width: fit-content; }
 /* Markdown der KI-Antwort */
 .ai-answer { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--surface-sunken); border: 1px solid var(--border); overflow-wrap: anywhere; font: var(--fs)/1.6 var(--font); white-space: normal; }
 .md > :first-child { margin-top: 0; }
@@ -657,6 +666,18 @@ html.popup .cmp-scroll, html.popup .cmp-stage { max-height: calc(100vh - 260px);
 .chat-fails ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .chat-fails li { display: grid; gap: 2px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .chat-fail-name { font-weight: 600; }
+/* Liste „Betroffene Tests“ unter Auswertungen (Testlotse, Fehleranalyse) */
+.affected-tests { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3); border-left: 3px solid var(--fail); background: var(--surface-sunken); border-radius: var(--radius-sm); }
+.affected-tests p { margin: 0; }
+.affected-tests ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.affected-tests li { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.affected-tests li > .icon { color: var(--fail); flex: none; margin-top: 2px; }
+.affected-tests a[target="_blank"] { white-space: nowrap; }
+.affected-tests .link .icon { width: 13px; height: 13px; margin-left: 3px; vertical-align: -2px; }
+.chat-deep-btn .icon, .chat-saved .chat-deep-btn .icon { margin-right: var(--space-2); color: inherit; }
+#chat-deep-form { display: grid; gap: var(--space-3); }
+#chat-deep-form p, #chat-deep-form ul { margin: 0; }
+.chat-deep-facts { padding-left: var(--space-5); display: grid; gap: var(--space-1); font-size: var(--fs-sm); color: var(--text-muted); }
 .chat-run-note { display: flex; gap: var(--space-2); align-items: flex-start; }
 .chat-run-list summary { cursor: pointer; font-weight: 600; }
 .chat-run-list ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow-y: auto; }

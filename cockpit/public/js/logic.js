@@ -379,10 +379,14 @@ export function contrastRatio(hexA, hexB) {
 
 // --- Fehleranalyse -------------------------------------------------------------
 /** Adresse der Analyse-Ansicht eines Laufs. */
-export const analysisHash = (runId) => `#/ergebnisse/analyse/${runId}`;
+export const analysisHash = (runId, focus = '') => `#/ergebnisse/analyse/${runId}${focus ? `?ai=${focus}` : ''}`;
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const ANALYSIS_HASH = new RegExp(`^#/ergebnisse/analyse/(${UUID})/?$`, 'i');
+/**
+ * Optional `?ai=ai|intensive`: springt zur neuesten KI-Auswertung bzw. Intensiv-Analyse (Chips in der Historie).
+ * Optional `?test=<Schlüssel>`: klappt diesen Test in der Fehleranalyse auf (Links aus Auswertungen).
+ */
+const ANALYSIS_HASH = new RegExp(`^#/ergebnisse/analyse/(${UUID})/?(?:\\?ai=(ai|intensive)|\\?test=([^?#]+))?$`, 'i');
 const COMPARE_HASH = new RegExp(`^#/ergebnisse/vergleich/(${UUID})\\?item=(.+)$`, 'i');
 
 /** Adresse eines bestimmten Laufs im Reiter „Ergebnisse“ (Link aus dem Assistenten). */
@@ -438,6 +442,116 @@ export function failuresFromAnalysis(analysis, max = 30) {
 export function analysisRunFromHash(hash) {
   const m = ANALYSIS_HASH.exec(hash || '');
   return m ? m[1].toLowerCase() : '';
+}
+
+/** Adresse eines Tests in der Fehleranalyse (`itemKey` = Schlüssel aus der Analyse). */
+export const analysisTestHash = (runId, itemKey) => `#/ergebnisse/analyse/${runId}?test=${encodeURIComponent(itemKey)}`;
+
+/** Schlüssel des Tests aus `…?test=<Schlüssel>`; leer, wenn keiner angegeben oder die Kodierung ungültig ist. */
+export function analysisTestFromHash(hash) {
+  const m = ANALYSIS_HASH.exec(hash || '');
+  if (!m?.[3]) return '';
+  try { return decodeURIComponent(m[3]); } catch { return ''; }
+}
+
+/**
+ * Fehlgeschlagene Tests eines Laufs mit Linkzielen (Testlotse, Fehleranalyse): jeder Test führt zu seiner Stelle in der
+ * Fehleranalyse (`href`), Bildtests mit Baseline und Aufnahme zusätzlich zum Bildvergleich (`compare`, eigenes Fenster).
+ * Ein Eintrag je Test (Wiederholungen zählen einmal). Die Ziele baut das Cockpit, nie die KI.
+ */
+export function affectedTests(analysis, runId) {
+  const seen = new Set();
+  const out = [];
+  for (const g of analysis?.groups || []) {
+    for (const i of g.items || []) {
+      if (!i.title || seen.has(i.title)) continue;
+      seen.add(i.title);
+      out.push({
+        title: i.title,
+        ...(i.titleEn ? { titleEn: i.titleEn } : {}),
+        classId: i.classId || g.classId || '',
+        href: analysisTestHash(runId, i.key || i.title),
+        ...(i.visual && i.attachments?.expected && i.attachments?.actual ? { compare: compareHash(runId, i.key) } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/** Muster für einen Namen als ganzes Wort (kein Buchstabe oder keine Ziffer direkt davor oder danach). */
+const wholeWord = (v) => new RegExp(`(?<![\\p{L}\\p{N}])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu');
+
+/** Schreibweisen eines Testnamens, wie eine KI ihn zitiert: wörtlich und mit deutschen bzw. typografischen Anführungszeichen. */
+function nameVariants(name) {
+  const s = String(name || '');
+  if (!s) return [];
+  const quoted = (open, close) => s.replace(/"([^"]*)"/g, `${open}$1${close}`);
+  return [...new Set([s, quoted('„', '“'), quoted('“', '”'), quoted('»', '«')])];
+}
+
+/**
+ * Verlinkt in der gerenderten KI-Antwort (HTML aus `renderMarkdown`, Text schon maskiert) die Namen der fehlgeschlagenen
+ * Tests: Bildtests zum Bildvergleich (eigenes Fenster), die übrigen zu ihrer Stelle in der Fehleranalyse. Längere Namen
+ * zuerst, jede Stelle nur einmal verlinkt. Ein abgewandelter Name bleibt Text (dafür gibt es die Liste darunter).
+ */
+export function linkTestNames(html, tests) {
+  let out = String(html || '');
+  const targets = [];
+  const variants = (tests || []).flatMap((x) => [x.title, x.titleEn].filter(Boolean).flatMap(nameVariants).map((v) => ({ v: esc(v), x })))
+    .filter((e) => e.v.length >= 4)
+    .sort((a, b) => b.v.length - a.v.length);
+  for (const { v, x } of variants) {
+    if (!out.includes(v)) continue;
+    const mark = `\u0001${targets.push({ v, x }) - 1}\u0001`;
+    const word = wholeWord(v);
+    // Nur Text zwischen Tags ersetzen: nie in Tags, in `code` oder schon gesetzten Platzhaltern, nur ganze Wörter.
+    let inCode = false;
+    out = out.split(/(<[^>]*>)/).map((part) => {
+      if (part.startsWith('<')) { if (/^<code\b/i.test(part)) inCode = true; else if (/^<\/code>/i.test(part)) inCode = false; return part; }
+      return inCode ? part : part.replace(word, mark);
+    }).join('');
+  }
+  return out.replace(/\u0001(\d+)\u0001/g, (_, n) => {
+    const { v, x } = targets[Number(n)];
+    return x.compare
+      ? `<a class="link test-link" href="${esc(x.compare)}" target="_blank" rel="noopener">${v}</a>`
+      : `<a class="link test-link" href="${esc(x.href)}">${v}</a>`;
+  });
+}
+
+const svgIcon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+/**
+ * Liste „Betroffene Tests“ unter einer Auswertung (unabhängig davon, wie die KI die Tests nennt). `labels`: title (mit {n}),
+ * compare, more (mit {n}), moreHref, className(classId). `lang`: Anzeige englischer Namen, sonst die deutschen (lang="de").
+ */
+export function affectedTestsHtml(tests, labels, { max = 10, lang = 'de' } = {}) {
+  const list = tests || [];
+  if (!list.length) return '';
+  const fill = (s, n) => String(s).replace('{n}', String(n));
+  const rows = list.slice(0, max).map((x) => {
+    const en = lang === 'en' && x.titleEn;
+    const name = `<a class="link" href="${esc(x.href)}"${en ? '' : ' lang="de"'}>${esc(en ? x.titleEn : x.title)}</a>`;
+    const kind = x.classId && labels.className ? `<span class="muted"> · ${esc(labels.className(x.classId))}</span>` : '';
+    const cmp = x.compare ? ` <a class="link" href="${esc(x.compare)}" target="_blank" rel="noopener">${esc(labels.compare)}${svgIcon('external')}</a>` : '';
+    return `<li>${svgIcon('x')}<span>${name}${kind}${cmp}</span></li>`;
+  }).join('');
+  const more = list.length > max
+    ? `<p class="hint">${labels.moreHref ? `<a class="link" href="${esc(labels.moreHref)}">${esc(fill(labels.more, list.length - max))}</a>` : esc(fill(labels.more, list.length - max))}</p>`
+    : '';
+  return `<div class="affected-tests"><p class="affected-title"><strong>${esc(fill(labels.title, list.length))}</strong></p><ul>${rows}</ul>${more}</div>`;
+}
+
+/** Ziel innerhalb der Analyse-Ansicht: `ai` (neueste KI-Auswertung), `intensive` (neueste Intensiv-Analyse) oder leer. */
+export function analysisFocusFromHash(hash) {
+  const m = ANALYSIS_HASH.exec(hash || '');
+  return m?.[2] ? m[2].toLowerCase() : '';
+}
+
+/** Gespeicherte Auswertung, zu der ein Chip springt: die neueste der jeweiligen Art (Liste ist neueste zuerst). */
+export function focusEntry(saved, focus) {
+  if (!focus) return undefined;
+  return (saved || []).find((e) => (focus === 'intensive' ? e.mode === 'intensive' : e.mode !== 'intensive'));
 }
 
 /** Adresse des einzelnen Bildvergleichs eines Tests (für ein eigenes Fenster). `itemKey` ist der Schlüssel aus der Analyse. */
@@ -712,7 +826,7 @@ export function splitAgentOutput(raw) {
 }
 
 const STEP_TOOLS = ['get_status', 'list_environments', 'list_tests', 'list_runs', 'get_run_report', 'get_run_analysis',
-  'get_saved_analysis', 'rerun_run', 'start_run', 'cancel_run'];
+  'get_run_evidence', 'get_saved_analysis', 'rerun_run', 'start_run', 'cancel_run'];
 
 /**
  * Textschlüssel des Klartexts für einen Werkzeugnamen („Arbeitsschritt“ in der Oberfläche). Toleriert Präfixe wie

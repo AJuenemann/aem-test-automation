@@ -356,6 +356,23 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
     }),
 
     defineTool({
+      name: 'get_run_evidence',
+      title: 'Belege zu einem Lauf',
+      description:
+        'Belege für eine gründliche Auswertung: alle fehlgeschlagenen Tests (bis 40) mit voller Meldung, Bildmessungen (Fläche, Lage), ' +
+        'allen fehlerhaften Bildabrufen und dem Verlauf desselben Tests in den letzten Läufen derselben Umgebung (neu rot, immer rot, ' +
+        'wiederkehrend, instabil, letzter grüner Lauf). Nutze es für Fragen wie "seit wann ist Test X rot?" und für die Intensiv-Analyse.',
+      write: false,
+      shape: { runId: runIdArg },
+      run: async ({ runId }) => {
+        const id = await resolveRunId(runId);
+        const evidence = await client.get(`/api/run/${id}/evidence`);
+        await reportRead({ kind: 'analysis', runId: id });
+        return evidence;
+      },
+    }),
+
+    defineTool({
       name: 'get_saved_analysis',
       title: 'Gespeicherte KI-Auswertungen',
       description:
@@ -374,7 +391,7 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
           runId: id,
           total: saved.length,
           entries: saved.slice(0, brief ? 1 : 3).map((s) => ({
-            createdAt: s.createdAt, lang: s.lang, service: s.service, model: s.model, failed: s.failed, groups: s.groups,
+            createdAt: s.createdAt, lang: s.lang, service: s.service, model: s.model, failed: s.failed, groups: s.groups, mode: s.mode,
             text: clip(s.text as string | undefined, brief ? 800 : 6000),
           })),
         };

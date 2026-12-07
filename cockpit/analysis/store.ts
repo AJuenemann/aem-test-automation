@@ -26,6 +26,8 @@ export interface SavedAi {
   groups: Record<string, number>;
   /** Antwort der KI (Markdown). */
   text: string;
+  /** Intensiv-Analyse des Testlotsen (ältere Einträge haben das Feld nicht). */
+  mode?: 'intensive';
 }
 
 export const SAVED_FILE = 'analysis-ai.json';
@@ -64,13 +66,16 @@ export async function appendSaved(runDir: string, entry: Omit<SavedAi, 'id'>): P
   return { entry: full, entries };
 }
 
+/** Zahl der Intensiv-Analysen (eigene Kennzeichnung in der Historie: sie kosten deutlich mehr). */
+export const countIntensive = (entries: SavedAi[]) => entries.filter((e) => e.mode === 'intensive').length;
+
 async function updateMeta(runDir: string, entries: SavedAi[]): Promise<void> {
   const file = path.join(runDir, 'meta.json');
   if (!existsSync(file)) return;
   try {
     const meta = JSON.parse(await fs.readFile(file, 'utf-8')) as Record<string, unknown>;
     const last = entries[0];
-    meta.analysis = last ? { ai: entries.length, lastAt: last.createdAt, service: last.service, model: last.model } : undefined;
+    meta.analysis = last ? { ai: entries.length, intensive: countIntensive(entries), lastAt: last.createdAt, service: last.service, model: last.model } : undefined;
     await writeAtomic(file, JSON.stringify(meta, null, 2));
   } catch { /* defekte meta.json: die Auswertung selbst ist trotzdem gespeichert */ }
 }

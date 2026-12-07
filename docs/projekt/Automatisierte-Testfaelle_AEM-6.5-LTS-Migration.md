@@ -1,10 +1,10 @@
-# Testübersicht: Migration der Fraunhofer-Website auf AEM 6.5 LTS
+# Automatisierte Testfälle: Migration der Fraunhofer-Website auf AEM 6.5 LTS
 
 |                          |                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------- |
 | **Projekt**              | Migration der Fraunhofer-Website auf AEM 6.5 LTS (Anforderung: FHGWCMS-2415 / FHGWCMS-2416) |
-| **Dokument**             | Testübersicht, Version 0.2: automatisierte Tests und ihr Stand                              |
-| **Stand**                | 04.12.2026                                                                                  |
+| **Dokument**             | Automatisierte Testfälle, Version 0.2: Testfälle und ihr Stand                              |
+| **Stand**                | 07.12.2026                                                                                  |
 | **Erstellt von**         | Andreas Jünemann (Testmanagement, eggs)                                                     |
 | **Zugehöriges Dokument** | Testplan                                                                                    |
 

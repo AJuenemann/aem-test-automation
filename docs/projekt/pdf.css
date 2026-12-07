@@ -1,0 +1,14 @@
+/* Layout der Projekt-PDFs (Testplan, Manuelle Testfälle, Testübersicht).
+   Aus dem verschickten Testplan v0.8 (02.12.2026) abgeleitet und gegen ihn geprüft:
+   Seitenumbrüche, Schriftgrößen und Positionen aller Texte waren identisch.
+   Nicht ändern, ohne die Prüfung in README.md zu wiederholen. */
+body{font-family:Helvetica,Arial,sans-serif;font-size:10pt;line-height:1.4;color:#222}
+h1{font-size:20pt}
+h2{font-size:15pt;border-bottom:1px solid #ccc;padding-bottom:3px;margin-top:22px}
+h3{font-size:12pt}
+table{border-collapse:collapse;width:100%;font-size:8.5pt}
+th,td{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top}
+th{background:#eee}
+tr{break-inside:avoid}
+hr{border:0;border-top:1px solid #ccc;margin:8px 0}
+code{font-family:Menlo,monospace;font-size:9pt;background:#f3f3f3;padding:0 2px}

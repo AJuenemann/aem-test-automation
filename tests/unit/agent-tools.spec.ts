@@ -65,7 +65,7 @@ test.describe('Agent: Werkzeugregister', { tag: '@unit' }, () => {
     const { client } = mockClient();
     const kit = createToolkit({ client });
     expect(kit.tools.map((t) => t.name).sort()).toEqual([
-      'get_run_analysis', 'get_run_report', 'get_saved_analysis', 'get_status', 'list_environments', 'list_runs', 'list_tests',
+      'get_run_analysis', 'get_run_evidence', 'get_run_report', 'get_saved_analysis', 'get_status', 'list_environments', 'list_runs', 'list_tests',
     ]);
     await expect(kit.call('start_run', { environment: 'dev', files: ['smoke.spec.ts'] })).rejects.toThrow(/nicht freigegeben/);
     expect(createToolkit({ client, writeEnabled: true }).tools.map((t) => t.name)).toEqual(expect.arrayContaining(['start_run', 'cancel_run']));

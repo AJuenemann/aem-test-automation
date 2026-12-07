@@ -509,6 +509,24 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+    <!-- Intensiv-Analyse des Testlotsen: Vorwarnung und Screenshots per Haken -->
+    <dialog id="chat-deep-dialog" aria-labelledby="chat-deep-title">
+      <form method="dialog" id="chat-deep-form">
+        <h3 id="chat-deep-title" data-i18n="chat.deep.title">Intensiv-Analyse</h3>
+        <p data-i18n="chat.deep.text">Der Testlotse sieht sich alle fehlgeschlagenen Tests genau an: volle Fehlermeldungen, Messwerte, fehlerhafte Bildabrufe und den Verlauf in früheren Läufen. Jede Aussage nennt ihren Beleg, und er sagt offen, was sich nicht prüfen lässt.</p>
+        <ul class="chat-deep-facts">
+          <li data-i18n="chat.deep.time">Das dauert einige Minuten und braucht deutlich mehr KI-Verbrauch als eine normale Antwort.</li>
+          <li id="chat-deep-data"></li>
+        </ul>
+        <label class="check"><input type="checkbox" id="chat-deep-images" /><span data-i18n="chat.deep.images">Screenshots mitsenden (Baseline, Aufnahme und Unterschiede der bis zu 5 stärksten Abweichungen)</span></label>
+        <p id="chat-deep-images-hint" class="hint"></p>
+        <div class="dialog-actions">
+          <button type="submit" value="cancel" class="btn" data-i18n="dialog.cancel">Abbrechen</button>
+          <button type="submit" value="ok" id="chat-deep-start" class="btn btn-primary" data-i18n="chat.deep.start">Intensiv analysieren</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- Allgemeiner Bestätigungsdialog -->
     <dialog id="confirm-dialog" aria-labelledby="confirm-title">
       <form method="dialog">
