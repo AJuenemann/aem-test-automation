@@ -90,6 +90,28 @@ Quellen sind die offiziellen Dokumentationen (abgerufen am 04.12.2026).
   erlaubten Lauf starten. Gesperrt bleiben in jedem Fall Baselines, Capture-Läufe, sichtbarer Browser und Löschen;
   Auswertungszüge starten nie.
 
+## Spike Intensiv-Analyse mit Screenshots (Kiro CLI 3.8.2, 07.12.2026)
+
+- Frage: Kann der Testlotse Screenshots lesen, ohne sonst Dateizugriff zu bekommen? Grundlage: Kiro-Doku zum Lese-Werkzeug
+  ([Built-in tools](https://kiro.dev/docs/reference/built-in-tools/)) und zum Profilformat
+  ([Configuration reference](https://kiro.dev/docs/custom-agents/configuration-reference/)); beide sinngemäß wiedergegeben.
+- Geprüft im Wegwerf-Ordner und mit dem Profil aus `chat.ts` im echten Temp-Ordner (`/var/folders/…`), synthetisches Testbild:
+  - Legacy-Profil mit `tools: [..., "read"]` und `toolsSettings.read.allowedPaths` auf **absolute** Pfade: PNG unter `evidence/`
+    gelesen, Farben richtig erkannt. Mit relativen Mustern (`./evidence/**`) fragte Kiro nach, im nicht interaktiven Modus also
+    abgelehnt. Unter macOS meldet Kiro den aufgelösten Pfad (`/private/...`), daher stehen beide Formen im Profil.
+  - `deniedPaths` sperrt `.kiro/` (Profil, MCP-Konfiguration mit Sitzungskennung) und `*.json`. Dateien außerhalb (`/etc/hosts`,
+    ein Testordner unter `/tmp`) lehnt Kiro ab („permission approval is not supported in non-interactive mode“).
+  - Kein Shell- und kein Schreib-Werkzeug (nicht in `tools`).
+  - Ein Profil nur im V3-Format (`permissions.rules`) lädt `chat --no-interactive` nicht („Mode 'cockpit' not found“). Das von
+    `kiro-cli agent upgrade` erzeugte universelle Format erlaubt zusätzlich den ganzen Ordner (`./**`): nicht verwendet.
+  - Sammelmuster wie `<ordner>/*.*` in `deniedPaths` sperren auch Dateien in Unterordnern, also auch `evidence/`: nicht verwendet.
+- **Restrisiko:** Dateien direkt im Gesprächsordner sind für Kiro standardmäßig lesbar (eine Testdatei `notes.txt` wurde gelesen).
+  Das Cockpit legt dort nur `.kiro/` und `evidence/` an. Die Systemanweisung verbietet zusätzlich jedes andere Lesen; das Modell
+  hielt sich daran.
+- Ende-zu-Ende über eine Testinstanz (Port 4399) gegen einen echten DEV-Lauf mit 7 Fehlern: 28 s, 6 Bilder gelesen, Befunde mit
+  „Gemessen/Zu sehen/Vermutung“ und Abschnitt „Nicht prüfbar“, gespeichert mit `mode: 'intensive'`; danach Bilder gelöscht und
+  Profil ohne Lese-Werkzeug. Nicht geprüft: Claude Code (keine Bildunterstützung), Läufe mit mehr als 5 Bildtests (Obergrenze greift).
+
 ## Sicherheit (Kurzfassung, Details im README)
 
 - Lesen ist frei. Schreiben (`start_run`, `cancel_run`) ist ohne `AEM_AGENT_WRITE=1` nicht einmal sichtbar.

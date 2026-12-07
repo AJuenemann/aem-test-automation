@@ -26,7 +26,14 @@ const run = (id: string, status: string, failed: number, startedAt: string) => (
   settings: { headed: false, slowMo: 0, repeatEach: 1, workers: 1, smokeGate: false, updateSnapshots: false },
   originalRequest: { tests: [{ file: 'smoke.spec.ts', line: 3, title: 'Login geht' }] },
 });
-const RUNS = [run(FAIL_ID, 'failed', 1, new Date().toISOString()), run(OK_ID, 'passed', 0, new Date(Date.now() - 60_000).toISOString())];
+const RUNS = [
+  { ...run(FAIL_ID, 'failed', 1, new Date().toISOString()), analysis: { ai: 3, intensive: 1, lastAt: '2026-12-07T10:00:00.000Z', service: 'Assistent (Kiro CLI)', model: '' } },
+  { ...run(OK_ID, 'passed', 0, new Date(Date.now() - 60_000).toISOString()), analysis: { ai: 1, intensive: 0, lastAt: '2026-12-07T09:00:00.000Z', service: 'Assistent (Kiro CLI)', model: '' } },
+];
+const SAVED_DEEP = [
+  { id: 'd1', createdAt: '2026-12-07T10:00:00.000Z', lang: 'de', provider: 'assistant', preset: 'assistant-kiro-cli', service: 'Assistent (Kiro CLI)', model: '', images: 6, failed: 1, groups: {}, text: '**Kurzfazit** tief. Der Test „kurssuche: treffer“ läuft in einen Timeout.', mode: 'intensive' },
+  { id: 'n1', createdAt: '2026-12-07T09:00:00.000Z', lang: 'de', provider: 'assistant', preset: 'assistant-kiro-cli', service: 'Assistent (Kiro CLI)', model: '', images: 0, failed: 1, groups: {}, text: 'normal' },
+];
 const report = (failed: number) => ({
   summary: { passed: 3 - failed, failed, skipped: 0, flaky: 0, total: 3, durationMs: 100 },
   rows: [{ level: 'smoke', title: 'x', file: 'smoke.spec.ts', line: 3, project: 'smoke', status: failed ? 'failed' : 'passed', durationMs: 10, attachments: [] }],
@@ -89,7 +96,7 @@ test.beforeAll(async () => {
       case '/api/baselines': return json({ environments: [], entries: [] });
       case `/api/run/${FAIL_ID}/report`: return json(report(1));
       case `/api/run/${OK_ID}/report`: return json(report(0));
-      case `/api/run/${FAIL_ID}/analysis/saved`:
+      case `/api/run/${FAIL_ID}/analysis/saved`: return json({ saved: SAVED_DEEP });
       case `/api/run/${OK_ID}/analysis/saved`:
       case `/api/run/${NOEXP_ID}/analysis/saved`:
       case `/api/run/${MISSING_ID}/analysis/saved`:
@@ -382,6 +389,56 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     await expect(cmp.locator('.cmp-actual')).toBeHidden();
     // Alle Bilder tragen eine Beschreibung mit dem Testnamen.
     await expect(cmp.locator('.cmp-expected')).toHaveAttribute('alt', /^Baseline zu „gerenderte seite/);
+  });
+
+  test('Historie: Chips „KI-Auswertung“ und „Intensiv-Analyse“ ohne Zähler, Klick öffnet genau diese Auswertung', async ({ page }) => {
+    await open(page, '#/ergebnisse');
+    const failRun = page.locator('.run-entry').first();
+    const ai = failRun.getByRole('link', { name: 'KI-Auswertung', exact: true });
+    const deep = failRun.getByRole('link', { name: 'Intensiv-Analyse' });
+    await expect(ai).toHaveAttribute('href', `#/ergebnisse/analyse/${FAIL_ID}?ai=ai`);
+    await expect(deep).toHaveAttribute('href', `#/ergebnisse/analyse/${FAIL_ID}?ai=intensive`);
+    await expect(deep).toHaveAttribute('title', /deutlich höherer KI-Verbrauch/);
+    await expect(failRun).not.toContainText(/\d+ KI-Auswertung|\d+ Intensiv/);
+    // Lauf ohne Intensiv-Analyse: nur der KI-Chip.
+    await expect(page.locator('.run-entry').nth(1).locator('.run-ai')).toHaveText('KI-Auswertung');
+    await expect(page.locator('.run-entry').nth(1).locator('.run-deep')).toHaveCount(0);
+
+    const entries = page.locator('#ana-saved .ai-entry');
+    await deep.click();
+    await expect(page).toHaveURL(new RegExp(`#/ergebnisse/analyse/${FAIL_ID}\\?ai=intensive$`));
+    await expect(page.locator('#res-analysis')).toBeVisible();
+    await expect(entries).toHaveCount(2);
+    await expect(entries.nth(0).locator('summary .run-deep')).toHaveText('Intensiv');
+    await expect(entries.nth(0).locator('summary')).toContainText('6 Bilder');
+    await expect(entries.nth(0)).toHaveAttribute('open', '');
+    await expect(entries.nth(1)).not.toHaveAttribute('open', '');
+    await expect(entries.nth(1).locator('.run-deep')).toHaveCount(0);
+
+    // Zur normalen KI-Auswertung: die neueste ohne Intensiv-Kennzeichen geht auf, die Intensiv-Analyse zu.
+    await page.locator('.run-entry').first().getByRole('link', { name: 'KI-Auswertung', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`\\?ai=ai$`));
+    await expect(entries.nth(1)).toHaveAttribute('open', '');
+    await expect(entries.nth(0)).not.toHaveAttribute('open', '');
+    await expect(entries.nth(1).locator('summary')).toBeFocused();
+  });
+
+  test('Gespeicherte Auswertung: Testnamen verlinkt, Liste „Betroffene Tests“, Klick klappt den Test auf', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}?ai=intensive`);
+    await start(page);
+    const entry = page.locator('#ana-saved .ai-entry').first();
+    const link = entry.locator('.ai-answer').getByRole('link', { name: 'kurssuche: treffer' });
+    await expect(link).toHaveAttribute('href', `#/ergebnisse/analyse/${FAIL_ID}?test=c`);
+    const list = entry.locator('.affected-tests');
+    await expect(list.locator('.affected-title')).toHaveText('Betroffene Tests (3)');
+    await expect(list.getByRole('link', { name: 'Bildvergleich' })).toHaveCount(2);
+    // Auch unter der Auswertung, in der kein Test vorkommt.
+    await expect(page.locator('#ana-saved .ai-entry').nth(1).locator('.affected-tests li')).toHaveCount(3);
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`\\?test=c$`));
+    const item = page.locator('#ana-groups details[data-key="c"]');
+    await expect(item).toHaveAttribute('open', '');
+    await expect(item.locator('summary')).toBeFocused();
   });
 
   test('Fehlt das erwartete Bild: Hinweis, Aufnahme und Unterschiede bleiben bedienbar', async ({ page }) => {

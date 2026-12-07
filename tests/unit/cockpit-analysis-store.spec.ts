@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { SAVED_FILE, appendSaved, readSaved, type SavedAi } from '../../cockpit/analysis/store.js';
+import { SAVED_FILE, appendSaved, countIntensive, readSaved, type SavedAi } from '../../cockpit/analysis/store.js';
 import { buildMarkdown, exportFileName, loadDict } from '../../cockpit/analysis/export.js';
 import { redact } from '../../cockpit/analysis/prompt.js';
 import type { Analysis, AnalysisItem } from '../../cockpit/analysis/rules.js';
@@ -27,9 +27,20 @@ test.describe('Cockpit: Speicherung der KI-Auswertungen am Lauf', { tag: '@unit'
     expect(a.entry.id).not.toBe(b.entry.id);
     expect((await readSaved(dir)).map((e) => e.text)).toEqual(['zweite', 'erste']);
     const meta = JSON.parse(readFileSync(path.join(dir, 'meta.json'), 'utf-8'));
-    expect(meta.analysis).toEqual({ ai: 2, lastAt: '2026-12-02T11:00:00.000Z', service: 'Anthropic', model: 'm1' });
+    expect(meta.analysis).toEqual({ ai: 2, intensive: 0, lastAt: '2026-12-02T11:00:00.000Z', service: 'Anthropic', model: 'm1' });
     expect(meta.environment).toBe('DEV (Entwicklung)'); // übrige Felder bleiben
     expect(readdirSync(dir).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
+
+  test('Intensiv-Analysen: Markierung bleibt gespeichert, meta.json zählt sie getrennt (Historie)', async () => {
+    await appendSaved(dir, entry({ text: 'normal' }));
+    await appendSaved(dir, entry({ text: 'tief', mode: 'intensive', images: 6 }));
+    await appendSaved(dir, entry({ text: 'tief 2', mode: 'intensive' }));
+    const all = await readSaved(dir);
+    expect(all.map((e) => e.mode)).toEqual(['intensive', 'intensive', undefined]);
+    expect(all[1].images).toBe(6);
+    expect(countIntensive(all)).toBe(2);
+    expect(JSON.parse(readFileSync(path.join(dir, 'meta.json'), 'utf-8')).analysis).toMatchObject({ ai: 3, intensive: 2 });
   });
 
   test('Defekte Datei ergibt eine leere Liste und wird beim nächsten Speichern ersetzt', async () => {
@@ -89,6 +100,29 @@ test.describe('Cockpit: Markdown-Bericht', { tag: '@unit' }, () => {
     expect(md).toContain('## KI-Auswertung (neueste)');
     expect(md).toMatch(/^_.*Kiro CLI · modell-x · 2 Bilder gesendet_$/m);
     expect(md).toContain('\n## Titel\n### Unter\n- Punkt'); // KI-Überschriften rutschen unter die Berichtsgliederung
+  });
+
+  test('Betroffene Tests im Bericht: Namen im KI-Text verlinkt (nur ganze Wörter, nicht in Code), Liste mit Links und Hinweis', async () => {
+    const withKeys: Analysis = { ...analysis, groups: analysis.groups.map((g) => ({ ...g, items: g.items.map((it, n) => ({ ...it, key: `k${n}${g.classId}`, attachments: it.visual ? { expected: 'e', actual: 'a' } : {} })) })) };
+    const text = 'Der Test „Kurssuche“ hängt. Seite „Teaser“ | Baseline weicht ab. Die Kurssuchen sonst nicht. `Kurssuche`';
+    const s: SavedAi[] = [{ id: 'x', ...entry({ text }) }];
+    const md = buildMarkdown({ ...base, analysis: withKeys, saved: s, lang: 'de', dict: await loadDict('de'), baseUrl: 'http://cockpit.localhost:4321/' });
+    const run = base.runId;
+    expect(md).toContain(`„[Kurssuche](http://cockpit.localhost:4321/#/ergebnisse/analyse/${run}?test=k0functional)“ hängt`);
+    expect(md).toContain('Die Kurssuchen sonst nicht. `Kurssuche`');
+    expect(md).toContain('**Betroffene Tests (3)**');
+    expect(md).toContain(`- [Seite "Teaser" | Baseline](http://cockpit.localhost:4321/#/ergebnisse/analyse/${run}?test=k0layout) · [Bildvergleich](http://cockpit.localhost:4321/#/ergebnisse/vergleich/${run}?item=k0layout)`);
+    expect(md).toContain(`- [Kurssuche](http://cockpit.localhost:4321/#/ergebnisse/analyse/${run}?test=k0functional)\n`);
+    expect(md).toContain('_Die Links öffnen den Test im Cockpit. Sie funktionieren nur auf dem Rechner, auf dem das Cockpit läuft._');
+    // Ohne Adresse (z. B. alte Aufrufer): weder Links noch Liste.
+    expect(buildMarkdown({ ...base, analysis: withKeys, saved: s, lang: 'de', dict: await loadDict('de') })).not.toContain('Betroffene Tests');
+  });
+
+  test('Intensiv-Analyse: im Bericht gekennzeichnet, in DE und EN', async () => {
+    const deep: SavedAi[] = [{ id: 'd', ...entry({ images: 6, mode: 'intensive', service: 'Assistent (Kiro CLI)', text: 'Befund' }) }];
+    expect(buildMarkdown({ ...base, saved: deep, lang: 'de', dict: await loadDict('de') })).toMatch(/^_Intensiv-Analyse · .*Assistent \(Kiro CLI\)/m);
+    expect(buildMarkdown({ ...base, saved: deep, lang: 'en', dict: await loadDict('en') })).toMatch(/^_Intensive analysis · /m);
+    expect(buildMarkdown({ ...base, saved, lang: 'de', dict: await loadDict('de') })).not.toContain('Intensiv-Analyse');
   });
 
   test('Nur die neueste KI-Auswertung, und sie steht vor der regelbasierten Auswertung', async () => {

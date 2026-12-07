@@ -4,7 +4,7 @@ Playwright-/TypeScript-Testautomatisierung für die Fraunhofer AEM 6.5 LTS Migra
 (Tickets FHGWCMS-2415 / FHGWCMS-2416). Die Suite prüft über echte Redakteurs-
 Gesten, ob die Fraunhofer-Website nach dem Update wie vorher funktioniert. Sie
 umfasst 139 AEM-Testfälle in fünf Bereichen (siehe „Gliederung der Tests"),
-inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 409 Unit-Tests
+inklusive Login, dazu Smoketest und Bildvergleiche in Firefox, 43 Capture-Läufe für die Dialog-Referenzen, 9 Referenz-Erfassungen und 435 Unit-Tests
 ohne AEM (Stand 23.11.2026). Die vollständige Liste mit Ablauf und Erwartung steht in
 [`docs/TESTFAELLE.md`](docs/TESTFAELLE.md).
 
@@ -632,6 +632,27 @@ Programme sind in der Auswahl gesperrt.
   abweichenden Pixel, sonst die erste Zeile der Meldung, dazu „Bildvergleich“. Gezeigt werden höchstens 5, der Rest steht in
   der Fehleranalyse. Quelle ist die regelbasierte Analyse (`failuresFromAnalysis` in `logic.js`); ist sie nicht abrufbar,
   stehen nur die Titel da.
+- **Intensiv-Analyse:** Der Knopf „Intensiv analysieren“ steht auf der Laufkarte (beendeter Lauf mit Fehlern), unter der
+  Erstauswertung und bei einer gespeicherten Auswertung. Ein Dialog nennt vorher Dauer (einige Minuten, mehr KI-Verbrauch) und
+  Datenabfluss. Screenshots gehen nur mit Haken mit (Standard aus, je Start neu, nur bei KI-Programmen mit Bildunterstützung,
+  derzeit Kiro CLI). Der Zug ist ein `auto`-Zug mit `mode: 'intensive'` und startet nie einen Lauf. Die Regeln der Analyse
+  (`intensivePrompt` in `chat.ts`) hängt der Server an, nicht der Browser. Zeitlimit 600 s statt 240 s. Der Testlotse nutzt
+  `get_run_evidence` und, mit Haken, Baseline, Aufnahme und Diff der bis zu 5 stärksten Abweichungen (bis 25 MB). Die Antwort
+  trennt „Gemessen“, „Zu sehen“ und „Vermutung“, nennt je Test Ursache, Sicherheit und Beleg und schließt mit „Nicht prüfbar“.
+  Gespeichert wird sie immer zusätzlich am Lauf (`mode: 'intensive'`). Sie verursacht deutlich mehr KI-Kosten und ist deshalb
+  überall eigens gekennzeichnet: in der Historie als eigener Chip „Intensiv-Analyse“ neben „KI-Auswertung“ (ohne Zahl), in der
+  Fehleranalyse bei den gespeicherten Auswertungen („Intensiv“) und im Markdown-Bericht. Ein Klick auf einen Chip öffnet die
+  Fehleranalyse des Laufs und klappt die neueste Auswertung dieser Art auf (`#/ergebnisse/analyse/<id>?ai=ai|intensive`).
+  - Bilder: Der Server schreibt sie nur für diesen Zug nach `<Gespräch>/evidence/` und gibt Kiro dafür das Lese-Werkzeug
+    (`toolsSettings.read.allowedPaths`, absolute Pfade; gesperrt `.kiro/` und `*.json`). Danach löscht er die Bilder und
+    schreibt das Profil ohne Lese-Werkzeug zurück. Shell und Schreiben gibt es nicht.
+- **Betroffene Tests in jeder Auswertung** (Testlotse, Fehleranalyse, Markdown-Bericht): Das Cockpit verlinkt die Namen der
+  fehlgeschlagenen Tests im Text der KI (wörtlich oder mit „…“ statt "…", nur ganze Wörter, nicht in Code). Bildtests führen zum
+  Bildvergleich, die übrigen zu ihrer Stelle in der Fehleranalyse (`#/ergebnisse/analyse/<id>?test=<Schlüssel>`, klappt den Test
+  auf). Darunter steht immer die Liste „Betroffene Tests (n)“ mit Art des Fehlers und Links, auch wenn die KI einen Namen abwandelt.
+  Die Ziele baut das Cockpit aus der regelbasierten Analyse, nie die KI (`affectedTests`, `linkTestNames`, `affectedTestsHtml` in
+  `logic.js`; im Bericht `linkTestNamesMd` in `analysis/export.ts`). Im Bericht zeigen die Links auf die Cockpit-Adresse
+  (`COCKPIT_URL`) und funktionieren nur auf diesem Rechner; das steht dabei.
 - **Direktlinks** auf der Karte (öffnen im selben Browser-Tab; mit dem Reiter „Testlotse“ oder der Zurück-Taste ist das Gespräch
   wieder da. Ein neuer Tab hätte einen leeren Speicher und zeigte das Startbild; nur „Bildvergleich“ öffnet ein eigenes
   Fenster ohne Kopfleiste): „Ergebnisse dieses Laufs“
@@ -683,6 +704,7 @@ ruft das laufende Cockpit (`127.0.0.1`) auf und nutzt dessen Lauflogik. Hintergr
 | `list_runs` | letzte Läufe |
 | `get_run_report` | Ergebnis eines Laufs (`runId` oder `latest`), standardmäßig nur Probleme, mit Umgebungs-Blocker |
 | `get_run_analysis` | regelbasierte Fehleranalyse (Ursachengruppen) |
+| `get_run_evidence` | Belege zu einem Lauf: alle fehlgeschlagenen Tests (bis 40) mit voller Meldung, Bildmessungen, Bildabrufen und Verlauf in den letzten 10 Läufen derselben Umgebung (`GET /api/run/:id/evidence`) |
 | `get_saved_analysis` | im Cockpit gespeicherte KI-Auswertungen |
 | `start_run`, `cancel_run` | nur mit `AEM_AGENT_WRITE=1`, immer mit Bestätigung |
 

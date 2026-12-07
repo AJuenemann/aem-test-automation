@@ -99,7 +99,7 @@ Verifiziert gegen DEV und TEST, LDAP nur gegen TEST (siehe „Diag-Specs" und di
 
 Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 80 Komponenten, 4 Integrationstest, 30 Regressionstest), dazu Firefox (FF-1, FF-2), 43 Capture-Läufe, 9 Referenz-Erfassungen
-und 409 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
+und 435 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
@@ -346,10 +346,10 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   Die Karte „KI-Analyse“ weist vorab darauf hin, wenn Screenshots möglich, aber aus sind (`setup.imagesPossible`). Geprüft mit Kiro gegen
   den Lauf von 18:06 (26 s): nennt fehlende Bilder je Seite, Wall-Dienst HTTP 500, fehlende Kurstreffer.
 - **Projektdokumente für Fraunhofer (04.12.2026):** Quelle liegt im Projektordner (eine Ebene über dem Repo), Kopien in `docs/projekt/`
-  (Testplan, Manuelle Testfälle, Testübersicht). Testplan v0.9 bereinigt (Redundanzen, Technik, Verlauf entfernt; 13 auf 10 Seiten), der frühere
-  Anhang ist die eigene „Testübersicht“ (v0.2, Stand je Test getrennt für TEST und DEV). PDFs: `npx --yes marked@18.4.0 --gfm` nach HTML,
-  dann Chromium `page.pdf` im Format Letter, Schrift 9,5 pt (Tabellen 8 pt), Ränder 0,55/0,6 in; so entspricht die Seitenzahl den
-  früheren PDFs. Regeln: `.kiro/steering/arbeitsweise.md` (Version hochzählen, wenn verschickt; verschickte PDFs nie überschreiben).
+  (Testplan, Manuelle Testfälle, Automatisierte Testfälle). Testplan v0.9 bereinigt (Redundanzen, Technik, Verlauf entfernt; 13 auf 10 Seiten), der frühere
+  Anhang ist das eigene Dokument „Automatisierte Testfälle“ (v0.2, Stand je Test getrennt für TEST und DEV). PDFs: `node docs/projekt/build-pdf.mjs <Quelle.md> <Ziel.pdf> [Titel]`
+  (Layout in `docs/projekt/pdf.css`, vom verschickten Testplan v0.8 abgelesen und gegen ihn geprüft). Aufbau der Dokumente, Version, Dateinamen
+  und Ablauf: `docs/projekt/README.md`. Regeln: `.kiro/steering/arbeitsweise.md` (Version hochzählen, wenn verschickt; verschickte PDFs nie überschreiben).
 - **Fehlerhafte Bildabrufe (02.12.2026):** `fixtures/failed-requests.ts` hört in der Fixture `publishPage` auf Bildantworten ab 400 und
   `requestfailed` (Ressourcentyp `image` oder Pfad mit `.img.`/Bildendung), speichert Pfad ohne Host und Abfrage (≤ 30) und hängt bei
   nicht bestandenem Test `failed-requests.json` an. `analyzeRun` liest sie (Form geprüft), der Prompt trägt `failedImageRequests`.
@@ -741,6 +741,25 @@ README „Agent-Anbindung (MCP)“, Entscheidung in `docs/AGENT-RECHERCHE.md`). 
   brauchen `write: true`, eine Allowlist der Felder und den Bestätigungsablauf. Tests in `tests/unit/agent-tools.spec.ts`.
 - **Abhängigkeiten:** `@modelcontextprotocol/sdk` 1.32.2 und `zod` 3.25.76 (beide exakt gepinnt, devDependencies wie `tsx`).
   Das SDK verlangt `zod` als Peer.
+- **Intensiv-Analyse (07.12.2026):** Knopf `[data-deep]` und Dialog `#chat-deep-dialog` in `chat.js`; `/api/chat` mit `mode: 'intensive'`,
+  `runId`, `images` (geprüft in `parseTurn`: nur `auto`, gültige UUID, beendeter Lauf, sonst 400 `chat.deepInvalid`). Die Anweisung
+  `intensivePrompt` hängt nur der Server an, Zeitlimit `CHAT_INTENSIVE_TIMEOUT_MS` (600 s, Schätzwert). Belege über `get_run_evidence`
+  (`GET /api/run/:id/evidence`, `cockpit/analysis/evidence.ts`: `testHistory` über die letzten 10 beendeten Läufe derselben Umgebung,
+  `buildEvidence` bis 40 Tests, Meldung bis 4000 Zeichen). Gespeichert mit `mode: 'intensive'` und `images` (Anzahl) in
+  `analysis-ai.json`; die Kurzfassung in der `meta.json` zählt sie als `analysis.intensive` (`countIntensive`, ältere Kurzfassungen
+  ergänzt `listRuns` nur in der Antwort; die Historie zeigt keine Zahl). Kennzeichnung `.run-deep` in Historie, Fehleranalyse und
+  Markdown-Bericht (Kostenhinweis). Historien-Chips (`aiChips` in `history.js`) sind Links `analysisHash(id, 'ai'|'intensive')`;
+  `analysisFocusFromHash`/`focusEntry` (`logic.js`) wählen die neueste Auswertung der Art, `renderSaved` klappt nur sie auf.
+- **Betroffene Tests (07.12.2026):** Jede Auswertung zu genau einem Lauf (Testlotse: `savedTo`, `savedRefs`; Fehleranalyse; Bericht)
+  verlinkt die Testnamen im KI-Text und hängt die Liste „Betroffene Tests“ an. Linkziele kommen nur aus der regelbasierten Analyse
+  (`affectedTests`): Bildtest mit Baseline und Aufnahme → `compareHash` (eigenes Fenster), sonst `analysisTestHash` (`?test=<Schlüssel>`,
+  `renderCore` klappt den Test auf). `linkTestNames` ersetzt nur maskierten Text zwischen Tags, ganze Wörter, nicht in `<code>`;
+  Prompt-Injection über Testnamen ergibt kein HTML (Unit-Test). Der Testlotse lädt die Tests je Lauf einmal (`chat.tests`, Tab-Speicher).
+  Bericht: `baseUrl` = `PUBLIC_URL`, ohne `baseUrl` keine Links und keine Liste. Bilder nur bei `ChatEngine.images` (Kiro CLI): `chats.addEvidence` schreibt nach `evidence/` und setzt Leserechte
+  (`readAccessFor`: absolute Pfade, `realpath`, gesperrt `.kiro/` und `*.json`), `clearEvidence` im `finally`. **Kiro-Profil
+  (Spike 07.12.2026, kiro-cli 3.8.2):** Legacy-Format mit `toolsSettings.read`, nur absolute Muster greifen; Profile nur mit
+  `permissions` (V3) lädt `chat --no-interactive` nicht („Mode not found“); Sammelmuster wie `*.*` sperren auch `evidence/`.
+  Dateien im Gesprächsordner sind für Kiro standardmäßig lesbar, deshalb dort nichts anderes ablegen. Details in `docs/AGENT-RECHERCHE.md`.
 - **Reiter „Testlotse“** (seit 07.12.2026, vorher „Assistent“; Route `#/assistent`, `tab-assistent` und `data-tab="assistent"` bleiben,
   `steps.wizard` im Testlauf heißt weiter „Assistent“). Aufbau: Startbild mit drei Vorschlagskarten im Verlauf (Klick-Delegation auf
   `#tab-assistent`, nicht je Button), Laufkarten (`proposalCard`/`runCard`) in `#chat-side` (`renderSide`, nur mit Vorschlag sichtbar,

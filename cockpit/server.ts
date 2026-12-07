@@ -26,7 +26,8 @@ import { buildReportView, detectBlocker, detectBlockerInfo, BlockerInfo, ReportV
 import { analyzeRun, loadRules } from './analysis/run.js';
 import { analysisKey } from './analysis/rules.js';
 import { AiError, callAi } from './analysis/providers.js';
-import { appendSaved, readSaved } from './analysis/store.js';
+import { appendSaved, countIntensive, readSaved } from './analysis/store.js';
+import { HISTORY_RUNS, buildEvidence, type PreviousRun } from './analysis/evidence.js';
 import { buildMarkdown, exportFileName, loadDict } from './analysis/export.js';
 import { SYSTEM_PROMPT, SYSTEM_PROMPT_FILES, buildImageFiles, buildImages, buildPrompt, redact } from './analysis/prompt.js';
 import {
@@ -36,7 +37,10 @@ import {
 } from './settings.js';
 import { sortRunsNewestFirst, runSettingsFrom, RunMeta } from './history.js';
 import { isAllowedCleanupPath, selectTestPages } from './cleanup.js';
-import { ChatError, ChatSessions, ENGINES, decideStart, engineById, readOutcome, runTurn, type ChatSession, type RunProposal, type TurnKind } from './agent/chat.js';
+import {
+  ChatError, ChatSessions, ENGINES, decideStart, engineById, intensivePrompt, parseTurn, readOutcome, runTurn, turnTimeoutMs,
+  type ChatSession, type EvidenceFile, type ParsedTurn, type RunProposal, type TurnKind,
+} from './agent/chat.js';
 import { listeningPids, processInfo, isOwnCockpit, terminate, shortCommand, unreachableMessage, PF_ANCHOR_FILE, type ProcessInfo } from './portguard.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -648,6 +652,10 @@ async function listRuns(): Promise<RunMeta[]> {
             // defekter Report: alte Summary behalten
           }
         }
+        // Kurzfassungen vor dem Zähler `intensive` (07.12.2026): aus den gespeicherten Auswertungen ergänzen, nur in der Antwort.
+        if (meta.analysis && meta.analysis.intensive === undefined) {
+          meta.analysis.intensive = countIntensive(await readSaved(path.join(RUNS_DIR, entry.name)));
+        }
         metas.push(meta);
       } catch {
         // defekte meta.json überspringen
@@ -722,14 +730,15 @@ const chats = new ChatSessions((sessionId) => ({
 }), path.join(tmpdir(), `aem-cockpit-chat-${PORT}`));
 // Reste früherer Starts (Prozess hart beendet) beim Start entfernen: Gespräche überleben keinen Neustart.
 void fs.rm(chats.root, { recursive: true, force: true }).catch(() => undefined);
-const CHAT_TIMEOUT_MS = 240_000;
 const CHAT_MAX_MESSAGE = 4000;
 
 /**
  * Legt die Auswertung des Assistenten am Lauf ab (`analysis-ai.json`, wie die KI-Analyse). Nur für einen bestehenden,
  * beendeten Lauf und eine nicht leere Antwort. Liefert die Kennung des Eintrags oder undefined.
  */
-async function saveChatEvaluation(runId: string, answer: string, engineLabel: string, engineId: string, lang: 'de' | 'en'): Promise<string | undefined> {
+async function saveChatEvaluation(
+  runId: string, answer: string, engineLabel: string, engineId: string, lang: 'de' | 'en', opt: { intensive?: boolean; images?: number } = {},
+): Promise<{ id: string; failed: number } | undefined> {
   const text = answer.trim().slice(0, 20_000);
   if (!RUN_ID.test(runId) || !text) return undefined;
   const runDir = path.join(RUNS_DIR, runId);
@@ -744,16 +753,40 @@ async function saveChatEvaluation(runId: string, answer: string, engineLabel: st
       preset: `assistant-${engineId}`,
       service: lang === 'en' ? `Assistant (${engineLabel})` : `Assistent (${engineLabel})`,
       model: '',
-      images: 0,
+      images: opt.images ?? 0,
       failed: analysis.failed,
       groups: Object.fromEntries(analysis.groups.map((g) => [g.classId, g.items.length])),
       text,
+      ...(opt.intensive ? { mode: 'intensive' as const } : {}),
     });
-    return entry.id;
+    return { id: entry.id, failed: analysis.failed };
   } catch (err) {
     console.error('[chat] Auswertung nicht gespeichert:', (err as Error).message);
     return undefined;
   }
+}
+
+/**
+ * Belege zu einem Lauf: regelbasierte Analyse, volle Meldungen und der Verlauf der fehlgeschlagenen Tests in den letzten
+ * `HISTORY_RUNS` beendeten Läufen derselben Umgebung davor (Umgebungskennung, bei älteren Läufen das Label).
+ */
+async function loadEvidence(runId: string) {
+  const view = await readReportView(runId);
+  if (!view) return undefined;
+  const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs);
+  const runs = await listRuns();
+  const me = runs.find((r) => r.id === runId);
+  const sameEnv = (r: RunMeta) => (me?.environmentId && r.environmentId ? me.environmentId === r.environmentId : !!me?.environment && r.environment === me.environment);
+  const mine = me ? Date.parse(me.startedAt) : NaN;
+  const earlier = analysis.failed === 0 || !me ? [] : runs
+    .filter((r) => r.id !== runId && sameEnv(r) && r.status !== 'running' && r.status !== 'cancelled' && Date.parse(r.startedAt) < mine)
+    .slice(0, HISTORY_RUNS);
+  const previous: PreviousRun[] = [];
+  for (const r of earlier) {
+    const v = await readReportView(r.id).catch(() => undefined);
+    if (v) previous.push({ runId: r.id, startedAt: r.startedAt, rows: v.rows });
+  }
+  return buildEvidence({ runId, startedAt: me?.startedAt, environment: me?.environment, rows: view.rows, analysis, previous });
 }
 
 /** Startzeit und Umgebung eines Laufs für die Anzeige im Assistenten. */
@@ -1043,6 +1076,22 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return sendJson(res, 200, { saved: await readSaved(path.join(RUNS_DIR, savedMatch[1])) });
   }
 
+  // Belegdaten für die Intensiv-Analyse des Testlotsen (nur lesend): alle fehlgeschlagenen Tests mit Verlauf.
+  const evidenceMatch = pathname.match(/^\/api\/run\/([^/]+)\/evidence$/);
+  if (evidenceMatch && req.method === 'GET') {
+    const runId = evidenceMatch[1];
+    if (!RUN_ID.test(runId)) return sendJson(res, 400, { error: 'Ungültige Lauf-ID.', code: 'run.invalidId' });
+    try {
+      const evidence = await loadEvidence(runId);
+      if (!evidence) return sendJson(res, 404, { error: 'Kein Report für diesen Lauf.', code: 'report.missing' });
+      return sendJson(res, 200, evidence);
+    } catch (err) {
+      return sendJson(res, 500, {
+        error: `Belege nicht abrufbar: ${(err as Error).message}`, code: 'analysis.failed', params: { message: (err as Error).message },
+      });
+    }
+  }
+
   // Bericht als Markdown-Datei: regelbasierte Auswertung plus gespeicherte KI-Auswertungen.
   const exportMatch = pathname.match(/^\/api\/run\/([^/]+)\/analysis\/export$/);
   if (exportMatch && req.method === 'GET') {
@@ -1057,7 +1106,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs);
       const md = buildMarkdown({
         runId, environment: meta.environment ?? '', startedAt: meta.startedAt, summary: view.summary, analysis,
-        saved: await readSaved(runDir), lang, dict: await loadDict(lang),
+        saved: await readSaved(runDir), lang, dict: await loadDict(lang), baseUrl: PUBLIC_URL,
         redact: (text) => redact(text, { projectRoot: SUITE_ROOT, home: homedir() }),
       });
       res.writeHead(200, {
@@ -1158,7 +1207,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   // ---- Chat-Tab ----
   if (pathname === '/api/chat/engines' && req.method === 'GET') {
-    const engines = await Promise.all(ENGINES.map(async (e) => ({ id: e.id, label: e.label, verified: e.verified, available: await onPath(e.command) })));
+    const engines = await Promise.all(ENGINES.map(async (e) => ({ id: e.id, label: e.label, verified: e.verified, images: e.images, available: await onPath(e.command) })));
     return sendJson(res, 200, { engines });
   }
 
@@ -1231,9 +1280,20 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   // Eine Nachricht. Antwort als NDJSON-Strom: session, chunk…, done (mit neuen Vorschlägen) oder error.
   if (pathname === '/api/chat' && req.method === 'POST') {
     if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
-    const body = await readJsonBody<{ sessionId?: string; engine?: string; message?: string; lang?: string; kind?: string; runId?: string }>(req);
-    // Standard: vom Menschen. `auto` = Auswertung, die das Cockpit nach einem Lauf selbst schickt.
-    const kind: TurnKind = body.kind === 'auto' ? 'auto' : 'human';
+    const body = await readJsonBody<{ sessionId?: string; engine?: string; message?: string; lang?: string; kind?: string; runId?: string; mode?: string; images?: boolean }>(req);
+    // Standard: vom Menschen. `auto` = Auswertung, die das Cockpit nach einem Lauf selbst schickt. `mode: 'intensive'` = vom
+    // Menschen ausgelöste Intensiv-Analyse eines beendeten Laufs (immer `auto`: startet nie einen Lauf).
+    let turn: ParsedTurn;
+    try {
+      turn = parseTurn(body);
+      if (turn.mode === 'intensive' && (!existsSync(path.join(RUNS_DIR, turn.runId as string, 'meta.json')) || (activeRun && !activeRun.finished && activeRun.id === turn.runId))) {
+        throw new ChatError('chat.deepInvalid', 'Die Intensiv-Analyse braucht einen beendeten Lauf.', {});
+      }
+    } catch (err) {
+      if (err instanceof ChatError) return sendJson(res, 400, { error: err.message, code: err.code, params: err.params });
+      throw err;
+    }
+    const kind: TurnKind = turn.kind;
     const message = typeof body.message === 'string' ? body.message.trim() : '';
     if (!message || message.length > CHAT_MAX_MESSAGE) {
       return sendJson(res, 400, { error: `Die Nachricht ist leer oder länger als ${CHAT_MAX_MESSAGE} Zeichen.`, code: 'chat.messageInvalid', params: { max: String(CHAT_MAX_MESSAGE) } });
@@ -1254,23 +1314,40 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     res.on('close', () => { if (!res.writableFinished) abort.abort(); });
     const known = new Set(session.proposals.map((p) => p.id));
     session.turn = { kind, started: false, send, reads: [] };
+    /** Screenshots, die für diesen Zug im Gesprächsordner liegen (nur Intensiv-Analyse mit Haken, siehe Task Bilder). */
+    const evidenceFiles: EvidenceFile[] = [];
     try {
       await chats.prepare(session);
-      const answer = await runTurn(session, message, { timeoutMs: CHAT_TIMEOUT_MS, signal: abort.signal, onChunk: (text) => send({ type: 'chunk', text }), onTool: (text) => send({ type: 'tool', text }) });
+      // Screenshots nur bei Intensiv-Analyse mit Haken und Motor mit Bildunterstützung. Ohne beides: ohne Bilder weiter.
+      if (turn.mode === 'intensive' && turn.images && session.engine.images) {
+        const view = await readReportView(turn.runId as string);
+        if (view) {
+          const { files, info } = await buildImageFiles(await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs));
+          const roles = new Map(info.map((i) => [i.file, i]));
+          evidenceFiles.push(...await chats.addEvidence(session, files.map((f) => ({
+            name: f.name, data: f.data, role: roles.get(f.name)?.role ?? 'diff', test: roles.get(f.name)?.test ?? '',
+          }))));
+        }
+      }
+      // Intensiv: die Regeln hängt der Server an den kurzen Auslösetext (der Browser kann sie nicht ändern).
+      const toSend = turn.mode === 'intensive' ? `${message}\n\n${intensivePrompt(lang, evidenceFiles)}` : message;
+      const answer = await runTurn(session, toSend, { timeoutMs: turnTimeoutMs(turn.mode), signal: abort.signal, onChunk: (text) => send({ type: 'chunk', text }), onTool: (text) => send({ type: 'tool', text }) });
       // Auswertungen dauerhaft am Lauf ablegen, wie eine KI-Analyse (Fehleranalyse, Historie, Bericht):
       // automatisch nach einem Lauf (`runId` vom Cockpit) oder wenn der Agent genau einen Lauf neu ausgewertet hat.
       const outcome = readOutcome(session.turn.reads);
       const target = kind === 'auto' && body.runId ? body.runId : outcome.saveTo;
-      const saved = target ? await saveChatEvaluation(target, answer, session.engine.label, session.engine.id, lang) : undefined;
+      const saved = target
+        ? await saveChatEvaluation(target, answer, session.engine.label, session.engine.id, lang, { intensive: turn.mode === 'intensive', images: evidenceFiles.length })
+        : undefined;
       // Vorhandene Auswertungen, auf die der Agent verweist: das Cockpit zeigt die neueste mit „Erneut auswerten“.
       const savedRefs = [];
       for (const runId of outcome.refs.slice(0, 3)) {
         const [entry] = await readSaved(path.join(RUNS_DIR, runId));
-        if (entry) savedRefs.push({ runId, ...(await runLabel(runId)), entry: { id: entry.id, createdAt: entry.createdAt, service: entry.service, text: entry.text } });
+        if (entry) savedRefs.push({ runId, ...(await runLabel(runId)), failed: entry.failed, entry: { id: entry.id, createdAt: entry.createdAt, service: entry.service, text: entry.text, ...(entry.mode ? { mode: entry.mode } : {}) } });
       }
       send({
         type: 'done', proposals: session.proposals.filter((p) => !known.has(p.id)),
-        ...(saved ? { savedId: saved, savedTo: { runId: target, ...(await runLabel(target as string)) } } : {}),
+        ...(saved ? { savedId: saved.id, savedTo: { runId: target, ...(await runLabel(target as string)), failed: saved.failed } } : {}),
         ...(savedRefs.length ? { savedRefs } : {}),
         ...(outcome.multiple && kind === 'human' ? { notSaved: 'multiple' } : {}),
       });
@@ -1278,6 +1355,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const e = err instanceof ChatError ? err : new ChatError('chat.failed', (err as Error).message, { message: (err as Error).message });
       send({ type: 'error', error: e.message, code: e.code, params: e.params, proposals: session.proposals.filter((p) => !known.has(p.id)) });
     } finally {
+      // Screenshots nie länger als einen Zug im Gesprächsordner lassen; das Profil verliert das Lese-Werkzeug wieder.
+      if (evidenceFiles.length) await chats.clearEvidence(session).catch((e) => console.error('[chat] Bilder nicht gelöscht:', (e as Error).message));
       session.turn = undefined;
       chats.busy = false;
       res.end();

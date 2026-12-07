@@ -26,6 +26,8 @@ let runsMeta: Array<Record<string, unknown>> = [];
 let cancelPosts = 0;
 let sessionExists = true;
 let failAuto = 0; // so viele Auswertungszüge scheitern
+let holdDeep: Promise<void> | null = null; // Intensiv-Zug wartet, bis der Test ihn freigibt
+let failDeep = false;
 const pushLog = (text: string) => {
   logSoFar += text;
   streamRes?.write(`event: log\ndata: ${JSON.stringify(text)}\n\n`);
@@ -71,11 +73,27 @@ test.beforeAll(async () => {
         if (String(b.message).includes('besetzt')) return json({ error: 'busy', code: 'chat.busy' }, 409);
         res.writeHead(200, { 'content-type': 'application/x-ndjson' });
         res.write(`${JSON.stringify({ type: 'session', sessionId: 'sess-1' })}\n`);
+        if (b.mode === 'intensive') {
+          if (holdDeep) await holdDeep;
+          if (failDeep) return res.end(`${JSON.stringify({ type: 'error', error: 'x', code: 'chat.failed', params: { message: 'kaputt' } })}\n`);
+          const savedTo = { runId: b.runId, startedAt: '2026-12-05T08:00:00.000Z', environment: 'DEV (Entwicklung)', failed: 2 };
+          return res.end(`${JSON.stringify({ type: 'tool', text: '[tool] Running: @aem-test-automation/get_run_evidence\n[tool] status: Completed\n' })}\n`
+            + `${JSON.stringify({ type: 'chunk', text: '**Kurzfazit:** Intensiv-Befund mit Belegen.\n\n- „Tools lädt“ weicht ab.\n- Sites lädt läuft in einen Timeout.' })}\n${JSON.stringify({ type: 'done', proposals: [], savedId: 'deep-1', savedTo })}\n`);
+        }
         if (b.kind === 'auto' && failAuto > 0) {
           failAuto--;
           return res.end(`${JSON.stringify({ type: 'error', error: 'x', code: 'chat.dirMissing' })}\n`);
         }
-        if (b.kind === 'auto') return res.end(`${JSON.stringify({ type: 'chunk', text: 'Auswertung: Ein Test wurde übersprungen, weil LDAP fehlt.' })}\n${JSON.stringify({ type: 'done', proposals: [], savedId: 'saved-1' })}\n`);
+        if (b.kind === 'auto') {
+          const savedTo = { runId: b.runId, startedAt: '2026-12-05T08:00:00.000Z', environment: 'DEV (Entwicklung)', failed: 1 };
+          return res.end(`${JSON.stringify({ type: 'chunk', text: 'Auswertung: Ein Test wurde übersprungen, weil LDAP fehlt.' })}\n${JSON.stringify({ type: 'done', proposals: [], savedId: 'saved-1', savedTo })}\n`);
+        }
+        if (String(b.message).includes('Ref-')) {
+          const green = String(b.message).includes('Ref-Gruen');
+          const ref = { runId: RUN_ID, startedAt: '2026-12-05T08:00:00.000Z', environment: 'DEV (Entwicklung)', failed: green ? 0 : 3,
+            entry: { id: 's1', createdAt: '2026-12-05T09:00:00.000Z', service: 'Assistent (Kiro CLI)', text: 'Gespeicherter **Befund**', ...(String(b.message).includes('Ref-Intensiv') ? { mode: 'intensive' } : {}) } };
+          return res.end(`${JSON.stringify({ type: 'chunk', text: 'Es gibt schon eine Auswertung.' })}\n${JSON.stringify({ type: 'done', proposals: [], savedRefs: [ref] })}\n`);
+        }
         if (String(b.message).includes('Was war im letzten Lauf')) {
           const savedTo = { runId: RUN_ID, startedAt: '2026-12-05T08:00:00.000Z', environment: 'DEV (Entwicklung)' };
           return res.end(`${JSON.stringify({ type: 'chunk', text: 'Neu ausgewertet: 2 Fehler.' })}\n${JSON.stringify({ type: 'done', proposals: [], savedId: 'n1', savedTo })}\n`);
@@ -138,7 +156,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => new Promise<void>((r) => server.close(() => r())));
 test.beforeEach(() => {
-  chatBodies = []; runBodies = []; streamRes?.end(); streamRes = null; logSoFar = ''; activeId = null; runsMeta = []; cancelPosts = 0; sessionExists = true; failAuto = 0;
+  chatBodies = []; runBodies = []; streamRes?.end(); streamRes = null; logSoFar = ''; activeId = null; runsMeta = []; cancelPosts = 0; sessionExists = true; failAuto = 0; holdDeep = null; failDeep = false;
   engines = [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, available: true }, { id: 'claude-code', label: 'Claude Code', verified: false, available: false }];
 });
 
@@ -440,6 +458,151 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     // Die Übersicht bleibt nach dem Neuladen (aus dem Speicher des Tabs).
     await page.reload();
     await expect(page.locator('#chat-side .chat-fails li')).toHaveCount(2);
+  });
+
+  /** Lauf mit Fehler bis zur fertigen Erstauswertung: Karte und Auswertung zeigen den Knopf „Intensiv analysieren“. */
+  async function failedRunEvaluated(page: import('@playwright/test').Page) {
+    await startViaProposal(page);
+    pushLog(`${LOG_START}  ✘ 2.0s\n\n✘ Lauf failed nach 3.0s\n`);
+    endRun('failed');
+    await expect(page.locator('.chat-agent').last()).toContainText('Auswertung: Ein Test wurde übersprungen');
+    return page.locator('#chat-side .chat-run');
+  }
+  const deepDialog = (page: import('@playwright/test').Page) => page.locator('#chat-deep-dialog');
+  const deepBodies = () => chatBodies.filter((b) => b.mode === 'intensive');
+
+  test('Intensiv-Analyse: Knopf auf der Laufkarte und unter der Erstauswertung, Dialog mit Vorwarnung, Abbrechen sendet nichts', async ({ page }) => {
+    const card = await failedRunEvaluated(page);
+    const button = card.getByRole('button', { name: 'Intensiv analysieren' });
+    await expect(button).toBeEnabled();
+    await expect(page.locator('#chat-log .chat-saved').getByRole('button', { name: 'Intensiv analysieren' })).toBeEnabled();
+    await button.click();
+    const dlg = deepDialog(page);
+    await expect(dlg.getByRole('heading', { name: 'Intensiv-Analyse' })).toBeVisible();
+    await expect(dlg).toContainText('einige Minuten');
+    await expect(dlg).toContainText('Testnamen, Fehlermeldungen und Messwerte gehen an den Dienst hinter Kiro CLI.');
+    // Screenshots: Standard aus; dieses Programm unterstützt keine Bilder, also gesperrt mit Hinweis.
+    await expect(dlg.getByRole('checkbox')).not.toBeChecked();
+    await expect(dlg.getByRole('checkbox')).toBeDisabled();
+    await expect(dlg).toContainText('ohne Screenshots möglich');
+    await dlg.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dlg).toBeHidden();
+    await button.click();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toBeHidden();
+    expect(deepBodies()).toHaveLength(0);
+  });
+
+  test('Intensiv-Analyse starten: Anfrage als auto-Zug mit Lauf-ID, Notiz, Wartetext, Ergebnis am Lauf gespeichert, Knopf währenddessen gesperrt', async ({ page }) => {
+    const card = await failedRunEvaluated(page);
+    let release!: () => void;
+    holdDeep = new Promise<void>((r) => { release = r; });
+    await card.getByRole('button', { name: 'Intensiv analysieren' }).click();
+    await deepDialog(page).getByRole('button', { name: 'Intensiv analysieren' }).click();
+    await expect.poll(() => deepBodies().length).toBe(1);
+    expect(deepBodies()[0]).toMatchObject({
+      kind: 'auto', mode: 'intensive', runId: RUN_ID, images: false, lang: 'de', message: `Analysiere den Testlauf ${RUN_ID} intensiv.`,
+    });
+    await expect(page.locator('.chat-note').last()).toHaveText('Intensiv-Analyse des Laufs');
+    await expect(page.locator('.chat-waiting')).toContainText('Intensiv-Analyse läuft, das kann einige Minuten dauern');
+    await expect(card.getByRole('button', { name: 'Intensiv analysieren' })).toBeDisabled();
+    await expect(page.locator('#chat-log .chat-saved').getByRole('button', { name: 'Intensiv analysieren' })).toBeDisabled();
+    release();
+    const last = page.locator('.chat-agent').last();
+    await expect(last.locator('.md strong')).toHaveText('Kurzfazit:');
+    await expect(last.locator('details.chat-steps summary')).toHaveText('Arbeitsschritte (1)');
+    await expect(last.locator('.chat-saved')).toContainText('Intensiv-Analyse am Lauf gespeichert');
+    await expect(last.locator('[data-deep]')).toHaveCount(0); // nach einer Intensiv-Analyse kein weiterer Knopf
+    await expect(card.locator('.chat-run-saved')).toHaveText('Intensiv-Analyse am Lauf gespeichert (Fehleranalyse, Historie, Bericht).');
+    await expect(card.getByRole('button', { name: 'Intensiv analysieren' })).toBeEnabled();
+    expect(autoTurns().filter((b) => b.mode !== 'intensive')).toHaveLength(1); // die Erstauswertung wird nicht wiederholt
+  });
+
+  test('Betroffene Tests: Testnamen in der Antwort verlinkt, Liste darunter, Klick springt zum Test in der Fehleranalyse', async ({ page }) => {
+    const card = await failedRunEvaluated(page);
+    // Erstauswertung: Die KI nennt keinen Test, die Liste zeigt sie trotzdem.
+    const first = page.locator('.chat-agent').last();
+    const list = first.locator('.affected-tests');
+    await expect(list.locator('.affected-title')).toHaveText('Betroffene Tests (2)');
+    await expect(list.getByRole('link', { name: 'Tools lädt' })).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN_ID}?test=${encodeURIComponent('smoke.spec.ts|Tools lädt|smoke|')}`);
+    await expect(list.getByRole('link', { name: 'Bildvergleich' })).toHaveAttribute('target', '_blank');
+    await expect(list).toContainText('Layout-Abweichung');
+    await expect(list).toContainText('Funktionsfehler');
+
+    // Intensiv-Analyse: Namen im Text werden zu Links (Bildtest zum Bildvergleich, Funktionstest zur Fehleranalyse).
+    await card.getByRole('button', { name: 'Intensiv analysieren' }).click();
+    await deepDialog(page).getByRole('button', { name: 'Intensiv analysieren' }).click();
+    const deep = page.locator('.chat-agent').last();
+    await expect(deep.locator('.md .test-link')).toHaveCount(2);
+    await expect(deep.locator('.md').getByRole('link', { name: 'Tools lädt' })).toHaveAttribute('href', `#/ergebnisse/vergleich/${RUN_ID}?item=${encodeURIComponent('smoke.spec.ts|Tools lädt|smoke|')}`);
+    const sites = deep.locator('.md').getByRole('link', { name: 'Sites lädt' });
+    await expect(sites).toHaveAttribute('href', `#/ergebnisse/analyse/${RUN_ID}?test=${encodeURIComponent('smoke.spec.ts|Sites lädt|smoke|')}`);
+    await expect(deep.locator('.affected-tests li')).toHaveCount(2);
+
+    await sites.click();
+    await expect(page.locator('#res-analysis')).toBeVisible();
+    const item = page.locator(`#ana-groups details[data-key="smoke.spec.ts|Sites lädt|smoke|"]`);
+    await expect(item).toHaveAttribute('open', '');
+    await expect(item.locator('summary')).toBeFocused();
+    // Zurück im Testlotsen ist alles noch da.
+    await page.getByRole('tab', { name: 'Testlotse' }).click();
+    await expect(page.locator('.chat-agent').last().locator('.md .test-link')).toHaveCount(2);
+  });
+
+  test('Intensiv-Analyse scheitert: Fehler im Verlauf, die Erstauswertung bleibt gültig, Knopf wieder frei', async ({ page }) => {
+    const card = await failedRunEvaluated(page);
+    failDeep = true;
+    await card.getByRole('button', { name: 'Intensiv analysieren' }).click();
+    await deepDialog(page).getByRole('button', { name: 'Intensiv analysieren' }).click();
+    await expect(page.locator('.chat-error').last()).toHaveText('Das KI-Programm hat einen Fehler gemeldet: kaputt');
+    await expect(card.locator('.chat-run-eval')).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Auswertung erneut anfordern' })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Intensiv analysieren' })).toBeEnabled();
+  });
+
+  test('Intensiv-Analyse mit Screenshots: Haken nur bei Programm mit Bildunterstützung, Standard aus, Anfrage mit images:true', async ({ page }) => {
+    engines = [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, available: true, images: true } as (typeof engines)[number]];
+    const card = await failedRunEvaluated(page);
+    await card.getByRole('button', { name: 'Intensiv analysieren' }).click();
+    const dlg = deepDialog(page);
+    const box = dlg.getByRole('checkbox', { name: /Screenshots mitsenden/ });
+    await expect(box).toBeEnabled();
+    await expect(box).not.toBeChecked();
+    await expect(dlg).toContainText('Ganze Bilder gehen an den Dienst hinter Kiro CLI');
+    await box.check();
+    await dlg.getByRole('button', { name: 'Intensiv analysieren' }).click();
+    await expect.poll(() => deepBodies().length).toBe(1);
+    expect(deepBodies()[0]).toMatchObject({ mode: 'intensive', images: true });
+    // Beim nächsten Öffnen ist der Haken wieder aus (Einwilligung je Start).
+    await expect(page.locator('.chat-agent').last().locator('.md strong')).toHaveText('Kurzfazit:');
+    await card.getByRole('button', { name: 'Intensiv analysieren' }).click();
+    await expect(box).not.toBeChecked();
+  });
+
+  test('Gespeicherte Auswertung: Etikett „Intensiv“ und Knopf neben „Erneut auswerten“, bei einem Lauf ohne Fehler kein Knopf', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    const ask = async (text: string) => {
+      await page.locator('#chat-input').fill(text);
+      await page.locator('#chat-input').press('Enter');
+      await expect(page.locator('#chat-send')).toBeEnabled();
+    };
+    await ask('Ref-Intensiv bitte');
+    let ref = page.locator('.chat-agent').last().locator('.chat-saved-ref');
+    await expect(ref.locator('summary')).toContainText('Gespeicherte Auswertung vom');
+    await expect(ref.locator('summary')).toContainText('· Intensiv');
+    await ref.locator('summary').click();
+    await expect(ref.getByRole('button', { name: 'Erneut auswerten' })).toBeVisible();
+    await expect(ref.getByRole('button', { name: 'Intensiv analysieren' })).toBeVisible();
+    await ref.getByRole('button', { name: 'Intensiv analysieren' }).click();
+    await expect(deepDialog(page)).toBeVisible();
+    await deepDialog(page).getByRole('button', { name: 'Abbrechen' }).click();
+
+    await ask('Ref-Gruen bitte');
+    ref = page.locator('.chat-agent').last().locator('.chat-saved-ref');
+    await ref.locator('summary').click();
+    await expect(ref.getByRole('button', { name: 'Erneut auswerten' })).toBeVisible();
+    await expect(ref.locator('[data-deep]')).toHaveCount(0);
+    await expect(ref.locator('summary')).not.toContainText('Intensiv');
   });
 
   test('Fehleranalyse aus dem Testlotsen öffnen und zurück: Gespräch und Lauf sind noch da, kein Startbild', async ({ page }) => {

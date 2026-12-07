@@ -4,7 +4,7 @@ import { $, $$, esc, icon, api, apiError, emit, on, testTitle, contentLangAttr, 
 import { t, tn, locale, getLang } from './i18n.js';
 import * as setup from './setup.js';
 import {
-  analysisRunFromHash, compareFromHash, compareHash, compareModes, dominantBand, fmtPercent, renderMarkdown, sharedSource, stepZoom,
+  affectedTests, affectedTestsHtml, analysisFocusFromHash, analysisRunFromHash, analysisTestFromHash, compareFromHash, focusEntry, linkTestNames, compareHash, compareModes, dominantBand, fmtPercent, renderMarkdown, sharedSource, stepZoom,
 } from './logic.js';
 
 const view = {
@@ -34,6 +34,11 @@ const dims = (d) => (d ? `${d.width} × ${d.height}` : '—');
 export async function onRoute() {
   const single = compareFromHash(location.hash);
   const id = analysisRunFromHash(location.hash);
+  // Chip aus der Historie: diese Auswertung aufklappen und hinscrollen (einmal je Aufruf der Adresse).
+  view.focus = analysisFocusFromHash(location.hash);
+  view.focusPending = !!view.focus;
+  // Link auf einen Test aus einer Auswertung: diesen Test aufklappen und hinscrollen.
+  view.testFocus = analysisTestFromHash(location.hash);
   $('.res-main').dataset.mode = single ? 'compare' : id ? 'analysis' : '';
   $('#res-compare').hidden = !single;
   $('#res-analysis').hidden = !id;
@@ -275,8 +280,17 @@ function renderCore() {
   }
   $('#ana-meta').textContent = tn('analysis.summary', failed, { groups: tn('analysis.groups', groups.length) });
   const snap = cmpSnapshot(groupsEl);
+  if (view.testFocus) openKeys.add(view.testFocus);
   groupsEl.innerHTML = groups.map((g) => groupHtml(g, openKeys, failed <= 3)).join('');
   cmpRestore(groupsEl, snap);
+  if (view.testFocus) {
+    const el = $(`#ana-groups details[data-key="${CSS.escape(view.testFocus)}"]`);
+    view.testFocus = '';
+    if (el) {
+      el.scrollIntoView({ block: 'start' });
+      el.querySelector('summary')?.focus({ preventScroll: true });
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -309,22 +323,41 @@ function renderAi() {
     : '';
 }
 
+/** Texte der Liste „Betroffene Tests“ (gleich im Testlotsen). */
+const testLabels = (moreHref = '') => ({
+  title: t('tests.affected', { n: '{n}' }), compare: t('chat.run.compare'), more: t('tests.more', { n: '{n}' }), moreHref,
+  className: (id) => t(`analysis.class.${id}.name`),
+});
+
 /** Am Lauf gespeicherte KI-Auswertungen: neueste zuerst, die neueste aufgeklappt. Sichtbar in jedem Modus. */
 function renderSaved() {
   const card = $('#ana-saved');
   const list = view.saved || [];
   card.hidden = !(view.runId && list.length > 0);
   if (card.hidden) return;
-  const openIds = new Set($$('#ana-saved-list details[open]').map((d) => d.dataset.id));
+  // Sprung aus der Historie: nur das Ziel aufklappen (statt der neuesten), danach gilt wieder der Aufklapp-Zustand.
+  const target = view.focusPending ? focusEntry(list, view.focus) : undefined;
+  const openIds = target ? new Set([target.id]) : new Set($$('#ana-saved-list details[open]').map((d) => d.dataset.id));
+  // Fehlgeschlagene Tests verlinken und als Liste unter jede Auswertung stellen (erst, wenn die Auswertung geladen ist).
+  const tests = view.status === 'ready' ? affectedTests(view.data, view.runId) : [];
+  const affected = affectedTestsHtml(tests, testLabels(), { max: 50, lang: getLang() });
   $('#ana-saved-list').innerHTML = list.map((e, i) => {
     const when = new Date(e.createdAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
     const service = setup.presetName(e.preset) || e.service || e.provider;
     const bits = [when, service, e.model, e.images ? tn('analysis.ai.images', e.images) : ''].filter(Boolean).join(' · ');
+    const deep = e.mode === 'intensive' ? ` <span class="run-deep">${icon('search')}${esc(t('chat.saved.deep'))}</span>` : '';
     const open = openIds.has(e.id) || e.id === view.freshId || (i === 0 && !openIds.size && !view.freshId);
     return `<details class="trow ai-entry" data-id="${esc(e.id)}"${open ? ' open' : ''}>` +
-      `<summary><span class="st-ico">${icon('activity')}</span><span class="trow-title"><span>${esc(bits)}</span></span>${icon('chevron', 'chev')}</summary>` +
-      `<div class="trow-body"><div class="ai-answer md">${renderMarkdown(e.text)}</div><p class="hint">${esc(t('analysis.ai.disclaimer'))}</p></div></details>`;
+      `<summary><span class="st-ico">${icon('activity')}</span><span class="trow-title"><span>${esc(bits)}</span>${deep}</span>${icon('chevron', 'chev')}</summary>` +
+      `<div class="trow-body"><div class="ai-answer md">${linkTestNames(renderMarkdown(e.text), tests)}</div>${affected}` +
+      `<p class="hint">${esc(t('analysis.ai.disclaimer'))}</p></div></details>`;
   }).join('');
+  if (target) {
+    view.focusPending = false;
+    const el = $(`#ana-saved-list details[data-id="${CSS.escape(target.id)}"]`);
+    el?.scrollIntoView({ block: 'start' });
+    el?.querySelector('summary')?.focus({ preventScroll: true });
+  }
 }
 
 async function runAi() {

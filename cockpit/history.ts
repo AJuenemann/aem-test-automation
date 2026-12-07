@@ -25,7 +25,8 @@ export interface RunMeta {
   /** Größe des Lauf-Verzeichnisses in Bytes (meta + report + html + artifacts). */
   sizeBytes?: number;
   /** Kurzfassung der gespeicherten KI-Auswertungen des Laufs (siehe analysis/store.ts). */
-  analysis?: { ai: number; lastAt: string; service: string; model: string };
+  /** `intensive`: davon Intensiv-Analysen des Testlotsen (fehlt in Läufen vor dem 07.12.2026, dann ergänzt `listRuns` es). */
+  analysis?: { ai: number; intensive?: number; lastAt: string; service: string; model: string };
   /**
    * Ursprüngliche Test-Auswahl — ermöglicht „Neu starten" aus der Historie.
    * Fehlt bei Läufen, die vor dieser Änderung erstellt wurden.

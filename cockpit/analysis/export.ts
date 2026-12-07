@@ -33,6 +33,53 @@ export interface ExportInput {
   now?: Date;
   /** Schwärzt lokale Pfade usw. im fertigen Text. */
   redact?: (text: string) => string;
+  /** Adresse des Cockpits (z. B. `http://cockpit.localhost:4321/`): Testnamen werden dorthin verlinkt. Leer = keine Links. */
+  baseUrl?: string;
+}
+
+/** Ein fehlgeschlagener Test mit Linkzielen im Cockpit (wie `affectedTests` in public/js/logic.js). */
+interface ReportTest { title: string; titleEn?: string; href: string; compare?: string }
+
+function reportTests(runId: string, analysis: Analysis, baseUrl: string): ReportTest[] {
+  const base = baseUrl.replace(/\/?$/, '/');
+  const seen = new Set<string>();
+  const out: ReportTest[] = [];
+  for (const it of analysis.groups.flatMap((g) => g.items)) {
+    if (seen.has(it.title)) continue;
+    seen.add(it.title);
+    out.push({
+      title: it.title, ...(it.titleEn ? { titleEn: it.titleEn } : {}),
+      href: `${base}#/ergebnisse/analyse/${runId}?test=${encodeURIComponent(it.key)}`,
+      ...(it.visual && it.attachments.expected && it.attachments.actual ? { compare: `${base}#/ergebnisse/vergleich/${runId}?item=${encodeURIComponent(it.key)}` } : {}),
+    });
+  }
+  return out;
+}
+
+/** Markdown-Linktext: Klammern maskieren, damit der Name den Link nicht beendet. */
+const mdLabel = (s: string) => s.replace(/([[\]\\])/g, '\\$1');
+
+/**
+ * Verlinkt die Namen fehlgeschlagener Tests im Markdown der KI (wörtlich und mit „…“/“…” statt "…"). Längere Namen zuerst,
+ * jede Stelle einmal; Bildtests zum Bildvergleich, die übrigen zur Stelle in der Fehleranalyse.
+ */
+export function linkTestNamesMd(text: string, tests: ReportTest[]): string {
+  const variants = tests.flatMap((x) => [x.title, x.titleEn].filter((v): v is string => !!v).flatMap((s) => {
+    const q = (o: string, c: string) => s.replace(/"([^"]*)"/g, `${o}$1${c}`);
+    return [...new Set([s, q('„', '“'), q('“', '”'), q('»', '«')])].map((v) => ({ v, x }));
+  })).filter((e) => e.v.length >= 4).sort((a, b) => b.v.length - a.v.length);
+  const marks: string[] = [];
+  let out = text;
+  for (const { v, x } of variants) {
+    if (!out.includes(v)) continue;
+    const mark = `\u0001${marks.push(`[${mdLabel(v)}](${x.compare ?? x.href})`) - 1}\u0001`;
+    // Nur ganze Wörter und nicht in `Code`-Abschnitten (ungerade Teile beim Teilen an Backticks).
+    const word = new RegExp(`(?<![\\p{L}\\p{N}])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu');
+    out = out.split('`').map((part, i) => (i % 2 === 1 ? part : part.replace(word, mark))).join('`');
+  }
+  // Platzhalter mit Steuerzeichen: kommen in KI-Text nicht vor und können keinen Testnamen treffen.
+  // eslint-disable-next-line no-control-regex
+  return out.replace(/\u0001(\d+)\u0001/g, (_, n: string) => marks[Number(n)]);
 }
 
 const cell = (s: string) => s.replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
@@ -78,8 +125,22 @@ export function buildMarkdown(i: ExportInput): string {
   if (!latest) {
     lines.push(t('export.aiNone'), '');
   } else {
-    const meta = [when(latest.createdAt), latest.service, latest.model, latest.images ? plural('analysis.ai.images', latest.images) : ''].filter(Boolean).join(' · ');
-    lines.push(`_${meta}_`, '', demote(latest.text), '', `_${t('analysis.ai.disclaimer')}_`, '');
+    const meta = [
+      latest.mode === 'intensive' ? t('history.deep') : '', when(latest.createdAt), latest.service, latest.model,
+      latest.images ? plural('analysis.ai.images', latest.images) : '',
+    ].filter(Boolean).join(' · ');
+    const tests = i.baseUrl ? reportTests(i.runId, i.analysis, i.baseUrl) : [];
+    lines.push(`_${meta}_`, '', demote(tests.length ? linkTestNamesMd(latest.text, tests) : latest.text), '');
+    // Betroffene Tests unabhängig davon, wie die KI sie nennt.
+    if (tests.length) {
+      lines.push(`**${t('tests.affected', { n: tests.length })}**`, '');
+      for (const x of tests) {
+        const name = (lang === 'en' && x.titleEn) || x.title;
+        lines.push(`- [${mdLabel(name)}](${x.href})${x.compare ? ` · [${t('chat.run.compare')}](${x.compare})` : ''}`);
+      }
+      lines.push('', `_${t('export.tests.hint')}_`, '');
+    }
+    lines.push(`_${t('analysis.ai.disclaimer')}_`, '');
   }
 
   lines.push(`## ${t('export.rules')}`, '');
