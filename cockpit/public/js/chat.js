@@ -21,6 +21,8 @@ const chat = {
   messages: [],
   /** Läufe aus diesem Gespräch: { status, elapsed, evaluation: none|queued|sending|sent|failed, progress, listOpen, cancelling } */
   runs: {},
+  /** Aufgeklappte ältere Einträge im Bereich „Testlauf“, nach Vorschlags-ID. */
+  oldOpen: {},
   /** Fehlgeschlagene Tests je ausgewertetem Lauf (aus der regelbasierten Analyse), für Links und die Liste „Betroffene Tests“. */
   tests: {},
   controller: null,
@@ -33,7 +35,7 @@ const logs = new Map();
 function save() {
   try {
     sessionStorage.setItem(STORE_KEY, JSON.stringify({
-      sessionId: chat.sessionId, engineId: chat.engineId, messages: chat.messages, runs: chat.runs, tests: chat.tests,
+      sessionId: chat.sessionId, engineId: chat.engineId, messages: chat.messages, runs: chat.runs, tests: chat.tests, oldOpen: chat.oldOpen,
     }));
   } catch { /* voll oder privater Modus */ }
 }
@@ -259,11 +261,13 @@ function runCard(p) {
 function patchRun(runId) {
   const run = chat.runs[runId];
   if (!run) return;
+  const side = $('#chat-side');
+  const near = nearEnd(side);
   for (const p of allProposals().filter((x) => x.runId === runId)) {
     const el = document.querySelector(`[data-run-card="${CSS.escape(p.id)}"]`);
     if (!el) continue;
-    const phase = phaseOf(run);
-    if (el.dataset.phase !== phase) { el.outerHTML = runCard(p); continue; }
+    // Phasenwechsel (z. B. Lauf beendet): ganz neu zeichnen, denn ob die Karte eingeklappt ist, hängt vom Status ab.
+    if (el.dataset.phase !== phaseOf(run)) { renderSide(); return; }
     const parts = runParts(p, run, progressOf(runId));
     for (const [name, html] of Object.entries(parts)) {
       const node = el.querySelector(`[data-part="${name}"]`);
@@ -274,6 +278,7 @@ function patchRun(runId) {
       }
     }
   }
+  if (near) side.scrollTop = side.scrollHeight;
 }
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -359,13 +364,39 @@ function renderLog() {
   if (nearBottom || chat.busy) log.scrollTop = log.scrollHeight;
 }
 
-/** Bereich „Testlauf“ neben dem Gespräch: Vorschläge und Läufe (neueste oben). Ohne Vorschlag bleibt er ausgeblendet. */
+/** Älterer, nicht mehr laufender Eintrag: eingeklappt mit Titel und Status (der Zustand liegt im Modell, `renderSide` zeichnet alles neu). */
+function oldEntry(p) {
+  const run = p.runId && chat.runs[p.runId];
+  const head = run
+    ? `<strong>${esc(t('chat.run.title', { env: envName(p.environment) }))}</strong>`
+      + ` <span class="chat-run-status st-${esc(run.status)}">${esc(t(`chat.run.status.${run.status}`))}</span>`
+    : `<strong>${esc(t('chat.proposal.title'))}</strong> <span class="muted">${esc(envName(p.environment))}</span>`;
+  return `<details class="chat-old" data-old="${esc(p.id)}"${chat.oldOpen[p.id] ? ' open' : ''}>
+    <summary>${icon('play')}<span>${head}</span></summary>${proposalCard(p)}</details>`;
+}
+
+const SIDE_NEAR_END = 80;
+const nearEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < SIDE_NEAR_END;
+let sideCount = 0;
+
+/**
+ * Bereich „Testlauf“ neben dem Gespräch: Vorschläge und Läufe, der neueste unten wie im Gespräch. Ältere beendete Einträge sind
+ * eingeklappt. Der Bereich folgt dem Ende, außer der Nutzer hat nach oben gescrollt. Ohne Vorschlag bleibt er ausgeblendet.
+ */
 function renderSide() {
+  const side = $('#chat-side');
+  const near = nearEnd(side);
   const proposals = allProposals();
   const on = proposals.length > 0;
-  $('#chat-side').hidden = !on;
+  const grew = proposals.length > sideCount;
+  sideCount = proposals.length;
+  side.hidden = !on;
   $('#chat-layout').dataset.side = on ? 'on' : 'off';
-  $('#chat-runs').innerHTML = on ? proposals.slice().reverse().map(proposalCard).join('') : '';
+  $('#chat-runs').innerHTML = on ? proposals.map((p, i) => {
+    const running = p.runId && chat.runs[p.runId]?.status === 'running';
+    return i < proposals.length - 1 && !running ? oldEntry(p) : proposalCard(p);
+  }).join('') : '';
+  if (near || grew) side.scrollTop = side.scrollHeight;
 }
 
 function renderForm() {
@@ -394,6 +425,7 @@ async function newConversation() {
   chat.sessionId = null;
   chat.messages = [];
   chat.runs = {};
+  chat.oldOpen = {};
   renderAll();
 }
 
@@ -570,6 +602,7 @@ async function restore() {
     chat.messages = Array.isArray(saved.messages) ? saved.messages : [];
     chat.runs = saved.runs && typeof saved.runs === 'object' ? saved.runs : {};
     chat.tests = saved.tests && typeof saved.tests === 'object' ? saved.tests : {};
+    chat.oldOpen = saved.oldOpen && typeof saved.oldOpen === 'object' ? saved.oldOpen : {};
     if (saved.engineId) chat.engineId = saved.engineId;
     for (const m of chat.messages) {
       if (m.pending) { m.pending = false; m.error = t('chat.reloaded'); }
@@ -588,6 +621,7 @@ async function restore() {
       chat.sessionId = null;
       chat.messages = [{ role: 'note', key: 'chat.restarted', params: {} }];
       chat.runs = {};
+      chat.oldOpen = {};
     }
   }
   const running = Object.entries(chat.runs).filter(([, run]) => run.status === 'running');
@@ -705,6 +739,8 @@ export function init() {
     }
     const id = e.target?.dataset?.run;
     if (id && chat.runs[id]) { chat.runs[id].listOpen = e.target.open; save(); }
+    const old = e.target?.dataset?.old;
+    if (old) { chat.oldOpen[old] = e.target.open; save(); }
     const step = chat.messages[Number(e.target?.dataset?.steps)];
     if (step) { step.stepsOpen = e.target.open; save(); }
     const thought = chat.messages[Number(e.target?.dataset?.thoughts)];

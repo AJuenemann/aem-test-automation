@@ -344,6 +344,9 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   `analysis/saved` neu; die Sitzung wird mit `/api/chat/reset` verworfen. Gemeinsame Darstellung von Auswertungen: `evaluations.js`
   (`answerHtml`, `affectedHtml`) in Analyse und Testlotse; die Rahmen (Eintrag, Sprechblase) bleiben je Ort. Die Laufkarte des Testlotsen
   zeigt nach einem Fehlschlag nur Zahlen und Links (kein `failuresFromAnalysis`/`compareKeysFromAnalysis` mehr, kein Analyse-Abruf in `finishRun`).
+- **Testlotse, Bereich „Testlauf“ (08.12.2026):** Reihenfolge wie im Gespräch, neuester Eintrag unten; der Bereich (`#chat-side`) folgt dem Ende, solange der Nutzer
+  nicht nach oben gescrollt hat (`renderSide`/`patchRun` in `chat.js`). Ältere, nicht laufende Einträge sind `details.chat-old` (eingeklappt, Zustand `chat.oldOpen` im Tab-Speicher);
+  ein laufender Lauf bleibt immer offen. Die Testliste in der Karte hängt unten an und folgt dem Lauf (`listFree`), das war schon so.
 - **Bildvergleich im eigenen Fenster:** Button `[data-popout-compare]` im `<summary>` jedes Tests mit Bildern, vor dem Prozent-Badge (Klick mit `preventDefault`, sonst klappt das `<details>` mit um; Badges mit fester Mindestbreite und leerem Platzhalter, damit die Buttons bündig stehen). Route
   `#/ergebnisse/vergleich/<Lauf-ID>?item=<analysisKey>` (`compareHash`/`compareFromHash` in `logic.js`), Abschnitt `#res-compare`, `loadCompare`
   ruft `GET /api/run/:id/analysis?item=<Schlüssel>` (Server filtert die Zeilen vor der Bildauswertung). `app.js` setzt `html.popup` (CSS blendet

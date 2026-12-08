@@ -635,6 +635,10 @@ html.popup .cmp-scroll, html.popup .cmp-stage { max-height: calc(100vh - 260px);
 .chat-side > h3 { margin: 0; font-size: var(--fs-lg); }
 .chat-side .chat-run, .chat-side .chat-proposal { margin-top: 0; }
 .chat-side #chat-runs { display: grid; gap: var(--space-3); }
+/* Älterer Lauf oder Vorschlag: eine Kopfzeile, die Karte klappt darunter auf. */
+.chat-old > summary { cursor: pointer; display: flex; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
+.chat-old > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chat-old[open] > summary { margin-bottom: var(--space-2); }
 @media (max-width: 900px) {
   .chat-layout, .chat-layout[data-side="on"] { grid-template-columns: minmax(0, 1fr); }
   .chat-side { position: static; order: -1; max-height: none; }

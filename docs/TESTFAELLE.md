@@ -1321,6 +1321,10 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
     Auswertung mit Lauf-ID geschickt und als „am Lauf gespeichert“ mit Link angezeigt, Auswertung deutlich angezeigt, bei Fehler Hinweis und „Auswertung erneut anfordern“, fehlender Arbeitsordner wird neu
     angelegt und nicht als fehlendes Programm gemeldet,
     inzwischen abgebrochener Lauf (Hinweis, keine Auswertung), unbekannte Sitzung (Gespräch beginnt neu).
+- **Laufbereich: Reihenfolge und Einklappen** (08.12.2026, `cockpit-chat-ui.spec.ts`, zwei Tests): Der Bereich „Testlauf“ hat dieselbe Richtung wie das Gespräch,
+  der neueste Eintrag steht unten und liegt im Blick (der Bereich folgt dem Ende, solange der Nutzer nicht nach oben gescrollt hat). Ältere, nicht mehr
+  laufende Einträge sind als `details.chat-old` eingeklappt (Titel und Status in der Kopfzeile); Aufklappen bleibt nach dem Neuladen erhalten
+  (`oldOpen` im Tab-Speicher). Ein laufender Lauf bleibt offen, auch wenn danach ein weiterer Vorschlag kommt, und klappt nach dem Ende zu.
 - **Laufkarte nach der Zusammenführung** (07.12.2026): Nach einem Fehlschlag zeigt die Karte Zahlen und die Links „Ergebnisse dieses Laufs“ und
   „Fehleranalyse mit Bildvergleich“ (selber Tab), aber keine Liste der Fehlschläge und keine Bildvergleich-Links. Die einklappbare Testliste
   mit dem Verlauf bleibt. Die Intensiv-Analyse nutzt denselben Dialog wie die Fehleranalyse (`deep.js`).
