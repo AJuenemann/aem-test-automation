@@ -258,7 +258,11 @@ function patchRun(runId) {
     const parts = runParts(p, run, progressOf(runId));
     for (const [name, html] of Object.entries(parts)) {
       const node = el.querySelector(`[data-part="${name}"]`);
-      if (node && node.innerHTML !== html) node.innerHTML = html;
+      if (node && node.innerHTML !== html) {
+        node.innerHTML = html;
+        // Neue Einträge hängen unten an: die Liste folgt dem Lauf, außer der Nutzer hat nach oben gescrollt.
+        if (name === 'list' && run.status === 'running' && !run.listFree) node.scrollTop = node.scrollHeight;
+      }
     }
   }
 }
@@ -679,6 +683,13 @@ export function init() {
     if (id && chat.runs[id]) { chat.runs[id].listOpen = e.target.open; save(); }
     const step = chat.messages[Number(e.target?.dataset?.steps)];
     if (step) { step.stepsOpen = e.target.open; save(); }
+  }, true);
+
+  // Merkt, ob der Nutzer in der Testliste nach oben gescrollt hat (dann folgt sie dem Lauf nicht mehr).
+  root.addEventListener('scroll', (e) => {
+    const ul = e.target;
+    const run = ul?.matches?.('[data-part="list"]') && chat.runs[ul.closest('details')?.dataset.run];
+    if (run) run.listFree = ul.scrollHeight - ul.scrollTop - ul.clientHeight > 8;
   }, true);
 
   on('run-log', ({ id, text }) => {
