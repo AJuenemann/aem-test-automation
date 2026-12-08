@@ -167,6 +167,15 @@ und einer neuen Aufnahme, wenn er sich während des Screenshots verschiebt; vorh
   `teaser.png`, `tradefair.png` (Xing-Symbol im Fußbereich entfernt), die fehlenden `link.png`, `teaseroverview.png`, `teasermixed.png` und der Eintrag „alle Kurse“ in
   `fixtures/references/dev/course-search.json` (Kursreihenfolge geändert) stammen aus dem Nach-Stand. Details in `docs/TESTFAELLE.md`
   (COMP-VIS, COURSE-1). Social Media Wall (HTTP 500) ist ein erfasster Defekt nach dem Upgrade, die Referenz bleibt.
+- **DEV-Baselines aus dem Vorher-Stand von TEST (08.12.2026, Freigabe des Nutzers):** 17 Bildvergleiche (Fußbereich ohne Xing und ohne
+  „extern“-Symbol, Testseite mit neuem Block „Folgen Sie uns“, 7 auf DEV fehlende) nutzen die Baselines aus `tests/__snapshots__/test/` (kopiert, Tag
+  `vorher-stand-test-20261130`). Grund: DEV hat den Produktionsinhalt wie TEST, die DEV-Aufnahme passte bei 49 von 50 Vergleichen auf die TEST-Baseline
+  (Newsroom nicht, Reihenfolge). Liste und Belege in `docs/TESTFAELLE.md` (COMP-VIS).
+- **KI-Auswertung: gemessene Richtung (08.12.2026):** Eine Auswertung beschrieb den neuen Block „Folgen Sie uns“ der Testseite als weggefallen.
+  `changeFromRasters`/`changeFromFiles` (`cockpit/analysis/image.ts`) zählen an den roten Stellen des Diffs, ob Inhalt (Kanten) nur in der Baseline, nur
+  in der Aufnahme oder in beiden steht (`removed`/`added`/`changed`). Der Wert geht an KI-Analyse (Bildbeschriftung, Dateiliste) und Intensiv-Analyse
+  (Dateiliste); der Prompt nennt ihn eine Messung, die vor dem Eindruck der KI gilt, und verlangt beide Richtungen. Am Lauf `24e210a0…` geprüft:
+  Testseite `added`, Section und Formular `removed`.
 - **Nach dem Upgrade nichts neu erzeugen**, bei Abweichungen gegen den Tag vergleichen
   (`git diff vorher-stand-dev-20261126 -- tests/__snapshots__/dev fixtures`, für TEST `vorher-stand-test-20261130`).
 - **TEST-Replication (JET, 27.11.2026):** Blockiert, weil für den Publisher eine falsche URL konfiguriert ist (Publish

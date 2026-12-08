@@ -11,6 +11,7 @@ import { promises as fs } from 'node:fs';
 import { PNG } from 'pngjs';
 import type { Analysis, AnalysisItem } from './rules.js';
 import type { AiFile, AiImage } from './providers.js';
+import { changeFromFiles, type ImageChange } from './image.js';
 
 export interface RedactOptions {
   /** Projektordner: wird zu `<project>`. */
@@ -55,7 +56,13 @@ export interface ImageFileInfo {
   file: string;
   role: 'baseline' | 'capture' | 'diff';
   test: string;
+  /** Gemessene Richtung der Abweichung (nur an der Diff-Datei). */
+  change?: ImageChange;
 }
+
+/** Satz für Bildbeschriftungen: sagt der KI, in welchem Bild der Inhalt steht (gemessen). */
+export const changeText = (c: ImageChange) =>
+  ({ removed: 'content only in the baseline', added: 'content only in the capture', changed: 'content gone and new content about equal' })[c.direction];
 
 const LANGUAGE = { de: 'German', en: 'English' } as const;
 
@@ -132,7 +139,7 @@ export function buildPrompt(analysis: Analysis, o: PromptOptions): string {
   // `<` wird maskiert: Kein Text in den Daten kann </data> bilden.
   const files = o.files ?? [];
   const withData = files.length
-    ? { ...data, images: files.map((f) => ({ file: f.file, role: f.role, test: o.redact(clip(f.test, 120)) })) }
+    ? { ...data, images: files.map((f) => ({ file: f.file, role: f.role, test: o.redact(clip(f.test, 120)), ...(f.change ? { change: f.change } : {}) })) }
     : data;
   const json = JSON.stringify(withData, null, 1).replace(/</g, '\\u003c');
   const hasImages = files.length > 0 || o.inlineImages === true;
@@ -146,10 +153,10 @@ export function buildPrompt(analysis: Analysis, o: PromptOptions): string {
     `"${H.verdict}": three short lists in this order, leave out empty ones: "${H.sure}" (a clearly visible difference), "${H.unclear}" (cannot be judged from the data), "${H.harmless}" (only if the pictures show that the difference lies in content that changes by nature, such as news lists or rotating slider images). Never call such a result harmless or no problem: a test that fails because content changes on its own gives false alarms and hides real findings, so say that the comparison cannot give a reliable result for this area and that the test, not the website, needs adjusting. Give a reason in one short clause for each entry.`,
     `"${H.next}": at most three bullets, each concrete and following from a finding (for an unreliable test: name the test and the changing area to be excluded or adjusted). Write "${H.none}" if nothing is needed.`,
     ...(files.length
-      ? ['The files listed under "images" in the data block below are screenshots in the working directory (baseline = before the upgrade, capture = after, diff = changed pixels in red). Use the read tool to open the baseline and the capture of every listed test before you write anything.']
+      ? ['The files listed under "images" in the data block below are screenshots in the working directory (baseline = before the upgrade, capture = after, diff = changed pixels in red). Use the read tool to open the baseline and the capture of every listed test before you write anything. The entry of a diff file may carry "change", measured in pixels and not guessed: removed = most changed content is only in the baseline (gone), added = most is only in the capture (new), changed = both about equal; the pixel counts show the mix, and pixelsInBoth means moved or altered content.']
       : []),
     ...(hasImages
-      ? ['Compare baseline and capture of each test with pictures. Check first whether images, icons, text blocks or whole areas that are in the baseline are missing or blank in the capture. Name each such difference. Only if all content is present but looks different, describe how it looks different (position, size, order). Never say that a test "looks different" without saying how. For tests without a picture, say in one short sentence that no picture was checked.']
+      ? ['Compare baseline and capture of each test with pictures, in both directions: what is only in the baseline (gone after the upgrade), what is only in the capture (new after the upgrade), and what moved or looks different (position, size, order). Name each such difference and say in which picture it is. Never say that something is missing or new unless you saw it in that picture. A measured "change" value is a fact: if what you see contradicts it, say so openly. Never say that a test "looks different" without saying how. For tests without a picture, say in one short sentence that no picture was checked.']
       : ['No screenshots were sent. Start the section "' + H.key + '" with one sentence saying that the judgement rests on figures only and that visual causes cannot be named. Do not guess what the pictures show.']),
     ...(analysis.groups.some((g) => g.items.some((i) => i.failedRequests?.length))
       ? ['Failed image requests listed for a test (failedImageRequests, status 0 = connection failed) are strong evidence for missing images: name them as the likely cause.']
@@ -193,7 +200,8 @@ export async function buildImages(analysis: Analysis): Promise<AiImage[]> {
     const box = item.image!.bbox!;
     try {
       const [expected, actual] = await Promise.all([cropPng(item.attachments.expected!, box), cropPng(item.attachments.actual!, box)]);
-      const where = `test ${JSON.stringify(clip(item.title, 80))}, area x=${box.x} y=${box.y} width=${box.width} height=${Math.min(box.height, CROP_MAX_HEIGHT)}`;
+      const change = await changeFromFiles(item.attachments);
+      const where = `test ${JSON.stringify(clip(item.title, 80))}, area x=${box.x} y=${box.y} width=${box.width} height=${Math.min(box.height, CROP_MAX_HEIGHT)}${change ? `; measured: ${changeText(change)}` : ''}`;
       images.push({ label: `Baseline (before the upgrade) for ${where}:`, base64: expected });
       images.push({ label: `Capture (after the upgrade) for ${where}:`, base64: actual });
     } catch { /* Bild fehlt oder ist defekt: dieser Test geht ohne Bild */ }
@@ -233,12 +241,13 @@ export async function buildImageFiles(analysis: Analysis): Promise<{ files: AiFi
     if (taken >= MAX_FILE_ITEMS) break;
     const n = taken + 1;
     const part: { file: AiFile; info: ImageFileInfo }[] = [];
+    const change = await changeFromFiles(item.attachments);
     for (const [key, role] of FILE_ROLES) {
       const src = item.attachments[key];
       if (!src) continue;
       try {
         const data = await fs.readFile(src);
-        part.push({ file: { name: `t${n}-${role}.png`, data }, info: { file: `t${n}-${role}.png`, role, test: item.title } });
+        part.push({ file: { name: `t${n}-${role}.png`, data }, info: { file: `t${n}-${role}.png`, role, test: item.title, ...(role === 'diff' && change ? { change } : {}) } });
       } catch { /* Datei fehlt: siehe unten */ }
     }
     if (!part.some((p) => p.info.role === 'baseline') || !part.some((p) => p.info.role === 'capture')) continue;

@@ -1152,6 +1152,10 @@ Sprachversionen.
   listet nur diese Dateien in `<data>` (Marke bleibt geschlossen), nennt das Lese-Werkzeug nur dann, und `SYSTEM_PROMPT_FILES` verbietet
   Schreiben; ohne Bilder keine Bildhinweise; Voreinstellungen: `imageFiles` nur bei `kiro-cli` und `claude-code`; Dialog: Haken bei Kiro
   (standardmäßig aus, Wert gespeichert), nicht bei „Eigener Befehl“; Wechsel des Anbietertyps setzt die Bilder-Wahl zurück.
+- **Richtung der Abweichung** (08.12.2026, `cockpit-analysis-image.spec.ts` +2, `cockpit-analysis-ai.spec.ts` erweitert): `changeFromRasters` meldet
+  `removed`, wenn Inhalt nur in der Baseline steht, `added` nur in der Aufnahme, `changed` bei Verschiebung oder Gleichstand; unpassende Größe oder
+  kein roter Pixel ergeben nichts. Der Prompt mit Bilddateien trägt `change` an der Diff-Datei und verlangt beide Richtungen; der Wert gilt vor dem
+  Eindruck der KI. Gegen echte Bilder (Lauf `24e210a0…`) geprüft: Testseite `added`, Section und Formular `removed`.
 - **Regeln und Kennzahlen**: Pixelzahl und Anteil aus der Playwright-Meldung; Klassen Layout, Seitengröße, Kopf/Fuß, Funktion, Baseline fehlt,
   Umgebung, Rauschen; Retry zählt einmal; gemeinsame Quelle bzw. Meldung; Anhänge nach Rolle; fehlerhafte `rules.json` wird verständlich
   gemeldet; Diff-Bild liefert Anteil, Streifen und Rechteck, Größenabweichung aus dem PNG-Kopf, defekte Dateien ergeben keine Kennzahl.
