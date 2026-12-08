@@ -130,13 +130,13 @@ test.describe('Cockpit i18n: Sprachwahl und Kern', { tag: '@unit' }, () => {
     expect(L.runSelectionLabel(run('2 Datei(en)'))).toBe('2 files');
     expect(L.runSelectionLabel(run('alle'))).toBe('All tests');
     expect(L.runSelectionLabel(run('unit, chromium'))).toBe('unit, chromium');
-    expect(L.runSelectionLabel(run('x', { files: ['a.spec.ts'] }))).toBe('1 file');
+    expect(L.runSelectionLabel(run('x', { files: ['a.spec.ts'] }))).toBe('a');
     expect(L.runSelectionLabel({})).toBe('—');
     I.setLang('de');
     expect(L.runSelectionLabel(run('3 Test(s)'))).toBe('3 Tests');
     expect(L.runSelectionLabel(run('2 Datei(en)'))).toBe('2 Dateien');
     expect(L.runSelectionLabel(run('alle'))).toBe('Alle Tests');
-    expect(L.runSelectionLabel(run('x', { files: ['a.spec.ts', 'b.spec.ts'] }))).toBe('2 Dateien');
+    expect(L.runSelectionLabel(run('x', { files: ['tests/x/a.spec.ts', 'tests/x/b.spec.ts'] }))).toBe('a, b');
   });
 
   test('Suche: findet Kategorien über deutschen und englischen Namen', () => {

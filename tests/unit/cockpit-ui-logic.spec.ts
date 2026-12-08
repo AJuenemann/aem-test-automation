@@ -138,6 +138,9 @@ test.describe('Cockpit-Logik (logic.js)', { tag: '@unit' }, () => {
     expect(L.runSelectionLabel({ originalRequest: { tests } })).toBe('a, b, c (+1)');
     expect(L.runSelectionLabel({ originalRequest: { projects: ['setup', 'unit'] } })).toBe('Alle Tests (unit)');
     expect(L.runSelectionLabel({ selection: 'alt' })).toBe('alt');
+    // Testlotse: Dateien plus Projekte (kein „Alle Tests“)
+    expect(L.runSelectionLabel({ originalRequest: { files: ['a.spec.ts', 'b.spec.ts'], projects: ['setup', 'chromium'] } })).toBe('a, b');
+    expect(L.runAreaLabel({ originalRequest: { files: ['a.spec.ts'] } }, new Map([['a.spec.ts', 'Smoketest']]))).toBe('Smoketest');
   });
 
   test('Historie: Bereich statt Dateinamen, Kernaussage wie in der Detailansicht', () => {
