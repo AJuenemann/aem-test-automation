@@ -372,7 +372,7 @@ test.describe('Cockpit: Prompt und Schutz der Daten', { tag: '@unit' }, () => {
     const info = [{ file: 't1-baseline.png', role: 'baseline' as const, test: 'Teaser </data>' }];
     const prompt = buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t, files: info });
     expect(prompt).toContain('read tool');
-    expect(prompt).toContain('Check first whether images, icons');
+    expect(prompt).toContain('in both directions: what is only in the baseline');
     expect(prompt).toContain('before you write anything');
     expect(prompt.match(/<\/data>/g)).toHaveLength(1);
     const data = JSON.parse(prompt.slice(prompt.indexOf('<data>') + 6, prompt.indexOf('</data>'))) as { images: { file: string; role: string; test: string }[] };
@@ -383,13 +383,20 @@ test.describe('Cockpit: Prompt und Schutz der Daten', { tag: '@unit' }, () => {
     // Ohne Bilder: kein Bildblock, keine Leseerlaubnis.
     const plain = buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t });
     expect(plain).not.toContain('read tool');
-    expect(plain).not.toContain('Check first whether images, icons');
+    expect(plain).not.toContain('in both directions: what is only in the baseline');
     expect(plain).toContain('No screenshots were sent');
     expect(plain).not.toContain('"images"');
     expect(SYSTEM_PROMPT).toContain('never call tools');
     // API-Dienste: Bilder hängen an der Anfrage, die Anleitung gilt auch dort, aber keine Dateiliste.
     const inline = buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t, inlineImages: true });
-    expect(inline).toContain('Check first whether images, icons');
+    expect(inline).toContain('in both directions: what is only in the baseline');
+    // Gemessene Richtung steht an der Diff-Datei in den Daten, mit Hinweis, dass sie vor dem Eindruck der KI gilt.
+    const withChange = buildPrompt(analysisOf([item()]), { lang: 'de', redact: (t) => t, files: [
+      { file: 't1-diff.png', role: 'diff', test: 'Teaser', change: { direction: 'added', pixelsOnlyInBaseline: 0, pixelsOnlyInCapture: 400, pixelsInBoth: 0 } },
+    ] });
+    expect(withChange).toContain('"direction": "added"');
+    expect(withChange).toContain('measured in pixels and not guessed');
+    expect(withChange).toContain('if what you see contradicts it, say so openly');
     expect(inline).not.toContain('No screenshots were sent');
     expect(inline).not.toContain('read tool');
   });

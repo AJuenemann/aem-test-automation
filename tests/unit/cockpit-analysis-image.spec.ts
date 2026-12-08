@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
-import { diffStatsFromRaster, imageStatsFor, readPngSize } from '../../cockpit/analysis/image.js';
+import { changeFromRasters, diffStatsFromRaster, imageStatsFor, readPngSize } from '../../cockpit/analysis/image.js';
 
 /** PNG mit weißem Grund; `red` färbt Rechtecke rein rot (Playwright-Markierung). */
 function makePng(width: number, height: number, red: { x: number; y: number; w: number; h: number }[] = []): PNG {
@@ -79,5 +79,37 @@ test.describe('Cockpit: Bildkennzahlen der Fehleranalyse', { tag: '@unit' }, () 
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  /** Weißes Bild; `ink` malt ein blaues Rechteck (Symbol), `red` markiert die Abweichung wie Playwright. */
+  const raster = (ink: { x: number; y: number; w: number; h: number }[] = [], red: { x: number; y: number; w: number; h: number }[] = []) => {
+    const png = makePng(60, 40, red);
+    for (const r of ink) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      const i = (y * 60 + x) * 4;
+      png.data[i] = 30; png.data[i + 1] = 130; png.data[i + 2] = 190;
+    }
+    return png;
+  };
+  const box = { x: 10, y: 10, w: 20, h: 20 };
+
+  test('Richtung der Abweichung: nur in der Baseline = removed, nur in der Aufnahme = added', () => {
+    const diff = raster([], [box]);
+    // Symbol steht in der Baseline, in der Aufnahme fehlt es (Xing im Fußbereich).
+    // Gezählt werden Kanten und Inhalt, nicht die gleichmäßige Fläche im Inneren.
+    expect(changeFromRasters(raster([box]), raster(), diff)).toMatchObject({ direction: 'removed', pixelsOnlyInCapture: 0, pixelsInBoth: 0 });
+    expect(changeFromRasters(raster([box]), raster(), diff)!.pixelsOnlyInBaseline).toBeGreaterThan(0);
+    // Umgekehrt: neuer Bereich in der Aufnahme (Block „Folgen Sie uns“ auf der Testseite).
+    expect(changeFromRasters(raster(), raster([box]), diff)).toMatchObject({ direction: 'added', pixelsOnlyInBaseline: 0 });
+  });
+
+  test('Richtung der Abweichung: Inhalt in beiden Bildern oder gemischt = changed, unpassende Größe = nichts', () => {
+    const moved = { x: 20, y: 10, w: 20, h: 20 };
+    // Verschoben: je Seite die Hälfte nur dort, die Mitte in beiden.
+    const r = changeFromRasters(raster([box]), raster([moved]), raster([], [{ x: 10, y: 10, w: 30, h: 20 }]));
+    expect(r?.direction).toBe('changed');
+    expect(r!.pixelsInBoth).toBeGreaterThan(0);
+    expect(changeFromRasters(raster([box]), raster(), makePng(30, 30, [{ x: 0, y: 0, w: 5, h: 5 }]))).toBeUndefined();
+    // Kein roter Pixel: nichts zu zählen.
+    expect(changeFromRasters(raster([box]), raster(), raster())).toBeUndefined();
   });
 });

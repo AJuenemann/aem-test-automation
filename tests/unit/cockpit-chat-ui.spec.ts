@@ -104,6 +104,9 @@ test.beforeAll(async () => {
         if (String(b.message).includes('Vergleiche')) {
           return res.end(`${JSON.stringify({ type: 'chunk', text: 'Vergleich.' })}\n${JSON.stringify({ type: 'done', proposals: [], notSaved: 'multiple' })}\n`);
         }
+        if (String(b.message).includes('Zweiter')) {
+          return res.end(`${JSON.stringify({ type: 'chunk', text: 'Noch ein Vorschlag.' })}\n${JSON.stringify({ type: 'done', proposals: [{ ...PROPOSAL, id: 'p2' }] })}\n`);
+        }
         if (String(b.message).includes('Direkt')) {
           // Direktstart durch den Server: Vorschlag kommt sofort mit Lauf-ID.
           activeId = RUN_ID;
@@ -311,6 +314,47 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     await page.setViewportSize({ width: 700, height: 900 });
     const narrow = { chat: await page.locator('.chat-card').boundingBox(), side: await side.boundingBox() };
     expect(narrow.side!.y).toBeLessThan(narrow.chat!.y);
+  });
+
+  /** Zweiter Vorschlag im selben Gespräch (Id p2) über die Eingabe. */
+  async function secondProposal(page: import('@playwright/test').Page) {
+    await page.locator('#chat-input').fill('Zweiter Vorschlag bitte');
+    await page.locator('#chat-input').press('Enter');
+    await expect(page.locator('#chat-runs [data-proposal="p2"]')).toBeVisible();
+  }
+
+  test('Laufbereich: neuester Eintrag unten und im Blick, älterer beendeter eingeklappt (Zustand bleibt nach Neuladen)', async ({ page }) => {
+    await page.setViewportSize({ width: 1300, height: 600 });
+    await page.goto(`${base}/#/assistent`);
+    await page.getByRole('button', { name: 'Starte den Smoketest auf DEV.' }).click();
+    await expect(page.locator('#chat-runs [data-proposal="p1"]')).toBeVisible();
+    await secondProposal(page);
+    const entries = page.locator('#chat-runs > *');
+    await expect(entries).toHaveCount(2);
+    // Reihenfolge alt, neu: oben die Kopfzeile des älteren Vorschlags, unten die offene Karte.
+    await expect(entries.nth(0)).toHaveAttribute('data-old', 'p1');
+    await expect(entries.nth(1)).toHaveAttribute('data-proposal', 'p2');
+    await expect(entries.nth(1)).toBeInViewport();
+    const old = page.locator('details.chat-old');
+    await expect(old).not.toHaveAttribute('open', '');
+    await old.locator('summary').click();
+    await expect(old).toHaveAttribute('open', '');
+    // Das toggle-Ereignis kommt asynchron: erst reloaden, wenn der Zustand gespeichert ist.
+    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('aem-cockpit-chat-v1') || '{}').oldOpen?.p1)).toBe(true);
+    await page.reload();
+    await expect(page.locator('details.chat-old')).toHaveAttribute('open', '');
+  });
+
+  test('Laufbereich: ein laufender Lauf bleibt offen, auch wenn danach ein weiterer Vorschlag kommt', async ({ page }) => {
+    await startViaProposal(page);
+    pushLog(LOG_START);
+    await secondProposal(page);
+    await expect(page.locator('details.chat-old')).toHaveCount(0);
+    await expect(page.locator('#chat-runs > .chat-run')).toBeVisible();
+    // Nach dem Ende ist der Lauf nicht mehr der neueste und klappt zu.
+    endRun('passed');
+    await expect(page.locator('details.chat-old > summary .chat-run-status')).toHaveText('bestanden');
+    await expect(page.locator('details.chat-old')).not.toHaveAttribute('open', '');
   });
 
   /** Startet über den Vorschlag „Smoketest auf DEV“ und wartet auf den verbundenen Strom. */

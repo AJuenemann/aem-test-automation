@@ -471,6 +471,14 @@ Newsroom. Rein lesend — der Schreib-Guard ist nicht berührt.
   TEST unverändert (grün). Die auf DEV fehlenden Baselines `link.png`, `teaseroverview.png` und `teasermixed.png` (Link, Teaser-Übersicht,
   Teaser gemischt) wurden am 07.12.2026 mit Freigabe des Nutzers ebenfalls aus dem Nach-Stand erzeugt; sie haben keinen Vorher-Stand
   auf DEV. Danach zweimal ohne Schreiben verglichen: grün.
+- **Baselines DEV aus dem Vorher-Stand von TEST übernommen (08.12.2026, Entscheidung Nutzer):** Lauf `24e210a0…` (DEV) war bei 8 Seiten
+  rot mit je 865 Pixeln (Section, Presse, Event, Slider, Gallery, Businesscard, Filter, Fehlerseite 404): Xing-Symbol bei „Folgen Sie uns“ und das
+  Symbol „öffnet extern“ an den Schnelleinstiegs-Links fehlen. Formular: dasselbe, dazu der zufällige Prüfcode (rund 120 Pixel, unter der
+  Toleranz). Testseite (VIS-1): Der Block „Folgen Sie uns“ ist in der Aufnahme neu. Publish-HTML von DEV und TEST ist an diesen Stellen gleich (lesend
+  geprüft): Es ist der eingespielte Produktionsinhalt, kein Upgrade-Befund. Vergleich DEV gegen die TEST-Baselines (`BASELINE_FROM=test`): 49 von 50
+  grün, nur Newsroom weicht ab (Reihenfolge der Pressemitteilungen, DEV-Baseline bleibt). Deshalb wurden diese 10 Baselines und die 7 auf DEV
+  fehlenden (`textinline`, `wideimage`, `sliderbigslide`, `filmstrip`, `stage`, `contentnav`, `forminput`) aus `tests/__snapshots__/test/` kopiert.
+  Sie stammen aus dem Vorher-Stand von TEST (Tag `vorher-stand-test-20261130`), sind also keine Aufnahme nach dem Upgrade. Danach DEV ohne Schreiben: 50 von 50 grün.
 - **Grenze**: nur Publish (JET-Vorgabe). Ohne Publish-URL überspringt sich der
   Test sauber. Baselines pro `AEM_ENV` getrennt (Vorher-/Nachher). Bekannte
   Unterschiede zwischen TEST und DEV (z.B. Tags, Newsroom-Sortierung) stehen in
@@ -1152,6 +1160,10 @@ Sprachversionen.
   listet nur diese Dateien in `<data>` (Marke bleibt geschlossen), nennt das Lese-Werkzeug nur dann, und `SYSTEM_PROMPT_FILES` verbietet
   Schreiben; ohne Bilder keine Bildhinweise; Voreinstellungen: `imageFiles` nur bei `kiro-cli` und `claude-code`; Dialog: Haken bei Kiro
   (standardmäßig aus, Wert gespeichert), nicht bei „Eigener Befehl“; Wechsel des Anbietertyps setzt die Bilder-Wahl zurück.
+- **Richtung der Abweichung** (08.12.2026, `cockpit-analysis-image.spec.ts` +2, `cockpit-analysis-ai.spec.ts` erweitert): `changeFromRasters` meldet
+  `removed`, wenn Inhalt nur in der Baseline steht, `added` nur in der Aufnahme, `changed` bei Verschiebung oder Gleichstand; unpassende Größe oder
+  kein roter Pixel ergeben nichts. Der Prompt mit Bilddateien trägt `change` an der Diff-Datei und verlangt beide Richtungen; der Wert gilt vor dem
+  Eindruck der KI. Gegen echte Bilder (Lauf `24e210a0…`) geprüft: Testseite `added`, Section und Formular `removed`.
 - **Regeln und Kennzahlen**: Pixelzahl und Anteil aus der Playwright-Meldung; Klassen Layout, Seitengröße, Kopf/Fuß, Funktion, Baseline fehlt,
   Umgebung, Rauschen; Retry zählt einmal; gemeinsame Quelle bzw. Meldung; Anhänge nach Rolle; fehlerhafte `rules.json` wird verständlich
   gemeldet; Diff-Bild liefert Anteil, Streifen und Rechteck, Größenabweichung aus dem PNG-Kopf, defekte Dateien ergeben keine Kennzahl.
@@ -1321,6 +1333,10 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
     Auswertung mit Lauf-ID geschickt und als „am Lauf gespeichert“ mit Link angezeigt, Auswertung deutlich angezeigt, bei Fehler Hinweis und „Auswertung erneut anfordern“, fehlender Arbeitsordner wird neu
     angelegt und nicht als fehlendes Programm gemeldet,
     inzwischen abgebrochener Lauf (Hinweis, keine Auswertung), unbekannte Sitzung (Gespräch beginnt neu).
+- **Laufbereich: Reihenfolge und Einklappen** (08.12.2026, `cockpit-chat-ui.spec.ts`, zwei Tests): Der Bereich „Testlauf“ hat dieselbe Richtung wie das Gespräch,
+  der neueste Eintrag steht unten und liegt im Blick (der Bereich folgt dem Ende, solange der Nutzer nicht nach oben gescrollt hat). Ältere, nicht mehr
+  laufende Einträge sind als `details.chat-old` eingeklappt (Titel und Status in der Kopfzeile); Aufklappen bleibt nach dem Neuladen erhalten
+  (`oldOpen` im Tab-Speicher). Ein laufender Lauf bleibt offen, auch wenn danach ein weiterer Vorschlag kommt, und klappt nach dem Ende zu.
 - **Laufkarte nach der Zusammenführung** (07.12.2026): Nach einem Fehlschlag zeigt die Karte Zahlen und die Links „Ergebnisse dieses Laufs“ und
   „Fehleranalyse mit Bildvergleich“ (selber Tab), aber keine Liste der Fehlschläge und keine Bildvergleich-Links. Die einklappbare Testliste
   mit dem Verlauf bleibt. Die Intensiv-Analyse nutzt denselben Dialog wie die Fehleranalyse (`deep.js`).

@@ -1333,7 +1333,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
           const { files, info } = await buildImageFiles(await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs));
           const roles = new Map(info.map((i) => [i.file, i]));
           evidenceFiles.push(...await chats.addEvidence(session, files.map((f) => ({
-            name: f.name, data: f.data, role: roles.get(f.name)?.role ?? 'diff', test: roles.get(f.name)?.test ?? '',
+            name: f.name, data: f.data, role: roles.get(f.name)?.role ?? 'diff', test: roles.get(f.name)?.test ?? '', change: roles.get(f.name)?.change,
           }))));
         }
       }
