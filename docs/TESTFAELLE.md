@@ -471,6 +471,14 @@ Newsroom. Rein lesend — der Schreib-Guard ist nicht berührt.
   TEST unverändert (grün). Die auf DEV fehlenden Baselines `link.png`, `teaseroverview.png` und `teasermixed.png` (Link, Teaser-Übersicht,
   Teaser gemischt) wurden am 07.12.2026 mit Freigabe des Nutzers ebenfalls aus dem Nach-Stand erzeugt; sie haben keinen Vorher-Stand
   auf DEV. Danach zweimal ohne Schreiben verglichen: grün.
+- **Baselines DEV aus dem Vorher-Stand von TEST übernommen (08.12.2026, Entscheidung Nutzer):** Lauf `24e210a0…` (DEV) war bei 8 Seiten
+  rot mit je 865 Pixeln (Section, Presse, Event, Slider, Gallery, Businesscard, Filter, Fehlerseite 404): Xing-Symbol bei „Folgen Sie uns“ und das
+  Symbol „öffnet extern“ an den Schnelleinstiegs-Links fehlen. Formular: dasselbe, dazu der zufällige Prüfcode (rund 120 Pixel, unter der
+  Toleranz). Testseite (VIS-1): Der Block „Folgen Sie uns“ ist in der Aufnahme neu. Publish-HTML von DEV und TEST ist an diesen Stellen gleich (lesend
+  geprüft): Es ist der eingespielte Produktionsinhalt, kein Upgrade-Befund. Vergleich DEV gegen die TEST-Baselines (`BASELINE_FROM=test`): 49 von 50
+  grün, nur Newsroom weicht ab (Reihenfolge der Pressemitteilungen, DEV-Baseline bleibt). Deshalb wurden diese 10 Baselines und die 7 auf DEV
+  fehlenden (`textinline`, `wideimage`, `sliderbigslide`, `filmstrip`, `stage`, `contentnav`, `forminput`) aus `tests/__snapshots__/test/` kopiert.
+  Sie stammen aus dem Vorher-Stand von TEST (Tag `vorher-stand-test-20261130`), sind also keine Aufnahme nach dem Upgrade. Danach DEV ohne Schreiben: 50 von 50 grün.
 - **Grenze**: nur Publish (JET-Vorgabe). Ohne Publish-URL überspringt sich der
   Test sauber. Baselines pro `AEM_ENV` getrennt (Vorher-/Nachher). Bekannte
   Unterschiede zwischen TEST und DEV (z.B. Tags, Newsroom-Sortierung) stehen in
