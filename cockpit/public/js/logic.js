@@ -449,6 +449,9 @@ export function shouldAutoOpenAnalysis({ status, failed, hash, navigated, blocke
 /** Schalter „Nach einem Lauf mit Fehlschlägen die Fehleranalyse öffnen“: gespeichert als 'on' | 'off', Standard an. */
 export const parseAutoAnalysis = (raw) => raw !== 'off';
 
+/** Sendetaste im Testlotsen: 'enter' (Enter sendet) | 'button' (nur die Schaltfläche sendet) | null (noch nicht gewählt). */
+export const parseChatSend = (raw) => (raw === 'enter' || raw === 'button' ? raw : null);
+
 /**
  * Fehlgeschlagene Tests eines Laufs mit Linkzielen (Testlotse, Fehleranalyse): jeder Test führt zu seiner Stelle in der
  * Fehleranalyse (`href`), Bildtests mit Baseline und Aufnahme zusätzlich zum Bildvergleich (`compare`, eigenes Fenster).

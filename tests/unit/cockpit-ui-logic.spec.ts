@@ -319,6 +319,13 @@ test.describe('Cockpit-Logik: Fehleranalyse', { tag: '@unit' }, () => {
     expect(L.parseAutoAnalysis('off')).toBe(false);
   });
 
+  test('Sendetaste im Testlotsen: nur „enter“ und „button“ gelten, sonst nicht gewählt', () => {
+    expect(L.parseChatSend('enter')).toBe('enter');
+    expect(L.parseChatSend('button')).toBe('button');
+    expect(L.parseChatSend(null)).toBeNull();
+    expect(L.parseChatSend('Unsinn')).toBeNull();
+  });
+
   test('Gemeinsame Quelle: technisches Präfix entfällt', () => {
     expect(L.sharedSource('visual: components/a.spec.ts')).toBe('components/a.spec.ts');
     expect(L.sharedSource('TimeoutError')).toBe('TimeoutError');

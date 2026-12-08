@@ -1,6 +1,6 @@
 // Einstellungen: Darstellung und Sprache, Standardwerte für Testläufe.
 // Alles liegt im Browser (localStorage) dieses Rechners. Theme und Sprache setzt app.js (Ereignisse pref-theme, pref-lang).
-import { $, $$, emit, on, state, savePrefs, toast, loadRunDefaults, saveRunDefaults, autoAnalysisEnabled, saveAutoAnalysis } from './core.js';
+import { $, $$, emit, on, state, savePrefs, toast, loadRunDefaults, saveRunDefaults, autoAnalysisEnabled, saveAutoAnalysis, chatSendMode, saveChatSend } from './core.js';
 import { t, LANG_KEY } from './i18n.js';
 import { applyRunDefaults, fixedLang, parseRunDefaults, runDefaultsChanged } from './logic.js';
 
@@ -21,6 +21,9 @@ function renderAppearance() {
   $$('input[name="pref-lang"]').forEach((r) => { r.checked = r.value === lang; });
   $('#pref-lang-hint').textContent = t('prefs.lang.hint.system');
   $('#pref-auto-analysis').checked = autoAnalysisEnabled();
+  const send = chatSendMode();
+  $$('input[name="pref-chat-send"]').forEach((r) => { r.checked = r.value === send; });
+  $('#pref-chat-send-hint').textContent = send ? '' : t('prefs.send.hint.unset');
 }
 
 // ---------------------------------------------------------------------------
@@ -83,6 +86,7 @@ export function init() {
   $('#pref-appearance').addEventListener('change', (e) => {
     if (e.target.name === 'pref-theme') emit('pref-theme', { value: e.target.value });
     if (e.target.name === 'pref-lang') emit('pref-lang', { value: e.target.value });
+    if (e.target.name === 'pref-chat-send') saveChatSend(e.target.value);
     if (e.target.id === 'pref-auto-analysis') saveAutoAnalysis(e.target.checked); // gleich wirksam, kein Speichern-Knopf
   });
   $('#pref-run-form').addEventListener('change', () => { updateRunFields(); updateSaveButton(); });

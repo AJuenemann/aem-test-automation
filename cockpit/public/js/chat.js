@@ -2,7 +2,7 @@
 // Testsuite nutzt (cockpit/agent/). Läufe starten hier, ohne den Reiter zu verlassen: per Klick auf einen Vorschlag
 // oder direkt, wenn der Mensch ausdrücklich darum bittet (das entscheidet der Server). Der Reiter zeigt den Fortschritt,
 // lässt abbrechen und holt nach dem Ende automatisch eine Auswertung. Der Zustand übersteht ein Neuladen (sessionStorage).
-import { $, api, apiError, esc, icon, on, state, envLabel, toast } from './core.js';
+import { $, api, apiError, esc, icon, on, state, envLabel, toast, chatSendMode, saveChatSend } from './core.js';
 import { renderMarkdown, splitAgentOutput, stepTextKey, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, affectedTests } from './logic.js';
 import { affectedHtml as affectedList, answerHtml } from './evaluations.js';
 import { t, getLang, locale } from './i18n.js';
@@ -623,6 +623,13 @@ export function onShow() {
   ensureEngines().then(focusInput);
 }
 
+/** Hinweis unter dem Eingabefeld je nach Sendetaste; die Erstfrage steht nur, solange noch nichts gewählt ist. */
+function renderSendHint() {
+  const mode = chatSendMode();
+  $('#chat-keys').textContent = t(mode === 'button' ? 'chat.input.hint.button' : 'chat.input.hint');
+  $('#chat-send-ask').hidden = mode !== null;
+}
+
 export function init() {
   $('#chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -631,10 +638,17 @@ export function init() {
     input.value = '';
     send(text);
   });
-  // Enter sendet, Umschalt+Enter macht eine neue Zeile.
+  // Einstellung „Senden im Testlotsen“: Enter sendet (Standard), oder Enter macht eine neue Zeile und nur die Schaltfläche sendet.
   $('#chat-input').addEventListener('keydown', (e) => {
+    if (chatSendMode() === 'button') return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chat-form').requestSubmit(); }
   });
+  $('#chat-send-ask').addEventListener('click', (e) => {
+    const mode = e.target.closest('[data-chat-send]')?.dataset.chatSend;
+    if (mode) { saveChatSend(mode); $('#chat-input').focus(); }
+  });
+  on('chat-send-change', renderSendHint);
+  renderSendHint();
   $('#chat-stop').addEventListener('click', () => chat.controller?.abort());
   $('#chat-new').addEventListener('click', () => newConversation());
   $('#chat-engine').addEventListener('change', (e) => {
@@ -701,6 +715,6 @@ export function init() {
     if (d.running && id && chat.runs[id]) { chat.runs[id].elapsed = d.elapsed; patchRun(id); }
   });
   on('run-done', ({ id, status }) => { finishRun(id, status); });
-  on('lang-change', () => { renderEngines(); renderLog(); renderSide(); });
+  on('lang-change', () => { renderEngines(); renderLog(); renderSide(); renderSendHint(); });
   restore().catch(() => { chat.ready = true; renderAll(); });
 }

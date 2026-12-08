@@ -224,6 +224,35 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     expect(chatBodies[1]).toMatchObject({ sessionId: 'sess-1' });
   });
 
+  test('Sendetaste: Erstfrage nur ohne Wahl, Wahl „Schaltfläche“ macht aus Enter eine neue Zeile, Einstellung wirkt sofort', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    const ask = page.locator('#chat-send-ask');
+    const input = page.locator('#chat-input');
+    await expect(ask).toBeVisible();
+    await ask.locator('[data-chat-send="button"]').click();
+    await expect(ask).toBeHidden();
+    expect(await page.evaluate(() => localStorage.getItem('aem-cockpit-chat-send'))).toBe('button');
+    await page.reload();
+    await expect(ask).toBeHidden();
+    // Enter sendet nicht mehr: Es entsteht eine Zeile, die Schaltfläche sendet.
+    await input.fill('Zeile 1');
+    await input.press('Enter');
+    await input.pressSequentially('Zeile 2');
+    await expect(input).toHaveValue('Zeile 1\nZeile 2');
+    expect(chatBodies).toHaveLength(0);
+    await page.locator('#chat-send').click();
+    await expect.poll(() => chatBodies.length).toBe(1);
+    // Einstellungen: Wahl steht dort, ein Wechsel auf „Enter“ wirkt ohne Neuladen.
+    await page.goto(`${base}/#/einstellungen`);
+    await expect(page.locator('input[name="pref-chat-send"][value="button"]')).toBeChecked();
+    await page.locator('input[name="pref-chat-send"][value="enter"]').check();
+    await page.goto(`${base}/#/assistent`);
+    await expect(input).toBeEnabled();
+    await input.fill('Wieder Enter');
+    await input.press('Enter');
+    await expect.poll(() => chatBodies.length).toBe(2);
+  });
+
   test('Vorschlag startet erst per Klick, mit sicheren Werten, und der Reiter bleibt offen', async ({ page }) => {
     await page.goto(`${base}/#/assistent`);
     await page.getByRole('button', { name: 'Schlage einen Smoketest auf DEV vor.' }).click();

@@ -247,7 +247,9 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   `results.js`, `history.js`, `tools.js`, `evaluations.js` und `deep.js` gemeinsam für Fehleranalyse und Testlotse). Vanilla-ES-Module, kein Build.
 - Die Module sprechen über Ereignisse (`emit`/`on` in `core.js`), nicht über
   zyklische Importe. Reine Logik gehört nach `logic.js`: nur dort ist sie unter Node testbar.
-- localStorage-Schlüssel: `aem-cockpit-prefs-v2`, `aem-cockpit-theme` und `aem-cockpit-lang`.
+- localStorage-Schlüssel: `aem-cockpit-prefs-v2`, `aem-cockpit-theme` und `aem-cockpit-lang`. Dazu `aem-cockpit-chat-send`
+  (Sendetaste im Testlotsen: `enter` | `button`, fehlt = noch nicht gewählt, bis dahin sendet Enter; Erstfrage unter dem Eingabefeld,
+  später in den Einstellungen; `parseChatSend` in `logic.js`).
 - **Zweisprachig (DE/EN-US, ab 19.11.2026)**: Texte stehen in `js/i18n/de.js` und `js/i18n/en.js`
   (flache Schlüssel, Platzhalter `{name}`, Plural `.one`/`.other`), Kern in `js/i18n.js`
   (`t`, `tn`, `locale`, DOM-frei, Default `de`). Statisches HTML nutzt `data-i18n`,

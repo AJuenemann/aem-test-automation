@@ -392,7 +392,12 @@
                   <button type="submit" id="chat-send" class="btn btn-primary" data-i18n="chat.send">Senden</button>
                 </div>
               </div>
-              <p class="hint chat-keys" data-i18n="chat.input.hint">Enter sendet, Umschalt+Enter macht eine neue Zeile.</p>
+              <p id="chat-keys" class="hint chat-keys"></p>
+              <fieldset id="chat-send-ask" class="chat-send-ask" hidden>
+                <legend class="hint" data-i18n="chat.send.ask">Wie möchtest du Nachrichten senden?</legend>
+                <button type="button" class="btn" data-chat-send="enter" data-i18n="chat.send.opt.enter">Enter sendet</button>
+                <button type="button" class="btn" data-chat-send="button" data-i18n="chat.send.opt.button">Nur die Schaltfläche sendet</button>
+              </fieldset>
               <p id="chat-privacy" class="hint chat-privacy"></p>
             </form>
           </div>
@@ -427,6 +432,12 @@
                 <label class="check"><input type="radio" name="pref-lang" value="de" /><span data-i18n="lang.name.de">Deutsch</span></label>
                 <label class="check"><input type="radio" name="pref-lang" value="en" /><span data-i18n="lang.name.en">Englisch</span></label>
                 <p id="pref-lang-hint" class="hint"></p>
+              </fieldset>
+              <fieldset class="prefs-choice">
+                <legend class="field-label" data-i18n="prefs.send.legend">Senden im Testlotsen</legend>
+                <label class="check"><input type="radio" name="pref-chat-send" value="enter" /><span data-i18n="prefs.send.enter">Enter sendet, Umschalt+Enter macht eine neue Zeile</span></label>
+                <label class="check"><input type="radio" name="pref-chat-send" value="button" /><span data-i18n="prefs.send.button">Nur die Schaltfläche „Senden“ sendet, Enter macht eine neue Zeile</span></label>
+                <p id="pref-chat-send-hint" class="hint"></p>
               </fieldset>
               <fieldset class="prefs-choice">
                 <legend class="field-label" data-i18n="prefs.auto.legend">Nach einem Testlauf</legend>

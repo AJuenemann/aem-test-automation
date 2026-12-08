@@ -1,5 +1,5 @@
 // Gemeinsamer Kern des Cockpits: Zustand, Einstellungen, API-Helfer, Dialog, Toast.
-import { esc, parseRunDefaults, applyRunDefaults, parseAutoAnalysis } from './logic.js';
+import { esc, parseRunDefaults, applyRunDefaults, parseAutoAnalysis, parseChatSend } from './logic.js';
 import { t, hasKey, getLang } from './i18n.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -141,6 +141,15 @@ export function autoAnalysisEnabled() {
 }
 export function saveAutoAnalysis(on) {
   try { localStorage.setItem(AUTO_ANALYSIS_KEY, on ? 'on' : 'off'); } catch { /* privater Modus */ }
+}
+/** Sendetaste im Testlotsen (Einstellungen). `null` = noch nicht gewählt, bis dahin sendet Enter. */
+export const CHAT_SEND_KEY = 'aem-cockpit-chat-send';
+export function chatSendMode() {
+  try { return parseChatSend(localStorage.getItem(CHAT_SEND_KEY)); } catch { return null; }
+}
+export function saveChatSend(mode) {
+  try { localStorage.setItem(CHAT_SEND_KEY, mode); } catch { /* privater Modus */ }
+  emit('chat-send-change', { mode });
 }
 /** Nach `loadPrefs` aufrufen: Feste Standardwerte überschreiben die zuletzt verwendeten Werte. */
 export const applyStoredRunDefaults = () => applyRunDefaults(state, loadRunDefaults());
