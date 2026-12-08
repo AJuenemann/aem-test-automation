@@ -14,7 +14,7 @@ betroffene Services (siehe Priorisierung).
 | Umgebung | Author-URL                                   | Zweck                       |
 | -------- | -------------------------------------------- | --------------------------- |
 | TEST     | https://aem-author-test.ws.fraunhofer.de     | primäre Testumgebung        |
-| DEV      | https://aem-author-dev.ws.fraunhofer.de      | Entwicklung; ggf. kein LDAP |
+| DEV      | https://aem-author-dev.ws.fraunhofer.de      | Entwicklung; kein LDAP      |
 | LEGACY   | ursprünglich vorgesehene Referenz „Hydra"    | **kein Zugriff, voraussichtlich nicht möglich**; ungenutzt |
 
 - Spielwiesen (schreibend): `/content/fhgtest` für Seiten,

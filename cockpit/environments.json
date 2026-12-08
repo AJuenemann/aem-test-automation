@@ -2,8 +2,8 @@
   "environments": [
     {
       "id": "dev",
-      "label": "DEV (Entwicklung, ggf. kein LDAP)",
-      "labelEn": "DEV (development, possibly no LDAP)",
+      "label": "DEV (Entwicklung, kein LDAP)",
+      "labelEn": "DEV (development, no LDAP)",
       "baseUrl": "https://aem-author-dev.ws.fraunhofer.de",
       "publishUrl": "https://aem-publish1-dev.ws.fraunhofer.de",
       "env": "dev"

@@ -255,7 +255,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
 
   test('Vorschlag startet erst per Klick, mit sicheren Werten, und der Reiter bleibt offen', async ({ page }) => {
     await page.goto(`${base}/#/assistent`);
-    await page.getByRole('button', { name: 'Schlage einen Smoketest auf DEV vor.' }).click();
+    await page.getByRole('button', { name: 'Starte den Smoketest auf DEV.' }).click();
     const card = page.locator('#chat-side .chat-proposal');
     await expect(page.locator('#chat-side')).toBeVisible();
     await expect(page.locator('#chat-side')).toContainText('Testlauf');
@@ -316,7 +316,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
   /** Startet über den Vorschlag „Smoketest auf DEV“ und wartet auf den verbundenen Strom. */
   async function startViaProposal(page: import('@playwright/test').Page) {
     await page.goto(`${base}/#/assistent`);
-    await page.getByRole('button', { name: 'Schlage einen Smoketest auf DEV vor.' }).click();
+    await page.getByRole('button', { name: 'Starte den Smoketest auf DEV.' }).click();
     await page.locator('.chat-proposal').getByRole('button', { name: 'Lauf starten' }).click();
     await expect.poll(() => streamRes !== null).toBe(true);
   }
@@ -390,7 +390,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     await expect(page.locator('.chat-run')).toContainText('2 von 3 Tests fertig');
     streamRes = null;
     await page.reload();
-    await expect(page.locator('.chat-user')).toHaveText(/Schlage einen Smoketest auf DEV vor\./);
+    await expect(page.locator('.chat-user')).toHaveText(/Starte den Smoketest auf DEV\./);
     await expect.poll(() => streamRes !== null).toBe(true);
     await expect(page.locator('.chat-run')).toContainText('2 von 3 Tests fertig');
     pushLog('  ✘ 2.0s\n\n✘ Lauf failed nach 3.0s\n');

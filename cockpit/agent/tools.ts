@@ -211,7 +211,10 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
         preview: input.preview,
         instruction:
           'Der Lauf läuft. Fortschritt und „Lauf abbrechen“ zeigt das Cockpit im Reiter. Nach dem Ende bekommst du automatisch ' +
-          'eine Nachricht zur Auswertung. Warte nicht auf das Ende und frage get_status nicht wiederholt ab. Sag dem Menschen kurz, was läuft.',
+          'eine Nachricht zur Auswertung. Warte nicht auf das Ende und frage get_status nicht wiederholt ab. ' +
+          'Fasse den gestarteten Lauf so zusammen: ein kurzer Einleitungssatz, dann eine Aufzählung (Markdown-Liste) mit den wichtigsten Angaben ' +
+          '(Umgebung, Umfang bzw. Testdateien, Browser-Modus, soweit bekannt). Der Mensch ist schon im Cockpit: Verweise nicht auf das Cockpit ' +
+          'und kündige nicht an, dass du den Lauf danach auswertest, außer er fragt danach.',
       };
     }
     return {
@@ -219,7 +222,7 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
       preview: input.preview,
       ...(res.startError ? { startError: res.startError } : {}),
       instruction:
-        'Der Lauf ist NICHT gestartet. Im Cockpit erscheint unter deiner Antwort die Schaltfläche „Lauf starten“. Sag dem Menschen das.' +
+        'Der Lauf ist NICHT gestartet. Die Schaltfläche „Lauf starten“ steht rechts neben dem Gespräch im Bereich „Testlauf“ (nicht unter deiner Antwort). Sag dem Menschen das.' +
         (res.startError ? ' Nenne kurz den Grund, warum er nicht direkt starten konnte.' : ''),
     };
   }

@@ -654,6 +654,7 @@ html.popup .cmp-scroll, html.popup .cmp-stage { max-height: calc(100vh - 260px);
 .chat-steps summary { cursor: pointer; display: flex; gap: var(--space-2); align-items: center; }
 .chat-steps.has-problem summary { color: var(--fail); }
 .chat-steps .chat-tools { margin: var(--space-2) 0 0; }
+.chat-thoughts-text { margin: var(--space-2) 0 0; white-space: pre-wrap; }
 .chat-ref { display: flex; gap: var(--space-2); align-items: center; margin: var(--space-2) 0 0; font-size: var(--fs-sm); color: var(--text-muted); }
 .chat-msg { display: grid; gap: 2px; }
 .chat-who { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted); }

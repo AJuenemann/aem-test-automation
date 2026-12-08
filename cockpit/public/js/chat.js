@@ -97,6 +97,15 @@ function stepsHtml(tools, m, index) {
   </details>`;
 }
 
+/** Überlegungen des Agenten: immer eingeklappt, bis der Nutzer sie öffnet (als Text, nie als HTML). */
+function thoughtsHtml(thoughts, m, index) {
+  if (!thoughts) return '';
+  return `<details class="chat-steps chat-thoughts" data-thoughts="${index}"${m.thoughtsOpen ? ' open' : ''}>
+    <summary>${icon('info')}<span>${esc(t('chat.thoughts'))}</span></summary>
+    <p class="chat-thoughts-text">${esc(thoughts)}</p>
+  </details>`;
+}
+
 /** Im Gespräch steht nur ein Verweis; die Karte selbst liegt im Bereich „Testlauf“. */
 const proposalRef = (p) =>
   `<p class="chat-ref">${icon('play')}<span>${esc(t('chat.ref', { env: envName(p.environment) }))}</span></p>`;
@@ -331,7 +340,7 @@ function renderLog() {
     if (m.role === 'user') {
       return `<div class="chat-msg chat-user"><p class="chat-who">${esc(t('chat.you'))}</p><div class="chat-bubble">${esc(m.text)}</div></div>`;
     }
-    const { answer, tools } = splitAgentOutput(`${m.toolText || ''}${m.text}`);
+    const { answer, tools, thoughts } = splitAgentOutput(`${m.toolText || ''}${m.text}`);
     const waiting = m.deep ? t('chat.deep.working') : m.auto ? t('chat.run.evaluating') : t('chat.thinking');
     // Antwort zu genau einem Lauf: Testnamen verlinken, darunter die Liste der betroffenen Tests.
     const runOf = !m.pending && m.savedTo?.runId;
@@ -340,6 +349,7 @@ function renderLog() {
       : m.pending ? `<p class="chat-waiting"><span class="spinner" aria-hidden="true"></span><span>${esc(waiting)}</span></p>` : '';
     return `<div class="chat-msg chat-agent"><p class="chat-who">${esc(t('chat.agent'))}</p><div class="chat-bubble">
       ${stepsHtml(tools, m, i)}
+      ${thoughtsHtml(thoughts, m, i)}
       ${body}
       ${m.error ? `<p class="chat-error" role="alert">${icon('alert')}<span>${esc(m.error)}</span></p>` : ''}
       ${(m.proposals || []).map(proposalRef).join('')}
@@ -697,6 +707,8 @@ export function init() {
     if (id && chat.runs[id]) { chat.runs[id].listOpen = e.target.open; save(); }
     const step = chat.messages[Number(e.target?.dataset?.steps)];
     if (step) { step.stepsOpen = e.target.open; save(); }
+    const thought = chat.messages[Number(e.target?.dataset?.thoughts)];
+    if (thought) { thought.thoughtsOpen = e.target.open; save(); }
   }, true);
 
   // Merkt, ob der Nutzer in der Testliste nach oben gescrollt hat (dann folgt sie dem Lauf nicht mehr).

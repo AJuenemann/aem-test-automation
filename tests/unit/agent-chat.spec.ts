@@ -334,6 +334,10 @@ test.describe('Assistent: Logik der Oberfläche (logic.js)', { tag: '@unit', ann
       { name: 'list_runs', state: 'ok' }, { name: 'ls /', state: 'denied' }, { name: 'get_run_report', state: 'running' },
     ]);
     expect(L.splitAgentOutput('nur Text').tools).toEqual([]);
+    // Überlegungen stehen nie in der Antwort, auch unvollständig beim Streamen.
+    expect(L.splitAgentOutput('<thinking>Nutzer will X</thinking>Antwort').answer).toBe('Antwort');
+    expect(L.splitAgentOutput('<thinking>Nutzer will X</thinking>Antwort').thoughts).toBe('Nutzer will X');
+    expect(L.splitAgentOutput('Hallo <thinking>halber Gedanke').answer).toBe('Hallo');
   });
 
   test('Sprung zur Auswertung (analysisHash, analysisFocusFromHash, focusEntry): Ziel je Art, ungültige Ziele ignoriert', () => {

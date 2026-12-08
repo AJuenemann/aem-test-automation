@@ -800,6 +800,9 @@ export function applyRunDefaults(state, defaults) {
 export function splitAgentOutput(raw) {
   const tools = [];
   const answer = [];
+  // Überlegungen des Agenten (`<thinking>…</thinking>`, auch noch unvollständig beim Streamen) gehören nicht in die Antwort.
+  const thoughts = [];
+  raw = String(raw || '').replace(/<thinking>([\s\S]*?)(<\/thinking>|$)/gi, (_, body) => { thoughts.push(body.trim()); return ''; });
   const nameOf = (s) => (/@[\w.-]+\/([\w-]+)/.exec(s) || [])[1] || s.replace(/^Running:\s*/, '').trim();
   for (const line of String(raw || '').split('\n')) {
     const m = /^\[(tool|denied)\]\s*(.*)$/.exec(line.trim());
@@ -820,7 +823,7 @@ export function splitAgentOutput(raw) {
     }
     if (/^Running:/i.test(rest)) tools.push({ name: nameOf(rest), state: 'running' });
   }
-  return { answer: answer.join('\n').trim(), tools };
+  return { answer: answer.join('\n').trim(), tools, thoughts: thoughts.filter(Boolean).join('\n\n') };
 }
 
 const STEP_TOOLS = ['get_status', 'list_environments', 'list_tests', 'list_runs', 'get_run_report', 'get_run_analysis',
