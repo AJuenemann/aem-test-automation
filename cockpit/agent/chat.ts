@@ -35,6 +35,11 @@ export function systemPrompt(lang: 'de' | 'en'): string {
     'a proposal the person starts with a button. The tool result says "started" or "proposed": report exactly that and never',
     'claim a start that the tool did not confirm. After "started" do not wait for the end and do not poll get_status: the',
     'cockpit shows the progress and sends you a message when the run has finished. Prefer small runs (for example the smoke test).',
+    '"All tests" means all startable files in one start_run (up to 50 files); do not split it into several runs. Only one run',
+    'can be active at a time. Firefox tests (category "Firefox") never run through you: they cannot be combined with other',
+    'tests. The person starts them in the test run wizard ("Prepare test run", category "Firefox", selected alone) as their own run.',
+    'That works only if the cockpit itself was started from Terminal.app (npm run cockpit), not from Kiro. When someone asks for all',
+    'tests, say in one short sentence that Firefox is not part of it and can be started separately in the wizard as its own run.',
     'To repeat a previous run ("run the last tests again", "repeat run X") call rerun_run with runId ("latest" = newest',
     'finished run). It repeats exactly the same individual tests. Never approximate a rerun with whole files via start_run.',
     'Questions about a run ("what happened in the last run?"): first call get_saved_analysis with brief=true for that run',
@@ -291,7 +296,7 @@ export function parseProposal(raw: unknown): Omit<RunProposal, 'id' | 'runId' | 
   if (!p || typeof p !== 'object') bad('kein Objekt');
   const { environment, files, tests, rerunOf, projects, grep, repeatEach, smokeGate, preview, explicit } = p as Partial<RunProposal>;
   if (typeof environment !== 'string' || !/^[a-z0-9-]{1,40}$/.test(environment)) bad('environment');
-  if (!Array.isArray(files) || files.length > 20 || !files.every((f) => typeof f === 'string' && FILE_RE.test(f))) bad('files');
+  if (!Array.isArray(files) || files.length > 50 || !files.every((f) => typeof f === 'string' && FILE_RE.test(f))) bad('files');
   if (tests !== undefined && (!Array.isArray(tests) || tests.length > 500 || !tests.every((x) =>
     x && typeof x.file === 'string' && FILE_RE.test(x.file) && Number.isInteger(x.line) && x.line > 0
     && (x.title === undefined || (typeof x.title === 'string' && x.title.length <= 500))))) bad('tests');

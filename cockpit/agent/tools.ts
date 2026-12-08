@@ -462,7 +462,7 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
       write: true,
       shape: {
         environment: z.string().max(40).optional().describe('Kennung aus list_environments, z. B. "dev".'),
-        files: z.array(z.string().max(200)).min(1).max(20).optional().describe('Testdateien aus list_tests.'),
+        files: z.array(z.string().max(200)).min(1).max(50).optional().describe('Testdateien aus list_tests.'),
         grep: z.string().max(200).optional().describe('Zusätzlicher Titelfilter (Playwright-Regex).'),
         repeatEach: z.number().int().min(1).max(5).optional().describe('Wiederholungen je Test, Standard 1.'),
         smokeGate: z.boolean().optional().describe('Smoketest vorab ausführen (Standard false).'),
