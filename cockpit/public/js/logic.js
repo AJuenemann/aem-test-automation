@@ -286,9 +286,11 @@ export function runSelectionLabel(run) {
   const tests = run.originalRequest?.tests;
   const projects = run.originalRequest?.projects;
   const specFiles = run.originalRequest?.files;
-  if (tests?.length) {
+  // Tests vor Dateien vor Projekten: Vorschläge des Testlotsen tragen Dateien UND Projekte (sonst stünde dort „Alle Tests (chromium)“).
+  const paths = tests?.length ? tests.map((x) => x.file) : specFiles;
+  if (paths?.length) {
     const files = [...new Set(
-      tests.map((t) => (t.file || '').split('/').pop().replace(/\.(spec|test)\.[cm]?[jt]sx?$/i, '')),
+      paths.map((p) => (p || '').split('/').pop().replace(/\.(spec|test)\.[cm]?[jt]sx?$/i, '')),
     )].filter(Boolean);
     if (!files.length) return storedSelection(run.selection) || '—';
     const shown = files.slice(0, 3).join(', ');
@@ -298,7 +300,6 @@ export function runSelectionLabel(run) {
     const meaningful = projects.filter((p) => p !== 'setup');
     return meaningful.length ? t('run.all.projects', { projects: meaningful.join(', ') }) : t('run.all');
   }
-  if (specFiles?.length) return tn('run.files', specFiles.length);
   return storedSelection(run.selection) || '—';
 }
 
@@ -308,8 +309,10 @@ export function runSelectionLabel(run) {
  * (ältere Läufe, ausgeblendete Bereiche wie Unit): dann gilt `runSelectionLabel`.
  */
 export function runAreaLabel(run, fileToGroup) {
-  const tests = run.originalRequest?.tests;
-  if (!tests?.length) return '';
+  const req = run.originalRequest;
+  // Testlotsen-Vorschläge tragen nur Dateien, keine Einzeltests.
+  const tests = req?.tests?.length ? req.tests : (req?.files || []).map((file) => ({ file }));
+  if (!tests.length) return '';
   // Firefox-Läufe: Die Dateien stehen auch im Bereich ihres Chrome-Tests, gewählt wurde aber „Firefox".
   const browser = browserFromProjects(run.originalRequest?.projects);
   if (browser) return browser;
