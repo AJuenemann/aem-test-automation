@@ -115,9 +115,11 @@ Suche/Oak-Indizes, User-Admin-Grundfunktionen und Berechtigungs-/Rollentests.
 
 ## Setup
 
+Einrichtung auf einem anderen Rechner, Übergabe und Prüfung der gleichen Qualität: [`docs/Einrichtung_und_Rechnerwechsel.md`](docs/Einrichtung_und_Rechnerwechsel.md).
+
 ```bash
-npm install
-npx playwright install chromium
+npm ci   # nicht `npm install`: nur `npm ci` hält die Versionen aus package-lock.json
+npx playwright install chromium firefox   # Firefox nur für FF-1, FF-2
 cp .env.example .env   # Werte eintragen (siehe unten)
 ```
 
