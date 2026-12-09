@@ -102,6 +102,10 @@ Umfang: 139 AEM-Testfälle (13 Smoketest inkl. Login, 12 Basisfunktionen,
 und 456 Unit-Tests. Der Login (LOGIN-1, `auth.setup.ts`) zählt seit 19.11.2026
 als Testfall des Smoketests (einheitlich mit dem Testplan).
 
+**Einrichtung und Rechnerwechsel:** `docs/Einrichtung_und_Rechnerwechsel.md` beschreibt, was nicht im Repo liegt, wie man auf einem anderen Rechner dieselbe Qualität erreicht
+und wie man das prüft. **Bei jeder Änderung an Versionen, Umgebungsvariablen, Geheimnissen, Ablagen außerhalb des Repos, MCP-Pfaden oder Prüfschritten nachführen** (Kapitel 7 dort)
+und das Änderungsprotokoll ergänzen.
+
 **Datum:** Vor jeder Datumsangabe in Dokumenten und Meldungen `date` ausführen. Das Datum im Gesprächskontext kann veraltet
 sein (am 25.11.2026 führte das zu falschen Angaben zu „heute" und „morgen").
 
