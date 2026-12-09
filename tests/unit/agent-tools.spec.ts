@@ -82,7 +82,7 @@ test.describe('Agent: Problem-Sammlung lesen', { tag: '@unit' }, () => {
 test.describe('Agent: Eintrag vorschlagen (propose_issue)', { tag: '@unit' }, () => {
   const draft = {
     title: 'Neuer Fall', status: 'entwurf', cause: 'vermutet', env: 'dev', category: 'Umgebung', patterns: ['x'],
-    observation: 'o', causeText: 'c', action: 'a', evidence: 'e',
+    what: 'w', why: 'y', steps: ['s'], observation: 'o', causeText: 'c', evidence: 'e',
   };
   test('Nur mit Rückruf des Assistenten angeboten; ohne ihn weder sichtbar noch ausführbar', async () => {
     const { client } = mockClient();

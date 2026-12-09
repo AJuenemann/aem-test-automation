@@ -29,9 +29,13 @@ export interface IssueDraft {
   tests: string[];
   /** TT.MM.JJJJ, Standard: heute. */
   lastSeen?: string;
+  /** Kurz und in einfacher Sprache für Manager und Redakteure: „Was ist das?“ und „Warum?“. */
+  what: string;
+  why: string;
+  /** Schritte (Umgang), jeder Punkt eine Zeile. */
+  steps: string[];
   observation: string;
   causeText: string;
-  action: string;
   evidence: string;
 }
 
@@ -49,7 +53,7 @@ export interface IssuePreview {
 
 const DATE = /^\d{2}\.\d{2}\.\d{4}$/;
 const ID = /^PB-\d{3,}$/;
-const MAX = { title: 160, pattern: 200, section: 4000, items: 10 };
+const MAX = { title: 160, pattern: 200, section: 4000, short: 800, step: 600, steps: 8, items: 10 };
 
 const bad = (message: string, params: Record<string, string | number> = {}) => new IssueError('issues.invalid', message, params);
 
@@ -61,10 +65,10 @@ function oneLine(v: unknown, field: string, max: number): string {
   return s;
 }
 
-function block(v: unknown, field: string): string {
+function block(v: unknown, field: string, max: number = MAX.section): string {
   if (typeof v !== 'string' || !v.trim()) throw bad(`Feld ${field} fehlt.`, { field });
   const s = v.trim().replace(/\r\n/g, '\n');
-  if (s.length > MAX.section) throw bad(`Feld ${field} ist zu lang (höchstens ${MAX.section} Zeichen).`, { field, max: MAX.section });
+  if (s.length > max) throw bad(`Feld ${field} ist zu lang (höchstens ${max} Zeichen).`, { field, max });
   // Eine Überschrift der zweiten Ebene würde die Abschnitte des Eintrags durcheinanderbringen.
   if (/^##\s/m.test(s)) throw bad(`Feld ${field} darf keine Überschrift „## “ enthalten.`, { field });
   return s;
@@ -77,11 +81,18 @@ function list(v: unknown, field: string, max: number): string[] {
   return v.map((x, i) => oneLine(x, `${field}[${i + 1}]`, max));
 }
 
+/** Schritte: 1 bis 8 einzeilige Punkte, ein führendes „- “ wird entfernt. */
+function steps(v: unknown): string[] {
+  if (!Array.isArray(v) || !v.length) throw bad('Feld steps braucht mindestens einen Schritt (Liste).', { field: 'steps' });
+  if (v.length > MAX.steps) throw bad(`Feld steps hat zu viele Schritte (höchstens ${MAX.steps}).`, { field: 'steps', max: MAX.steps });
+  return v.map((x, i) => oneLine(typeof x === 'string' ? x.replace(/^\s*[-*]\s+/, '') : x, `steps[${i + 1}]`, MAX.step));
+}
+
 /** Prüft die Form eines Entwurfs (Typen, Längen, Zeilenumbrüche). Die inhaltliche Prüfung macht danach `parseIssue`. */
 export function normalizeDraft(raw: unknown): IssueDraft {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('Der Entwurf fehlt.');
   const r = raw as Record<string, unknown>;
-  const known = new Set(['id', 'title', 'status', 'cause', 'env', 'category', 'patterns', 'tests', 'lastSeen', 'observation', 'causeText', 'action', 'evidence']);
+  const known = new Set(['id', 'title', 'status', 'cause', 'env', 'category', 'patterns', 'tests', 'lastSeen', 'what', 'why', 'steps', 'observation', 'causeText', 'evidence']);
   for (const k of Object.keys(r)) if (!known.has(k)) throw bad(`Unbekanntes Feld: ${k}.`, { field: k });
   const pick = <T extends string>(v: unknown, field: string, allowed: readonly T[]): T => {
     if (typeof v !== 'string' || !allowed.includes(v as T)) throw bad(`Feld ${field}: erlaubt sind ${allowed.join(', ')}.`, { field });
@@ -109,9 +120,11 @@ export function normalizeDraft(raw: unknown): IssueDraft {
     patterns: list(r.patterns, 'patterns', MAX.pattern),
     tests: list(r.tests, 'tests', MAX.pattern),
     ...(lastSeen ? { lastSeen } : {}),
+    what: block(r.what, 'what', MAX.short),
+    why: block(r.why, 'why', MAX.short),
+    steps: steps(r.steps),
     observation: block(r.observation, 'observation'),
     causeText: block(r.causeText, 'causeText'),
-    action: block(r.action, 'action'),
     evidence: block(r.evidence, 'evidence'),
   };
 }
@@ -137,7 +150,7 @@ export function buildIssueText(d: IssueDraft, id: string, today: string): string
     ...(d.tests.length ? ['tests:', ...d.tests.map((t) => `  - ${t}`)] : []),
     `bestaetigt: ${today}`, `zuletzt_gesehen: ${d.lastSeen ?? today}`, '---', '',
   ];
-  return `${head.join('\n')}\n# ${id} ${d.title}\n\n## Beobachtung\n${d.observation}\n\n## Ursache\n${d.causeText}\n\n## Umgang\n${d.action}\n\n## Beleg\n${d.evidence}\n`;
+  return `${head.join('\n')}\n# ${id} ${d.title}\n\n## Was ist das?\n${d.what}\n\n## Warum?\n${d.why}\n\n## Umgang\n${d.steps.map((s) => `- ${s}`).join('\n')}\n\n## Beobachtung\n${d.observation}\n\n## Ursache\n${d.causeText}\n\n## Beleg\n${d.evidence}\n`;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9äöüß]+/g, '');

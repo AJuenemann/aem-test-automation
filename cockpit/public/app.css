@@ -487,9 +487,21 @@ dialog h3 { font-size: var(--fs-lg); margin-bottom: var(--space-2); }
 .agroup { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); gap: var(--space-3); }
 .agroup + .agroup { margin-top: var(--space-4); }
 .agroup-desc, .agroup-rec, .agroup-shared { margin: 0; overflow-wrap: anywhere; }
-.known { margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); background: var(--accent-soft); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.known { margin: 0 0 var(--space-3); padding: 0 0 0 var(--space-3); border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
+.known p { margin: 0 0 var(--space-2); }
+.known-head { display: flex; gap: var(--space-2); align-items: baseline; margin: 0 0 var(--space-1, 4px); }
+.known-kicker { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-ink); }
+.known-title { margin: 0 0 var(--space-2); font-size: var(--fs, 15px); font-weight: 700; }
+.known-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+.known-chip { padding: 1px 9px; border: 1px solid var(--text-muted); border-radius: 999px; font-size: 12px; color: var(--text-muted); }
+.known-chip-ok { border-color: var(--pass); color: var(--pass); }
+.known-chip-warn { border-color: var(--flaky); color: var(--flaky); }
+.known-label { margin: 0 0 2px; font-weight: 700; }
+.known-steps { margin: 0 0 var(--space-3); padding-left: 1.2em; }
+.known-full-btn { margin: 0 0 var(--space-2); padding: 0; border: 0; background: none; color: var(--link); font: inherit; text-decoration: underline; cursor: pointer; }
+.known-full-body { margin-top: var(--space-2); font-size: var(--fs-sm); color: var(--text-muted); }
+.known-hint { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
 .known-ref { background: var(--mark-bg); color: var(--mark-text); border: 1px solid var(--mark-border); padding: 0 5px; border-radius: 4px; font-weight: 700; white-space: nowrap; }
-.known p { margin: 0 0 var(--space-1, 4px); }
 .agroup-rec { padding: var(--space-2) var(--space-3); background: var(--accent-soft); border-radius: var(--radius-sm); }
 .akv { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--space-4); margin: 0; }
 .akv dt { color: var(--text-muted); }

@@ -60,7 +60,7 @@ const ANALYSIS = {
       items: [{
         key: 'c', title: 'kurssuche: treffer', file: 'regression/course.spec.ts', project: 'chromium', suite: '', classId: 'functional', ruleIndex: 6, visual: false,
         evidence: {}, errorSummary: 'TimeoutError: locator.click: Timeout 5000ms exceeded.', signature: 'TimeoutError', attachments: { trace: '/files/runs/x/trace.zip' },
-        knownIssues: [{ id: 'PB-001', title: 'Kurssuche hängt auf DEV', cause: 'vermutet', category: 'Umgebung', action: 'Nur auf TEST prüfen.' }],
+        knownIssues: [{ id: 'PB-001', title: 'Kurssuche hängt auf DEV', cause: 'vermutet', category: 'Umgebung', env: 'dev', lastSeen: '09.12.2026', what: 'Die Kurssuche antwortet nicht.', why: 'Die Suche ist auf DEV nicht eingerichtet.', steps: ['Nur auf TEST prüfen.', 'Kein Fehler der Migration.'], action: '- Nur auf TEST prüfen.' }],
       }],
     },
   ],
@@ -92,6 +92,7 @@ test.beforeAll(async () => {
     const url = new URL(req.url || '/', 'http://x');
     const json = (data: unknown, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
     if (url.pathname.startsWith('/api/')) requests.push(`${req.method} ${url.pathname}`);
+    if (url.pathname === '/api/issues/PB-001') return json({ id: 'PB-001', body: '# PB-001 Kurssuche hängt auf DEV\n\n## Beobachtung\nDetails zum Fall.' });
     if (url.pathname === '/api/chat/engines') return json({ engines: [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, images: false, available: true }]});
     if (url.pathname === '/api/chat' && req.method === 'POST') {
       const chunks: Buffer[] = [];
@@ -189,14 +190,25 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     expect(requests.filter((r) => r.startsWith('POST'))).toEqual([]);
     expect(requests.some((r) => /\/analysis\/ai|\/api\/chat/.test(r))).toBe(false);
   });
-  test('Bekanntes Problem aus der Sammlung: Hinweis am Test mit Umgang, Ursache vermutet gekennzeichnet, kein KI-Aufruf', async ({ page }) => {
+  test('Bekanntes Problem aus der Sammlung: strukturiert (Titel, Kennzeichen, Was/Warum/Schritte), voller Eintrag erst beim Aufklappen, kein KI-Aufruf', async ({ page }) => {
     await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
     await start(page);
     // Der einzige Test der Gruppe ist bei höchstens drei Fehlern schon aufgeklappt.
     const known = page.locator('details.trow[data-key="c"] .known[data-known="PB-001"]');
-    await expect(known).toContainText('Bekanntes Problem PB-001');
-    await expect(known.locator('.badge-flaky')).toBeVisible(); // Ursache vermutet
-    await expect(known).toContainText('Nur auf TEST prüfen.');
+    await expect(known.locator('.known-kicker')).toHaveText('Bekanntes Problem');
+    await expect(known.locator('.known-ref')).toHaveText('PB-001');
+    await expect(known.locator('.known-title')).toHaveText('Kurssuche hängt auf DEV');
+    await expect(known.locator('.known-chip')).toHaveText(['Ursache vermutet', 'Umgebung', 'nur DEV', 'zuletzt gesehen 09.12.2026']);
+    await expect(known.locator('.known-chip-warn')).toHaveCount(1);
+    await expect(known.locator('.known-label')).toHaveText(['Was ist das?', 'Warum?', 'Was ist zu tun?']);
+    await expect(known).toContainText('Die Kurssuche antwortet nicht.');
+    await expect(known.locator('.known-steps li')).toHaveText(['Nur auf TEST prüfen.', 'Kein Fehler der Migration.']);
+    // Der volle Eintrag wird erst beim Aufklappen geladen.
+    expect(requests).not.toContain('GET /api/issues/PB-001');
+    await known.locator('.known-full-btn').click();
+    await expect(known.locator('.known-full-btn')).toHaveAttribute('aria-expanded', 'true');
+    await expect(known.locator('.known-full-body')).toContainText('Beobachtung');
+    expect(requests).toContain('GET /api/issues/PB-001');
     await expect(page.locator('.known')).toHaveCount(1); // nur der Test mit Treffer
     expect(requests.filter((r) => r.startsWith('POST'))).toEqual([]);
   });
@@ -232,7 +244,7 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     await start(page);
     const layout = page.locator('.agroup[data-class="layout"]');
     await expect(layout.getByRole('heading', { name: 'Layout-Abweichung' })).toBeVisible();
-    await expect(layout).toContainText('Empfehlung:');
+    await expect(layout).toContainText('Empfehlung:'); // kein Test der Gruppe hat ein bekanntes Problem
     await expect(layout).toContainText('2 Bildvergleiche aus derselben Testdatei: components/visual-publish.spec.ts');
     await layout.locator('summary').first().click();
     const facts = layout.locator('.akv').first();
@@ -242,6 +254,8 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     await expect(facts).toContainText('Baseline 1280 × 3904, Aufnahme 1280 × 3904');
 
     const functional = page.locator('.agroup[data-class="functional"]');
+    // Jeder Test der Gruppe ist ein bekanntes Problem: dessen Hinweis nennt die Schritte, die allgemeine Empfehlung entfällt.
+    await expect(functional.locator('.agroup-rec')).toHaveCount(0);
     // Der einzige Test der Gruppe ist bei höchstens drei Fehlern schon aufgeklappt.
     await expect(functional.locator('details')).toHaveAttribute('open', '');
     await expect(functional.locator('.err-summary')).toContainText('TimeoutError');

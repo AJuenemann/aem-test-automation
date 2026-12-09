@@ -5,19 +5,20 @@ import { parseIssue, findSecrets, findPersonHints } from '../../cockpit/analysis
 
 const DIR = path.resolve('docs/probleme');
 
-const head = (over: Record<string, string> = {}, extra = '') => {
+const BODY = '## Was ist das?\nKurz.\n\n## Warum?\nDarum.\n\n## Umgang\n- Erst das.\n- Dann das.\n\n## Beobachtung\nB.\n\n## Ursache\nU.\n\n## Beleg\nL.';
+const head = (over: Record<string, string> = {}, extra = '', body = BODY) => {
   const f: Record<string, string> = {
     id: 'PB-001', titel: 'Beispiel', status: 'bestätigt', ursache: 'vermutet', umgebung: 'dev', kategorie: 'Funktion',
     bestaetigt: '09.12.2026', zuletzt_gesehen: '09.12.2026', ...over,
   };
   const lines = Object.entries(f).filter(([, v]) => v !== '').map(([k, v]) => `${k}: ${v}`);
-  return `---\n${lines.join('\n')}\nmuster:\n  - Timeout \\d+ms\n  - HTTP 500\ntests:\n  - OVL-6\n${extra}---\n\nText.`;
+  return `---\n${lines.join('\n')}\nmuster:\n  - Timeout \\d+ms\n  - HTTP 500\ntests:\n  - OVL-6\n${extra}---\n\n${body}`;
 };
 
 test.describe('Problem-Sammlung: Format', { tag: '@unit' }, () => {
   test('ein gültiger Eintrag wird gelesen', () => {
     const i = parseIssue(head());
-    expect(i).toMatchObject({ id: 'PB-001', status: 'bestätigt', env: 'dev', patterns: ['Timeout \\d+ms', 'HTTP 500'], tests: ['OVL-6'], body: 'Text.' });
+    expect(i).toMatchObject({ id: 'PB-001', status: 'bestätigt', env: 'dev', patterns: ['Timeout \\d+ms', 'HTTP 500'], tests: ['OVL-6'], what: 'Kurz.', why: 'Darum.', steps: ['Erst das.', 'Dann das.'] });
   });
 
   for (const [name, text, msg] of [
@@ -28,6 +29,9 @@ test.describe('Problem-Sammlung: Format', { tag: '@unit' }, () => {
     ['Datum falsch', head({ bestaetigt: '2026-12-09' }), /Datum/],
     ['Titel fehlt', head({ titel: '' }), /titel/],
     ['ungültige Regex', head({}, '').replace('Timeout \\d+ms', '(offen'), /Regex/],
+    ['Was ist das? fehlt', head({}, '', BODY.replace('## Was ist das?\nKurz.\n\n', '')), /Was ist das/],
+    ['Warum? leer', head({}, '', BODY.replace('Darum.', '')), /Warum/],
+    ['Umgang ohne Aufzählung', head({}, '', BODY.replace('- Erst das.\n- Dann das.', 'Erst das, dann das.')), /Aufzählung/],
   ] as [string, string, RegExp][]) {
     test(`Fehler: ${name}`, () => expect(() => parseIssue(text)).toThrow(msg));
   }

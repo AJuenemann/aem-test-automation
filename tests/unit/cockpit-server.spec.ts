@@ -17,8 +17,8 @@ let port = 0;
 let exited: Promise<void>;
 /** Eigene Problem-Sammlung für den Test: Der Dienst schreibt nie in die echte `docs/probleme`. */
 let issuesDir = '';
-const SEED = '---\nid: PB-001\ntitel: Vorhandener Eintrag\nstatus: bestätigt\nursache: bestätigt\numgebung: alle\nkategorie: Funktion\nmuster:\n  - vorhanden \\d+\nbestaetigt: 09.12.2026\nzuletzt_gesehen: 09.12.2026\n---\n\n# PB-001 Vorhandener Eintrag\n\n## Beobachtung\nx\n\n## Ursache\ny\n\n## Umgang\nTun Sie z.\n\n## Beleg\nb\n';
-const DRAFT = { title: 'Neuer Fall', status: 'bestätigt', cause: 'bestätigt', env: 'dev', category: 'Umgebung', patterns: ['neuer fall \\d+'], observation: 'Beobachtet.', causeText: 'Ursache.', action: 'Umgang.', evidence: 'Beleg.' };
+const SEED = '---\nid: PB-001\ntitel: Vorhandener Eintrag\nstatus: bestätigt\nursache: bestätigt\numgebung: alle\nkategorie: Funktion\nmuster:\n  - vorhanden \\d+\nbestaetigt: 09.12.2026\nzuletzt_gesehen: 09.12.2026\n---\n\n# PB-001 Vorhandener Eintrag\n\n## Was ist das?\nw\n\n## Warum?\ny\n\n## Umgang\n- Tun Sie z.\n\n## Beobachtung\nx\n\n## Ursache\nu\n\n## Beleg\nb\n';
+const DRAFT = { title: 'Neuer Fall', status: 'bestätigt', cause: 'bestätigt', env: 'dev', category: 'Umgebung', patterns: ['neuer fall \\d+'], what: 'Was.', why: 'Warum.', steps: ['Schritt.'], observation: 'Beobachtet.', causeText: 'Ursache.', evidence: 'Beleg.' };
 async function freePort(): Promise<number> {
   return new Promise((resolve) => {
     const s = createServer();
@@ -104,7 +104,7 @@ test.describe('Cockpit-Dienst (echt): Problem-Sammlung', { tag: '@unit' }, () =>
   test('Liste und Eintrag lesen, unbekannte ID antwortet mit 404', async () => {
     const list = (await call('GET', '/api/issues')).json as { issues: { id: string; title: string; patterns: string[] }[] };
     expect(list.issues).toEqual([expect.objectContaining({ id: 'PB-001', title: 'Vorhandener Eintrag', patterns: ['vorhanden \\d+'] })]);
-    expect((await call('GET', '/api/issues/PB-001')).json).toMatchObject({ id: 'PB-001', action: 'Tun Sie z.', body: expect.stringContaining('## Umgang') });
+    expect((await call('GET', '/api/issues/PB-001')).json).toMatchObject({ id: 'PB-001', what: 'w', why: 'y', steps: ['Tun Sie z.'], action: '- Tun Sie z.', body: expect.stringContaining('## Umgang') });
     const missing = await call('GET', '/api/issues/PB-099');
     expect(missing.status).toBe(404);
     expect(missing.json).toMatchObject({ code: 'issues.notFound' });
@@ -155,7 +155,7 @@ test.describe('Cockpit-Dienst (echt): Problem-Sammlung', { tag: '@unit' }, () =>
     const dup = await post({ ...DRAFT, title: 'Anderer Titel' });
     expect(dup.status).toBe(409);
     expect(dup.json).toMatchObject({ code: 'issues.duplicate', params: { ids: 'PB-002' } });
-    const upd = await post({ ...DRAFT, id: 'PB-002', status: 'veraltet', action: 'Neuer Umgang.' });
+    const upd = await post({ ...DRAFT, id: 'PB-002', status: 'veraltet', steps: ['Neuer Umgang.'] });
     expect(upd.status).toBe(201);
     expect(upd.json).toMatchObject({ id: 'PB-002', mode: 'update' });
     expect(readFileSync(path.join(issuesDir, 'PB-002-neuer-fall.md'), 'utf-8')).toContain('Neuer Umgang.');
