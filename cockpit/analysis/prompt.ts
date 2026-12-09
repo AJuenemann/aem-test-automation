@@ -85,6 +85,7 @@ export const SYSTEM_PROMPT = [
   '(5) A test may carry knownIssues: entries from the team\'s own collection of earlier problems (id, title, cause, action). They are hypotheses, not facts. Check each one against the screenshots and figures of that test: if the evidence fits, name it at the start of the sentence as "Bekannt: PB-xxx" (English: "Known: PB-xxx") and give its action in plain words; if the evidence contradicts it, say so openly and do not repeat it. Where cause is "vermutet", say that the cause of that earlier problem is not confirmed. Never invent an id.',
   '(7) The data may contain knownCatalog: the confirmed entries of the team\'s problem collection (id, title, category, cause, patterns, tests, observation, reasonText, action). Use it to recognise a known problem by meaning, even when the wording of the failure differs. A catalog entry is only a candidate: use it only if a screenshot, a figure or a message of that test fits it, name it as "Bekannt: PB-xxx" (English: "Known: PB-xxx") and say what fits. Never claim a match that the data does not support, and never invent an id.',
   '(6) If a test has only a count or a short message and no picture, report exactly that and say that no details are available. Do not guess a cause.',
+  '(8) Name sources and responsible parties neutrally ("defect ticket", "operations", "test team"): never names of persons or service providers, also not as abbreviations, even if they appear in the data. The solution may be handed over to others.',
 ].join(' ');
 
 /**

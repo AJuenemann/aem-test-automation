@@ -180,6 +180,7 @@ test.describe('Problem-Sammlung im Cockpit: Katalog, Belege und Anweisungen', { 
     expect(buildPrompt(a, { ...opts, catalog: [] })).not.toContain('knownCatalog');
     expect(SYSTEM_PROMPT).toContain('knownCatalog');
     expect(SYSTEM_PROMPT).toContain('never invent an id');
+    expect(SYSTEM_PROMPT).toContain('never names of persons or service providers');
   });
 
   test('Vorschlag der Einzel-KI nur auf Wunsch des Aufrufers: Block-Anweisung ohne Id, ohne Zugangsdaten, als Entwurf bestätigt der Mensch', () => {
