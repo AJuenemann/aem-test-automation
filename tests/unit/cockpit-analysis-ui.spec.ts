@@ -196,6 +196,8 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     // Der einzige Test der Gruppe ist bei höchstens drei Fehlern schon aufgeklappt.
     const known = page.locator('details.trow[data-key="c"] .known[data-known="PB-001"]');
     const toggle = known.locator('.known-toggle');
+    // Auch bei zugeklapptem Test zeigt die Zeile des Tests die Kennung (kein zweiter Kasten im Test nötig, um es zu merken).
+    await expect(page.locator('details.trow[data-key="c"] > summary .known-ref-row')).toHaveText('PB-001');
     // Zugeklappt: nur Kennung, Titel und Ursache, nichts vom Inhalt.
     await expect(known.locator('.known-ref')).toHaveText('PB-001');
     await expect(known.locator('.known-title')).toHaveText('Bekanntes Problem: Kurssuche hängt auf DEV');
