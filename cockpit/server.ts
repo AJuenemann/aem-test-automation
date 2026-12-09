@@ -958,7 +958,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (issueMatch && req.method === 'GET') {
     const found = (await loadKnownIssues(ISSUES_DIR)).find((i) => i.id === issueMatch[1]);
     if (!found) return sendJson(res, 404, { error: `Der Eintrag ${issueMatch[1]} existiert nicht.`, code: 'issues.notFound', params: { id: issueMatch[1] } });
-    return sendJson(res, 200, { ...issueSummary(found), action: found.action, body: found.body });
+    return sendJson(res, 200, { ...issueSummary(found), what: found.what, why: found.why, steps: found.steps, action: found.action, body: found.body });
   }
   if (pathname === '/api/issues' && req.method === 'POST') {
     try {

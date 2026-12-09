@@ -13,7 +13,8 @@ import type { Analysis, AnalysisItem } from '../../cockpit/analysis/rules.js';
 
 const issue = (over: Partial<KnownIssue> = {}): KnownIssue => ({
   id: 'PB-001', title: 'Kurssuche hängt', status: 'bestätigt', cause: 'bestätigt', env: 'alle', category: 'Umgebung',
-  patterns: [], tests: [], confirmed: '09.12.2026', lastSeen: '09.12.2026', body: '', action: 'Nur auf TEST prüfen.', ...over,
+  patterns: [], tests: [], confirmed: '09.12.2026', lastSeen: '09.12.2026', body: '', action: '- Nur auf TEST prüfen.',
+  what: 'Der Dienst fällt aus.', why: 'Die Umgebung ist falsch eingestellt.', steps: ['Nur auf TEST prüfen.'], ...over,
 });
 
 const item = (over: Partial<AnalysisItem> = {}): AnalysisItem => ({
@@ -30,7 +31,8 @@ test.describe('Problem-Sammlung im Cockpit: Abgleich', { tag: '@unit' }, () => {
     expect(hits(out)).toEqual([['PB-001'], []]);
     expect(out.groups[0].items[1]).toBe(a.groups[0].items[1]);
     expect(out.groups[0].items[0].knownIssues?.[0]).toEqual({
-      id: 'PB-001', title: 'Kurssuche hängt', cause: 'bestätigt', category: 'Umgebung', action: 'Nur auf TEST prüfen.',
+      id: 'PB-001', title: 'Kurssuche hängt', cause: 'bestätigt', category: 'Umgebung', env: 'alle', lastSeen: '09.12.2026',
+      what: 'Der Dienst fällt aus.', why: 'Die Umgebung ist falsch eingestellt.', steps: ['Nur auf TEST prüfen.'], action: '- Nur auf TEST prüfen.',
     });
     expect(hits(attachKnownIssues(analysis(item({ errorSummary: undefined, signature: 'x', errorDetail: 'HTTP 500 bei Wall' })), [issue({ patterns: ['http 500'] })], 'dev'))).toEqual([['PB-001']]);
   });
@@ -75,7 +77,7 @@ test.describe('Problem-Sammlung im Cockpit: Abgleich', { tag: '@unit' }, () => {
 });
 
 test.describe('Problem-Sammlung im Cockpit: Lesen', { tag: '@unit' }, () => {
-  const entry = (id: string, extra = '') => `---\nid: ${id}\ntitel: T ${id}\nstatus: bestätigt\nursache: bestätigt\numgebung: alle\nkategorie: Funktion\nmuster:\n  - fehler\nbestaetigt: 09.12.2026\nzuletzt_gesehen: 09.12.2026\n---\n\n# ${id}\n\n## Beobachtung\nx\n\n## Umgang\nTun Sie das.\nUnd das.\n\n## Beleg\ny\n${extra}`;
+  const entry = (id: string, extra = '') => `---\nid: ${id}\ntitel: T ${id}\nstatus: bestätigt\nursache: bestätigt\numgebung: alle\nkategorie: Funktion\nmuster:\n  - fehler\nbestaetigt: 09.12.2026\nzuletzt_gesehen: 09.12.2026\n---\n\n# ${id}\n\n## Was ist das?\nw\n\n## Warum?\ny\n\n## Umgang\n- Tun Sie das.\n  Und das.\n- Zweiter Punkt.\n\n## Beobachtung\nx\n\n## Beleg\nz\n${extra}`;
 
   test('Einträge werden gelesen, der Umgang-Abschnitt ausgeschnitten, kaputte und fremde Dateien übersprungen', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'probleme-'));
@@ -90,7 +92,9 @@ test.describe('Problem-Sammlung im Cockpit: Lesen', { tag: '@unit' }, () => {
       try {
         const issues = await loadKnownIssues(dir);
         expect(issues.map((i) => i.id)).toEqual(['PB-001', 'PB-002']);
-        expect(issues[0].action).toBe('Tun Sie das.\nUnd das.');
+        expect(issues[0].action).toBe('- Tun Sie das.\n  Und das.\n- Zweiter Punkt.');
+        expect(issues[0].steps).toEqual(['Tun Sie das. Und das.', 'Zweiter Punkt.']);
+        expect(issues[0]).toMatchObject({ what: 'w', why: 'y' });
         expect(warned.join('\n')).toContain('PB-003-kaputt.md');
       } finally { console.warn = warn; }
     } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -100,9 +104,9 @@ test.describe('Problem-Sammlung im Cockpit: Lesen', { tag: '@unit' }, () => {
     expect(await loadKnownIssues(path.join(tmpdir(), 'gibt-es-nicht-probleme'))).toEqual([]);
   });
 
-  test('parseIssue liefert einen leeren Umgang, wenn der Abschnitt fehlt', () => {
-    const text = entry('PB-001').replace(/## Umgang[\s\S]*## Beleg/, '## Beleg');
-    expect(parseIssue(text).action).toBe('');
+  test('parseIssue verlangt Was ist das?, Warum? und einen Umgang als Aufzählung', () => {
+    expect(() => parseIssue(entry('PB-001').replace(/## Umgang[\s\S]*## Beobachtung/, '## Beobachtung'))).toThrow(/Aufzählung/);
+    expect(() => parseIssue(entry('PB-001').replace('## Was ist das?\nw\n\n', ''))).toThrow(/Was ist das/);
   });
 });
 
@@ -131,7 +135,10 @@ test.describe('Problem-Sammlung im Cockpit: Prompt und Bericht', { tag: '@unit' 
     const base = { runId: '11111111-1111-4111-8111-111111111111', environment: 'DEV', startedAt: '2026-12-09T08:00:00.000Z', analysis: matched, saved: [] };
     const de = buildMarkdown({ ...base, lang: 'de', dict: await loadDict('de') });
     expect(de).toContain('**Bekanntes Problem PB-001:** Titel in /Users/anna/proj (1 Test, Ursache vermutet)');
-    expect(de).toContain('**Umgang:**');
+    expect(de).toContain('**Was ist das?** Der Dienst fällt aus.');
+    expect(de).toContain('**Warum?** Die Umgebung ist falsch eingestellt.');
+    expect(de).toContain('**Was ist zu tun?**');
+    expect(de).toContain('- Nur auf TEST prüfen.');
     const en = buildMarkdown({ ...base, lang: 'en', dict: await loadDict('en') });
     expect(en).toContain('**Known problem PB-001:**');
     expect(en).toContain('Cause assumed');

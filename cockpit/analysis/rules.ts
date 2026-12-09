@@ -105,7 +105,15 @@ export interface KnownIssueRef {
   /** `bestätigt` oder `vermutet` (Ursache des Eintrags). */
   cause: string;
   category: string;
-  /** Abschnitt „Umgang“ des Eintrags (gekürzt). */
+  /** Gilt für `dev`, `test` oder `alle`. */
+  env: string;
+  /** Datum des letzten Auftretens (TT.MM.JJJJ). */
+  lastSeen: string;
+  /** Kurz und in einfacher Sprache: „Was ist das?“, „Warum?“ und die Schritte aus „Umgang“. */
+  what: string;
+  why: string;
+  steps: string[];
+  /** Abschnitt „Umgang“ des Eintrags als Text (gekürzt), für Prompts. */
   action: string;
 }
 

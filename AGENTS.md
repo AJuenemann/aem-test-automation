@@ -447,7 +447,9 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   - **Regelbasiert (lokal, kein KI-Aufruf):** `loadKnownIssues` (`analysis/run.ts`) und `attachKnownIssues` (`analysis/known-issues.ts`, rein) ergänzen
     `knownIssues` je Test für Einträge mit Status `bestätigt` und passender Umgebung (Kennung aus `meta.json`; ohne Kennung nur `alle`). Muster (Regex
     gegen Signatur, Meldung, Detail, fehlerhafte Bildabrufe) **und** Testtitel-Fragment (ganzes Wort) müssen beide passen, wenn beide genannt sind. Die
-    Fehleranalyse zeigt `.known` am Test (`knownHtml`), der Bericht nennt Treffer je Gruppe.
+    Fehleranalyse zeigt `.known` am Test (`knownHtml`): Titel, Kennzeichen (Ursache, Kategorie, Umgebung, zuletzt gesehen), „Was ist das?“, „Warum?“ und die Schritte; der
+    volle Eintrag lädt erst auf Klick (`GET /api/issues/:id`). Dafür hat jeder Eintrag die Pflichtabschnitte `Was ist das?`, `Warum?`, `Umgang` (Aufzählung), `Beobachtung`,
+    `Ursache`, `Beleg` (`parseIssue` prüft sie). Der Bericht nennt Treffer je Gruppe mit denselben Teilen.
   - **Einzel-KI (`POST /api/run/:id/analysis/ai`):** `buildPrompt` trägt Treffer (`knownIssues`) und einen Katalog der bestätigten Einträge (`catalogFor`,
     `knownCatalog`, höchstens 40) für die Zuordnung nach Bedeutung (Regel 5 und 7 in `SYSTEM_PROMPT`). Die KI darf am Ende `<issue-proposal>JSON</issue-proposal>`
     anhängen; `extractProposals` (`analysis/issues.ts`) löst die Blöcke aus dem Text, prüft sie und macht daraus Karten (nur **neue** Einträge, immer `entwurf`/`vermutet`,

@@ -4,7 +4,7 @@ import { $, $$, esc, icon, api, apiError, emit, on, testTitle, contentLangAttr, 
 import { t, tn, locale, getLang } from './i18n.js';
 import * as setup from './setup.js';
 import {
-  affectedTests, analysisFocusFromHash, analysisSummary, analysisRunFromHash, analysisTestFromHash, compareFromHash, focusEntry, compareHash, compareModes, dominantBand, fmtPercent, sharedSource, stepZoom,
+  affectedTests, analysisFocusFromHash, renderMarkdown, analysisSummary, analysisRunFromHash, analysisTestFromHash, compareFromHash, focusEntry, compareHash, compareModes, dominantBand, fmtPercent, sharedSource, stepZoom,
 } from './logic.js';
 import { affectedHtml, answerHtml } from './evaluations.js';
 import { confirmDeep, loadEngine, runDeep } from './deep.js';
@@ -217,15 +217,57 @@ function factsHtml(item) {
     : '';
 }
 
-/** Bekannte Probleme aus der Problem-Sammlung (lokal abgeglichen, kein KI-Aufruf). Ein Hinweis, kein Beweis. */
+/** Schlüssel einer Kategorie der Sammlung (`known.category.<kennung>`); unbekannte zeigen „Sonstiges“. */
+const KNOWN_CATEGORIES = new Set(['layout', 'umgebung', 'rauschen', 'fehlende-baseline', 'funktion', 'produktbefund']);
+const KNOWN_ENV = { dev: 'known.env.dev', test: 'known.env.test' };
+const knownCategoryKey = (c) => {
+  const slug = String(c || '').toLowerCase().replace(/[^a-z]+/g, '-');
+  return KNOWN_CATEGORIES.has(slug) ? `known.category.${slug}` : 'known.category.other';
+};
+
+/**
+ * Bekanntes Problem aus der Sammlung (lokal abgeglichen, kein KI-Aufruf): Titel mit Kennzeichnungen, dann „Was ist das?“,
+ * „Warum?“ und die Schritte. Der volle Eintrag wird erst beim Aufklappen geladen. Ein Hinweis, kein Beweis.
+ */
 function knownHtml(item) {
   const list = item.knownIssues ?? [];
   if (!list.length) return '';
-  return list.map((k) =>
-    `<div class="known" data-known="${esc(k.id)}"><p><strong>${esc(t('known.title'))} ${esc(k.id)}</strong>: ${esc(k.title)}` +
-    `${k.cause === 'vermutet' ? ` <span class="badge badge-flaky">${esc(t('known.assumed'))}</span>` : ''}</p>` +
-    `${k.action ? `<p><strong>${esc(t('known.action'))}:</strong> ${esc(k.action)}</p>` : ''}` +
-    `<p class="muted">${esc(t('known.hint'))}</p></div>`).join('');
+  return list.map((k) => {
+    const assumed = k.cause === 'vermutet';
+    const chips = [
+      [assumed ? 'warn' : 'ok', t(assumed ? 'known.assumed' : 'known.confirmed')],
+      ['', t(knownCategoryKey(k.category))],
+      ['', t(KNOWN_ENV[k.env] ?? 'known.env.all')],
+      ['', t('known.lastSeen', { date: k.lastSeen })],
+    ];
+    return `<section class="known" data-known="${esc(k.id)}">` +
+      `<p class="known-head"><span class="known-kicker">${esc(t('known.title'))}</span> <mark class="known-ref">${esc(k.id)}</mark></p>` +
+      `<h4 class="known-title">${esc(k.title)}</h4>` +
+      `<ul class="known-chips">${chips.map(([c, text]) => `<li class="known-chip${c ? ` known-chip-${c}` : ''}">${esc(text)}</li>`).join('')}</ul>` +
+      `<p class="known-label">${esc(t('known.what'))}</p><p>${esc(k.what)}</p>` +
+      `<p class="known-label">${esc(t('known.why'))}</p><p>${esc(k.why)}</p>` +
+      `<p class="known-label">${esc(t('known.steps'))}</p><ul class="known-steps">${(k.steps || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` +
+      `<button type="button" class="known-full-btn" data-known-full="${esc(k.id)}" aria-expanded="false">${esc(t('known.full'))}</button>` +
+      `<div class="known-full-body md" hidden></div>` +
+      `<p class="known-hint">${esc(t('known.hint'))}</p></section>`;
+  }).join('');
+}
+
+/** Zeigt oder verbirgt den vollen Eintrag; geladen wird beim ersten Öffnen (Text wird maskiert, kein HTML). */
+async function toggleKnownFull(button) {
+  const body = button.nextElementSibling;
+  const open = button.getAttribute('aria-expanded') !== 'true';
+  button.setAttribute('aria-expanded', String(open));
+  body.hidden = !open;
+  if (!open || button.dataset.loaded === '1') return;
+  body.textContent = t('known.fullLoading');
+  const r = await api(`/api/issues/${encodeURIComponent(button.dataset.knownFull)}`);
+  if (r.ok && typeof r.data?.body === 'string') {
+    body.innerHTML = renderMarkdown(r.data.body);
+    button.dataset.loaded = '1';
+  } else {
+    body.textContent = t('known.fullError');
+  }
 }
 
 function itemHtml(item, open) {
@@ -260,7 +302,8 @@ function groupHtml(g, openKeys, single) {
   return `<section class="rgroup agroup" data-class="${id}" aria-labelledby="ana-g-${id}">` +
     `<div class="rgroup-head"><h3 id="ana-g-${id}">${esc(t(`analysis.class.${id}.name`))}</h3><span class="muted">${esc(tn('count.tests', g.items.length))}</span></div>` +
     `<p class="agroup-desc">${esc(t(`analysis.class.${id}.desc`))}</p>` +
-    `<p class="agroup-rec"><strong>${esc(t('analysis.recommendation'))}:</strong> ${esc(t(`analysis.class.${id}.rec`))}</p>${shared}` +
+    // Sind alle Tests der Gruppe ein bekanntes Problem, sagen deren Hinweise schon, was zu tun ist: keine allgemeine Empfehlung daneben.
+    (g.items.every((i) => i.knownIssues?.length) ? '' : `<p class="agroup-rec"><strong>${esc(t('analysis.recommendation'))}:</strong> ${esc(t(`analysis.class.${id}.rec`))}</p>`) + shared +
     g.items.map((i) => itemHtml(i, openKeys.has(i.key) || (single && g.items.length === 1))).join('') + '</section>';
 }
 
@@ -576,6 +619,8 @@ export function init() {
   bindCompare($('#ana-groups'));
   bindCompare($('#cmpv-body'));
   $('#ana-groups').addEventListener('click', (e) => {
+    const full = e.target.closest('.known-full-btn');
+    if (full) { toggleKnownFull(full); return; }
     const b = e.target.closest('[data-popout-compare]');
     if (!b) return;
     e.preventDefault(); // der Button sitzt im <summary>: nicht zusätzlich auf- oder zuklappen

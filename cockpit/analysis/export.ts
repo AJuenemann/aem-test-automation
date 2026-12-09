@@ -117,7 +117,8 @@ export function buildMarkdown(i: ExportInput): string {
     const out: string[] = [];
     for (const { ref, n } of byId.values()) {
       out.push(`**${t('known.title')} ${ref.id}:** ${cell(ref.title)} (${plural('count.tests', n)}${ref.cause === 'vermutet' ? `, ${t('known.assumed')}` : ''})`, '');
-      if (ref.action) out.push(`**${t('known.action')}:** ${cell(ref.action)}`, '');
+      out.push(`**${t('known.what')}** ${cell(ref.what)}`, '', `**${t('known.why')}** ${cell(ref.why)}`, '', `**${t('known.steps')}**`, '');
+      out.push(...ref.steps.map((s) => `- ${cell(s)}`), '');
     }
     out.push(`_${t('known.hint')}_`, '');
     return out;

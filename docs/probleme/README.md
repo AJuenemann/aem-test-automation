@@ -18,6 +18,14 @@ Kiro im Chat und das Cockpit (Testlotse, Fehleranalyse, KI-Analyse, Bericht) arb
 
 Für Manager, Redakteure und QA ohne technischen Hintergrund: `Problem-Sammlung_Kurzanleitung.md`.
 
+## Aufbau eines Eintrags
+
+Jeder Eintrag hat dieselben sechs Abschnitte (Pflicht, der Prüftest und das Cockpit verlangen sie):
+
+1. `## Was ist das?` und 2. `## Warum?`: kurz und in einfacher Sprache für Manager und Redakteure. Beides steht im Cockpit direkt am Test.
+3. `## Umgang`: eine Aufzählung mit `- ` (ein knapper Schritt je Punkt). Sie erscheint als "Was ist zu tun?".
+4. `## Beobachtung`, 5. `## Ursache`, 6. `## Beleg`: das Detail. Es erscheint im Cockpit beim Aufklappen des vollständigen Eintrags.
+
 ## Neuen Eintrag anlegen
 
 1. Duplikate prüfen (`INDEX.md`). Gibt es den Fall, den Eintrag aktualisieren (`zuletzt_gesehen`, Muster, Beleg).

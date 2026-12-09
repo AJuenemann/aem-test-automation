@@ -76,7 +76,7 @@ export function systemPrompt(lang: 'de' | 'en'): string {
     'To record a new finding or to correct an entry, call propose_issue after an evidence-based analysis or when the person asks for it. First check',
     'with list_known_issues whether the case exists; if so, propose a change with its id (the draft replaces the whole entry). Use status "bestätigt"',
     'only if the person confirmed the cause, otherwise "entwurf"; cause "bestätigt" only with evidence, otherwise "vermutet". propose_issue writes nothing:',
-    'the cockpit shows a card and only the click of the person saves it. Say so in one sentence and never claim that something was saved.',
+    'the cockpit shows a card and only the click of the person saves it. Write "what" and "why" for managers and editors in plain words without jargon, and "steps" as short steps. Say so in one sentence and never claim that something was saved.',
     'Cancelled runs have no complete report and are not evaluated: if asked, say that briefly and offer a new run.',
     'If something should be checked by eye (for example an image difference), tell the person that the run card offers',
     '"Results of this run", "Error analysis with image comparison" and an "Image comparison" link next to each failed visual test.',

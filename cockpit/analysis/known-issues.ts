@@ -34,8 +34,13 @@ export interface KnownIssue {
   lastSeen: string;
   /** Text nach dem Kopf (Beobachtung, Ursache, Umgang, Beleg). */
   body: string;
-  /** Abschnitt „Umgang“ aus dem Text (leer, wenn er fehlt). */
+  /** Abschnitt „Umgang“ aus dem Text (Aufzählung als Rohtext). */
   action: string;
+  /** Kurz und in einfacher Sprache: „Was ist das?“ und „Warum?“ (für Manager und Redakteure). */
+  what: string;
+  why: string;
+  /** Schritte aus dem Abschnitt „Umgang“ (eine Aufzählung, mindestens ein Punkt). */
+  steps: string[];
 }
 
 const DATE = /^\d{2}\.\d{2}\.\d{4}$/;
@@ -93,6 +98,13 @@ export function parseIssue(text: string): KnownIssue {
   }
   const tests = list(head, 'tests');
   if (!patterns.length && !tests.length) throw new Error('Mindestens ein muster oder tests nötig');
+  const what = section(body, 'Was ist das?');
+  const why = section(body, 'Warum?');
+  const action = section(body, 'Umgang');
+  const steps = bullets(action);
+  if (!what) throw new Error('Abschnitt "## Was ist das?" fehlt oder ist leer');
+  if (!why) throw new Error('Abschnitt "## Warum?" fehlt oder ist leer');
+  if (!steps.length) throw new Error('Abschnitt "## Umgang" braucht eine Aufzählung (Zeilen mit "- ")');
   return {
     id,
     title: one(head, 'titel'),
@@ -105,8 +117,22 @@ export function parseIssue(text: string): KnownIssue {
     confirmed,
     lastSeen,
     body,
-    action: section(body, 'Umgang'),
+    action,
+    what,
+    why,
+    steps,
   };
+}
+
+/** Punkte einer Aufzählung (`- Text`); eingerückte Folgezeilen gehören zum Punkt davor. */
+export function bullets(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*[-*]\s+(.*)$/.exec(line);
+    if (m) out.push(m[1].trim());
+    else if (line.trim() && out.length) out[out.length - 1] += ` ${line.trim()}`;
+  }
+  return out.filter(Boolean);
 }
 
 /** Text unter `## <name>` bis zur nächsten `## `-Überschrift. */
@@ -180,7 +206,8 @@ export function attachKnownIssues(analysis: Analysis, issues: KnownIssue[], env:
       ...g,
       items: g.items.map((item) => {
         const hits: KnownIssueRef[] = issues.filter((i) => matches(i, item, env)).map((i) => ({
-          id: i.id, title: i.title, cause: i.cause, category: i.category,
+          id: i.id, title: i.title, cause: i.cause, category: i.category, env: i.env, lastSeen: i.lastSeen,
+          what: i.what, why: i.why, steps: i.steps,
           action: i.action.length > ACTION_MAX ? `${i.action.slice(0, ACTION_MAX)} …` : i.action,
         }));
         return hits.length ? { ...item, knownIssues: hits } : item;

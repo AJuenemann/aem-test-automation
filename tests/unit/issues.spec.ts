@@ -7,7 +7,8 @@ import { findSecrets, parseIssue, type KnownIssue } from '../../cockpit/analysis
 
 const draft = (over: Record<string, unknown> = {}) => ({
   title: 'Wall: Fehler 500', status: 'bestätigt', cause: 'bestätigt', env: 'dev', category: 'Produktbefund',
-  patterns: ['wall.*500'], tests: ['Social Media Wall'], observation: 'Beobachtung.', causeText: 'Ursache.', action: 'Umgang.', evidence: 'Beleg.', ...over,
+  patterns: ['wall.*500'], tests: ['Social Media Wall'], what: 'Was.', why: 'Warum.', steps: ['Schritt eins.', 'Schritt zwei.'],
+  observation: 'Beobachtung.', causeText: 'Ursache.', evidence: 'Beleg.', ...over,
 });
 
 test.describe('Problem-Sammlung schreiben: Entwurf und Text', { tag: '@unit' }, () => {
@@ -15,7 +16,9 @@ test.describe('Problem-Sammlung schreiben: Entwurf und Text', { tag: '@unit' }, 
     const d = normalizeDraft(draft({ lastSeen: '08.12.2026' }));
     const text = buildIssueText(d, 'PB-012', '09.12.2026');
     const i = parseIssue(text);
-    expect(i).toMatchObject({ id: 'PB-012', title: 'Wall: Fehler 500', env: 'dev', confirmed: '09.12.2026', lastSeen: '08.12.2026', patterns: ['wall.*500'], tests: ['Social Media Wall'], action: 'Umgang.' });
+    expect(i).toMatchObject({ id: 'PB-012', title: 'Wall: Fehler 500', env: 'dev', confirmed: '09.12.2026', lastSeen: '08.12.2026', patterns: ['wall.*500'], tests: ['Social Media Wall'], what: 'Was.', why: 'Warum.', steps: ['Schritt eins.', 'Schritt zwei.'] });
+    expect(text.indexOf('## Was ist das?')).toBeLessThan(text.indexOf('## Warum?'));
+    expect(text.indexOf('## Umgang')).toBeLessThan(text.indexOf('## Beobachtung'));
     expect(text).toContain('# PB-012 Wall: Fehler 500');
     expect(findSecrets(text)).toEqual([]);
   });
@@ -26,7 +29,11 @@ test.describe('Problem-Sammlung schreiben: Entwurf und Text', { tag: '@unit' }, 
     ['Zeilenumbruch im Titel (würde den Kopf verändern)', { title: 'a\nstatus: veraltet' }, /Zeilenumbruch/],
     ['Zeilenumbruch im Muster', { patterns: ['a\nb'] }, /Zeilenumbruch/],
     ['Pipe im Titel (bricht den Index)', { title: 'a | b' }, /\|/],
-    ['Überschrift im Abschnitt (bricht „Umgang“)', { action: 'x\n## Beleg\ny' }, /Überschrift/],
+    ['Überschrift im Abschnitt (bricht die Gliederung)', { why: 'x\n## Beleg\ny' }, /Überschrift/],
+    ['Schritte fehlen', { steps: [] }, /steps/],
+    ['zu viele Schritte', { steps: Array.from({ length: 9 }, (_, k) => `s${k}`) }, /zu viele/],
+    ['Schritt mit Zeilenumbruch', { steps: ['a\nb'] }, /Zeilenumbruch/],
+    ['Was ist das? fehlt', { what: '' }, /what/],
     ['zu viele Muster', { patterns: Array.from({ length: 11 }, (_, k) => `p${k}`) }, /zu viele/],
     ['Datum falsch', { lastSeen: '2026-12-09' }, /Datum/],
     ['ID falsch', { id: 'X1' }, /id/],
@@ -80,7 +87,7 @@ test.describe('Problem-Sammlung schreiben: Entwurf und Text', { tag: '@unit' }, 
 
 test.describe('Problem-Sammlung: Vorschläge der Einzel-KI', { tag: '@unit' }, () => {
   const block = (o: Record<string, unknown>) => `<issue-proposal>${JSON.stringify(o)}</issue-proposal>`;
-  const fresh = (over: Record<string, unknown> = {}) => ({ title: 'Neuer Fall', env: 'dev', category: 'Umgebung', patterns: ['neu \\d+'], observation: 'o', causeText: 'c', action: 'a', evidence: 'e', ...over });
+  const fresh = (over: Record<string, unknown> = {}) => ({ title: 'Neuer Fall', env: 'dev', category: 'Umgebung', patterns: ['neu \\d+'], what: 'w', why: 'y', steps: ['s'], observation: 'o', causeText: 'c', evidence: 'e', ...over });
   const withDir = async (fn: (dir: string) => Promise<void>) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'probleme-extract-'));
     writeFileSync(path.join(dir, 'PB-001-alt.md'), buildIssueText(normalizeDraft({ ...draft(), title: 'Alter Fall', patterns: ['alt \\d+'] }), 'PB-001', '09.12.2026'));

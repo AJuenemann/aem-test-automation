@@ -207,7 +207,7 @@ test.describe('Cockpit i18n: Wörterbücher und Quelltext', { tag: '@unit' }, ()
     }
     // Schlüsselfamilien, die zur Laufzeit zusammengesetzt werden (z. B. `level.${tag}`).
     const dynamic = ['level.', 'slowmo.', 'artifact.', 'blocker.', 'err.', 'status.', 'res.filter.', 'res.rerun.', 'step.block.', 'lang.name.', 'tab.',
-      'analysis.class.', 'analysis.band.', 'analysis.cmp.mode.', 'analysis.img.', 'setup.group.', 'export.',
+      'analysis.class.', 'analysis.band.', 'analysis.cmp.mode.', 'analysis.img.', 'setup.group.', 'export.', 'known.category.',
       'history.rerun.mixed', 'history.rerun.noSettings', 'history.rerun.noEnv', 'chat.step.', 'chat.run.status.', 'chat.run.item.', 'res.live.item.'];
     const unused = Object.keys(DE).filter((k) => {
       const base = k.replace(/\.(one|other)$/, '');

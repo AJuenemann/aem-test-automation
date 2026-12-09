@@ -478,9 +478,11 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
         patterns: z.array(z.string().max(200)).max(10).optional().describe('Regex gegen Meldung und Signatur (ohne Groß-/Kleinschreibung).'),
         tests: z.array(z.string().max(200)).max(10).optional().describe('Fragmente des Testtitels (ganze Wörter).'),
         lastSeen: z.string().optional().describe('TT.MM.JJJJ, Standard: heute.'),
-        observation: z.string().max(4000).describe('Was zeigt sich? Meldung, betroffene Tests, Umgebung, Stand.'),
+        what: z.string().max(800).describe('Was ist das? Zwei bis drei Sätze in einfacher Sprache für Manager und Redakteure, ohne Fachwörter.'),
+        why: z.string().max(800).describe('Warum? Ein bis zwei Sätze zur Ursache in einfacher Sprache.'),
+        steps: z.array(z.string().max(600)).min(1).max(8).describe('Was ist zu tun? Knappe Schritte, ein Punkt je Eintrag, ohne "- " am Anfang.'),
+        observation: z.string().max(4000).describe('Details: Was zeigt sich? Meldung, betroffene Tests, Umgebung, Stand.'),
         causeText: z.string().max(4000).describe('Ursache: bestätigt oder vermutet, und woran erkennbar.'),
-        action: z.string().max(4000).describe('Umgang: Lösung, Workaround oder "kein Befund der Migration".'),
         evidence: z.string().max(4000).describe('Beleg: Lauf-ID, Datei, Datum, Quelle der Auskunft.'),
       },
       run: async (args) => {
