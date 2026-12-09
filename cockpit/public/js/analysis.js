@@ -308,6 +308,7 @@ function itemHtml(item, open) {
   return `<details class="trow st-failed" data-key="${esc(item.key)}"${open ? ' open' : ''}>` +
     `<summary><span class="st-ico">${icon('x')}</span>` +
     `<span class="trow-title"><span${contentLangAttr(!!item.titleEn)}>${esc(title)}</span><small>${esc(sub)}</small></span>` +
+    `${(item.knownIssues ?? []).map((k) => `<mark class="known-ref known-ref-row" title="${esc(t('known.title'))}: ${esc(k.title)}">${esc(k.id)}</mark>`).join('')}` +
     `${popout}${badge}${icon('chevron', 'chev')}</summary><div class="trow-body">${body}</div></details>`;
 }
 
