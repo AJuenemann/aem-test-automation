@@ -23,7 +23,10 @@ import { randomUUID } from 'node:crypto';
 import { parseCatalog, TestCatalog, CategoryDef } from './catalog.js';
 import { buildRun, RunRequest, type EnvironmentPreset } from './runArgs.js';
 import { buildReportView, detectBlocker, detectBlockerInfo, BlockerInfo, ReportView } from './report.js';
-import { analyzeRun, loadRules } from './analysis/run.js';
+import { catalogFor } from './analysis/known-issues.js';
+import { analyzeRun, loadKnownIssues, loadRules, type KnownIssueInput } from './analysis/run.js';
+import { ProbeError, probe } from './analysis/probe.js';
+import { IssueError, extractProposals, previewIssue, saveIssue, summary as issueSummary } from './analysis/issues.js';
 import { analysisKey, analysisKeyField } from './analysis/rules.js';
 import { AiError, callAi } from './analysis/providers.js';
 import { appendSaved, countIntensive, readSaved } from './analysis/store.js';
@@ -773,7 +776,7 @@ async function saveChatEvaluation(
 async function loadEvidence(runId: string) {
   const view = await readReportView(runId);
   if (!view) return undefined;
-  const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs);
+  const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs, await knownFor(runId));
   const runs = await listRuns();
   const me = runs.find((r) => r.id === runId);
   const sameEnv = (r: RunMeta) => (me?.environmentId && r.environmentId ? me.environmentId === r.environmentId : !!me?.environment && r.environment === me.environment);
@@ -867,6 +870,19 @@ async function saveAnalysisSettings(body: SettingsPatch & { location?: { path: s
 
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RULES_FILE = path.join(__dirname, 'analysis', 'rules.json');
+// Überschreibbar für Tests, damit sie nicht in die echte Sammlung schreiben.
+/** Abrufe des Assistenten: höchstens 30 in 10 Minuten. */
+const PROBE_MAX = 30;
+const PROBE_WINDOW_MS = 10 * 60_000;
+const probeLog: number[] = [];
+const ISSUES_DIR = process.env.COCKPIT_ISSUES_DIR ? path.resolve(process.env.COCKPIT_ISSUES_DIR) : path.join(SUITE_ROOT, 'docs', 'probleme');
+
+/** Problem-Sammlung (nur lesend) und Umgebungskennung des Laufs. Läufe ohne Kennung bekommen nur Einträge für „alle“. */
+async function knownFor(runId: string): Promise<KnownIssueInput> {
+  let env: string | undefined;
+  try { env = (JSON.parse(await fs.readFile(path.join(RUNS_DIR, runId, 'meta.json'), 'utf-8')) as RunMeta).environmentId; } catch { /* ohne Kennung */ }
+  return { issues: await loadKnownIssues(ISSUES_DIR), env };
+}
 const SNAPSHOT_ROOT = path.join(SUITE_ROOT, 'tests', '__snapshots__');
 
 /** Wie `toArtifactUrl`, zusätzlich für die Baselines (liegen außerhalb des Laufordners). */
@@ -931,6 +947,49 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         code: 'environments.unreadable',
         params: { message: (err as Error).message },
       });
+    }
+  }
+
+  // Problem-Sammlung: lesen (Liste, Eintrag) und nach Bestätigung des Nutzers schreiben (nie durch den Agenten).
+  if (pathname === '/api/issues' && req.method === 'GET') {
+    return sendJson(res, 200, { issues: (await loadKnownIssues(ISSUES_DIR)).map(issueSummary) });
+  }
+  const issueMatch = pathname.match(/^\/api\/issues\/(PB-\d{3,})$/);
+  if (issueMatch && req.method === 'GET') {
+    const found = (await loadKnownIssues(ISSUES_DIR)).find((i) => i.id === issueMatch[1]);
+    if (!found) return sendJson(res, 404, { error: `Der Eintrag ${issueMatch[1]} existiert nicht.`, code: 'issues.notFound', params: { id: issueMatch[1] } });
+    return sendJson(res, 200, { ...issueSummary(found), action: found.action, body: found.body });
+  }
+  if (pathname === '/api/issues' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody<{ draft?: unknown }>(req);
+      return sendJson(res, 201, await saveIssue(ISSUES_DIR, body.draft));
+    } catch (err) {
+      if (err instanceof IssueError) {
+        const status = err.code === 'issues.duplicate' ? 409 : err.code === 'issues.notFound' ? 404 : err.code === 'issues.writeFailed' ? 500 : 400;
+        return sendJson(res, status, { error: err.message, code: err.code, params: err.params });
+      }
+      return sendJson(res, 400, { error: (err as Error).message, code: 'issues.invalid', params: {} });
+    }
+  }
+
+  // Lesender Abruf der Publish-Adresse einer eigenen Umgebung für den Assistenten (Prüfen gegen den Ist-Stand). Nur GET, nur Pfad,
+  // keine Weiterleitung, keine Anmeldung; die Adresse kommt aus environments.json, nie vom Aufrufer.
+  if (pathname === '/api/probe' && req.method === 'POST') {
+    const now = Date.now();
+    while (probeLog.length && now - probeLog[0] > PROBE_WINDOW_MS) probeLog.shift();
+    if (probeLog.length >= PROBE_MAX) return sendJson(res, 429, { error: 'Zu viele Abrufe in kurzer Zeit. Bitte warten.', code: 'probe.limit', params: { max: PROBE_MAX } });
+    try {
+      const body = await readJsonBody<{ environment?: unknown; path?: unknown }>(req);
+      const preset = (await readPresets()).find((e) => e.id === body.environment);
+      if (!preset) return sendJson(res, 400, { error: 'Unbekannte Umgebung.', code: 'probe.invalid', params: {} });
+      const base = (preset.publishUrl ?? '').trim();
+      if (!/^https:\/\//i.test(base)) return sendJson(res, 400, { error: 'Diese Umgebung hat keine Publish-Adresse (https).', code: 'probe.invalid', params: {} });
+      probeLog.push(now);
+      return sendJson(res, 200, { environment: preset.id, path: body.path, ...(await probe(base, String(body.path ?? ''))) });
+    } catch (err) {
+      if (err instanceof ProbeError) return sendJson(res, err.code === 'probe.failed' ? 502 : 400, { error: err.message, code: err.code, params: err.params });
+      return sendJson(res, 400, { error: (err as Error).message, code: 'probe.invalid', params: {} });
     }
   }
 
@@ -1066,7 +1125,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const only = url.searchParams.get('item');
       if (only !== null) view = { ...view, rows: view.rows.filter((r) => analysisKey(r) === only) };
       const rules = await loadRules(RULES_FILE);
-      const analysis = await analyzeRun(view, rules, (abs) => toFileUrl(runId, abs));
+      const analysis = await analyzeRun(view, rules, (abs) => toFileUrl(runId, abs), await knownFor(runId));
       return sendJson(res, 200, { ...analysis, saved: await readSaved(path.join(RUNS_DIR, runId)) });
     } catch (err) {
       return sendJson(res, 500, {
@@ -1111,7 +1170,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       if (!view) return sendJson(res, 404, { error: 'Kein Report für diesen Lauf.', code: 'report.missing' });
       const meta = JSON.parse(await fs.readFile(path.join(runDir, 'meta.json'), 'utf-8')) as RunMeta;
       const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'de';
-      const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs);
+      const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs, await knownFor(runId));
       const md = buildMarkdown({
         runId, environment: meta.environment ?? '', startedAt: meta.startedAt, summary: view.summary, analysis,
         saved: await readSaved(runDir), lang, dict: await loadDict(lang), baseUrl: PUBLIC_URL,
@@ -1173,7 +1232,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const view = await readReportView(runId);
       if (!view) return sendJson(res, 404, { error: 'Kein Report für diesen Lauf.', code: 'report.missing' });
       // Pfade bleiben Pfade (kein URL-Mapper): Die Bildausschnitte werden lokal gelesen.
-      const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs);
+      const known = await knownFor(runId);
+      const analysis = await analyzeRun(view, await loadRules(RULES_FILE), (abs) => abs, known);
       if (analysis.failed === 0) return sendJson(res, 400, { error: 'Kein Test ist fehlgeschlagen.', code: 'analysis.ai.nothing' });
       const clean = (text: string) => redact(text, { projectRoot: SUITE_ROOT, home: homedir(), secrets: [settings.apiKey] });
       const lang = body.lang === 'en' ? 'en' : 'de';
@@ -1184,7 +1244,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         ? await buildImageFiles(analysis)
         : { files: [], info: [] };
       const images = settings.sendImages && !isCli ? await buildImages(analysis) : [];
-      const prompt = buildPrompt(analysis, { lang, redact: clean, files: cliFiles.info, inlineImages: images.length > 0 });
+      const prompt = buildPrompt(analysis, { lang, redact: clean, files: cliFiles.info, inlineImages: images.length > 0, catalog: catalogFor(known.issues, known.env), allowIssueProposal: true });
       const text = await callAi(settings, {
         system: cliFiles.files.length ? SYSTEM_PROMPT_FILES : SYSTEM_PROMPT,
         prompt,
@@ -1192,6 +1252,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         files: cliFiles.files,
       });
       const imageCount = images.length || cliFiles.files.length;
+      // Vorschläge für die Sammlung aus der Antwort lösen (geprüft, nur als Entwurf); der gespeicherte Text enthält sie nicht.
+      const extracted = await extractProposals(text, ISSUES_DIR);
       // Dauerhaft am Lauf speichern: Dienst, Modell, Zeitpunkt und der Stand der regelbasierten Auswertung.
       const { entry } = await appendSaved(path.join(RUNS_DIR, runId), {
         createdAt: new Date().toISOString(),
@@ -1203,9 +1265,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         images: imageCount,
         failed: analysis.failed,
         groups: Object.fromEntries(analysis.groups.map((g) => [g.classId, g.items.length])),
-        text,
+        text: extracted.text,
       });
-      return sendJson(res, 200, { entry });
+      return sendJson(res, 200, { entry, issueProposals: extracted.proposals });
     } catch (err) {
       return sendAiError(res, err);
     } finally {
@@ -1259,6 +1321,29 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return sendJson(res, 200, { id: proposal.id, started: !!proposal.runId, runId: proposal.runId, startError: proposal.startError });
   }
 
+  // Vom MCP-Server (Vorschlagsmodus): Vorschlag für einen Eintrag der Problem-Sammlung. Geprüft und als Karte an den Browser gesendet,
+  // geschrieben wird nichts. Nur im Zug des Menschen; die Intensiv-Analyse (auto) legt nie etwas vor.
+  if (pathname === '/api/chat/issue-proposals' && req.method === 'POST') {
+    if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+    const body = await readJsonBody<{ sessionId?: string; draft?: unknown }>(req);
+    const session = chats.get(String(body.sessionId ?? ''));
+    const turn = session?.turn;
+    if (!session || !turn) return sendJson(res, 409, { error: 'Es läuft kein Zug in diesem Gespräch.', code: 'chat.proposalInvalid' });
+    if (turn.kind !== 'human') return sendJson(res, 409, { error: 'Vorschläge für die Sammlung gibt es nur in einem Gespräch mit dem Menschen.', code: 'chat.proposalInvalid' });
+    if ((turn.issueProposals ?? 0) >= 5) return sendJson(res, 409, { error: 'In diesem Zug gibt es schon fünf Vorschläge.', code: 'chat.proposalInvalid' });
+    try {
+      const preview = await previewIssue(ISSUES_DIR, body.draft);
+      // Ein neuer Eintrag mit ähnlichem Bestand bekommt keine Karte: erst die Änderung des bestehenden Eintrags vorschlagen.
+      if (preview.mode === 'new' && preview.duplicates.length) return sendJson(res, 200, { proposed: false, duplicates: preview.duplicates });
+      turn.issueProposals = (turn.issueProposals ?? 0) + 1;
+      const proposal = { id: randomUUID(), draft: body.draft, preview };
+      turn.send({ type: 'issueProposal', proposal });
+      return sendJson(res, 200, { proposed: true, mode: preview.mode, id: preview.id });
+    } catch (err) {
+      if (err instanceof IssueError) return sendJson(res, 400, { error: err.message, code: err.code, params: err.params });
+      return sendJson(res, 400, { error: (err as Error).message, code: 'chat.proposalInvalid' });
+    }
+  }
   // Vom MCP-Server: Der Agent hat einen Lauf gelesen (Bericht, Analyse, gespeicherte Auswertungen). Nur während eines Zugs.
   if (pathname === '/api/chat/reads' && req.method === 'POST') {
     if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });

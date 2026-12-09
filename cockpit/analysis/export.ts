@@ -109,6 +109,19 @@ export function buildMarkdown(i: ExportInput): string {
     return cell(parts.join(' · ')) || '—';
   };
   const dim = (x?: { width: number; height: number }) => (x ? `${x.width} × ${x.height}` : '—');
+  /** Bekannte Probleme einer Gruppe, je Eintrag einmal mit Zahl der betroffenen Tests (Hypothesen aus der Problem-Sammlung). */
+  const knownLines = (items: AnalysisItem[]): string[] => {
+    const byId = new Map<string, { ref: NonNullable<AnalysisItem['knownIssues']>[number]; n: number }>();
+    for (const it of items) for (const ref of it.knownIssues ?? []) byId.set(ref.id, { ref, n: (byId.get(ref.id)?.n ?? 0) + 1 });
+    if (!byId.size) return [];
+    const out: string[] = [];
+    for (const { ref, n } of byId.values()) {
+      out.push(`**${t('known.title')} ${ref.id}:** ${cell(ref.title)} (${plural('count.tests', n)}${ref.cause === 'vermutet' ? `, ${t('known.assumed')}` : ''})`, '');
+      if (ref.action) out.push(`**${t('known.action')}:** ${cell(ref.action)}`, '');
+    }
+    out.push(`_${t('known.hint')}_`, '');
+    return out;
+  };
 
   const lines: string[] = [];
   const sum = i.summary;
@@ -161,6 +174,7 @@ export function buildMarkdown(i: ExportInput): string {
         lines.push(`| ${cell((lang === 'en' && it.titleEn) || it.title)} | \`${cell(it.snapshot ? `${it.file} · ${it.snapshot}` : it.file)}\` | ${facts(it)} |`);
       }
       lines.push('');
+      lines.push(...knownLines(g.items));
     }
   }
 

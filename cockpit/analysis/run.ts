@@ -4,6 +4,7 @@
  * eine Änderung in `rules.json` wirkt also ohne Neustart.
  */
 import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import type { ReportView } from '../report.js';
 import { imageStatsFor } from './image.js';
 import {
@@ -11,6 +12,7 @@ import {
   type Analysis, type AnalysisAttachments, type AnalysisItem, type ImageStats, type RulesConfig,
 } from './rules.js';
 import { FAILED_REQUESTS_FILE } from '../../fixtures/failed-requests.js';
+import { attachKnownIssues, parseIssue, type KnownIssue } from './known-issues.js';
 
 export async function loadRules(file: string): Promise<RulesConfig> {
   return parseRules(JSON.parse(await fs.readFile(file, 'utf-8')));
@@ -19,7 +21,23 @@ export async function loadRules(file: string): Promise<RulesConfig> {
 /** Übersetzt einen absoluten Pfad in eine abrufbare URL (undefined: nicht freigegeben). */
 export type UrlMapper = (absPath: string) => string | undefined;
 
-export async function analyzeRun(view: ReportView, cfg: RulesConfig, toUrl: UrlMapper): Promise<Analysis> {
+/** Liest die Einträge der Problem-Sammlung (`PB-*.md`). Fehlender Ordner = leer; ein kaputter Eintrag wird übersprungen und gemeldet. */
+export async function loadKnownIssues(dir: string): Promise<KnownIssue[]> {
+  let names: string[];
+  try { names = (await fs.readdir(dir)).filter((n) => /^PB-.*\.md$/.test(n)).sort(); } catch { return []; }
+  const issues: KnownIssue[] = [];
+  for (const name of names) {
+    try { issues.push(parseIssue(await fs.readFile(path.join(dir, name), 'utf-8'))); } catch (err) {
+      console.warn(`Problem-Sammlung: ${name} übersprungen (${(err as Error).message})`);
+    }
+  }
+  return issues;
+}
+
+/** Bekannte Probleme und Umgebungskennung des Laufs (`dev`, `test`), um Treffer in der Analyse zu ergänzen. */
+export interface KnownIssueInput { issues: KnownIssue[]; env?: string }
+
+export async function analyzeRun(view: ReportView, cfg: RulesConfig, toUrl: UrlMapper, known?: KnownIssueInput): Promise<Analysis> {
   const stats = new Map<string, ImageStats>();
   for (const row of view.rows) {
     if (row.status !== 'failed' && row.status !== 'timedOut') continue;
@@ -45,7 +63,7 @@ export async function analyzeRun(view: ReportView, cfg: RulesConfig, toUrl: UrlM
     }
     return out;
   };
-  return {
+  const result: Analysis = {
     ...analysis,
     groups: analysis.groups.map((g) => ({
       ...g,
@@ -56,6 +74,7 @@ export async function analyzeRun(view: ReportView, cfg: RulesConfig, toUrl: UrlM
       })),
     })),
   };
+  return known ? attachKnownIssues(result, known.issues, known.env) : result;
 }
 
 type AnalysisItemFailed = NonNullable<AnalysisItem['failedRequests']>;

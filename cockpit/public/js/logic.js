@@ -830,7 +830,7 @@ export function splitAgentOutput(raw) {
 }
 
 const STEP_TOOLS = ['get_status', 'list_environments', 'list_tests', 'list_runs', 'get_run_report', 'get_run_analysis',
-  'get_run_evidence', 'get_saved_analysis', 'rerun_run', 'start_run', 'cancel_run'];
+  'get_run_evidence', 'get_saved_analysis', 'list_known_issues', 'get_known_issue', 'probe_url', 'propose_issue', 'rerun_run', 'start_run', 'cancel_run'];
 
 /**
  * Textschlüssel des Klartexts für einen Werkzeugnamen („Arbeitsschritt“ in der Oberfläche). Toleriert Präfixe wie
@@ -1006,4 +1006,13 @@ export function progressFromReport(report) {
     total: items.length, done: items.length, passed: count('passed'), failed: count('failed'), skipped: count('skipped'),
     interrupted: count('interrupted'), current: '', items, finished: '',
   };
+}
+
+/**
+ * Hebt Verweise auf die Problem-Sammlung im fertigen HTML hervor („Bekannt: PB-007“, „Known: PB-007“, „PB-007“). Nur Text zwischen den
+ * Tags wird ersetzt, nie ein Attribut. Die Eingabe ist schon maskiert (renderMarkdown), der Treffer enthält nur Buchstaben, Ziffern und „-“.
+ */
+export function highlightKnown(html) {
+  return String(html || '').split(/(<[^>]+>)/).map((part) => (part.startsWith('<') ? part
+    : part.replace(/(?:(?:Bekannt|Known):\s*)?PB-\d{3,}/g, (m) => `<mark class="known-ref">${m}</mark>`))).join('');
 }

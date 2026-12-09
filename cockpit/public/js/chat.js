@@ -6,6 +6,7 @@ import { $, api, apiError, esc, icon, on, state, envLabel, toast, chatSendMode, 
 import { renderMarkdown, splitAgentOutput, stepTextKey, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, affectedTests } from './logic.js';
 import { affectedHtml as affectedList, answerHtml } from './evaluations.js';
 import { t, getLang, locale } from './i18n.js';
+import { dropCard, issueCardHtml, saveCard } from './issue-card.js';
 import { ENGINE_KEY, storedEngine, pickEngine, confirmDeep } from './deep.js';
 import { startRunRequest, attachRun, cancelRun } from './results.js';
 
@@ -116,6 +117,8 @@ const envName = (id) => {
   const env = state.environments.find((e) => e.id === id);
   return env ? envLabel(env) : id;
 };
+
+const allIssueCards = () => chat.messages.flatMap((m) => m.issueProposals || []);
 
 function proposalCard(p) {
   if (p.runId && chat.runs[p.runId]) return runCard(p);
@@ -358,6 +361,7 @@ function renderLog() {
       ${body}
       ${m.error ? `<p class="chat-error" role="alert">${icon('alert')}<span>${esc(m.error)}</span></p>` : ''}
       ${(m.proposals || []).map(proposalRef).join('')}
+      ${(m.issueProposals || []).map(issueCardHtml).join('')}
       ${m.pending ? '' : savedHtml(m)}
     </div></div>`;
   }).join('');
@@ -454,7 +458,7 @@ async function send(text, { kind = 'human', runId = null, mode = 'normal', image
   const deep = mode === 'intensive';
   chat.busy = true;
   if (kind === 'human') chat.messages.push({ role: 'user', text: message });
-  const reply = { role: 'agent', text: '', toolText: '', pending: true, proposals: [], auto: kind === 'auto', ...(deep ? { deep: true } : {}) };
+  const reply = { role: 'agent', text: '', toolText: '', pending: true, proposals: [], issueProposals: [], auto: kind === 'auto', ...(deep ? { deep: true } : {}) };
   chat.messages.push(reply);
   renderAll();
   chat.controller = new AbortController();
@@ -487,6 +491,7 @@ async function send(text, { kind = 'human', runId = null, mode = 'normal', image
           else if (ev.type === 'chunk') reply.text += ev.text;
           else if (ev.type === 'tool') reply.toolText += ev.text;
           else if (ev.type === 'proposal' && ev.proposal) mergeProposal(reply, ev.proposal);
+          else if (ev.type === 'issueProposal' && ev.proposal && !reply.issueProposals.some((x) => x.id === ev.proposal.id)) reply.issueProposals.push({ ...ev.proposal, state: 'open' });
           else if (ev.type === 'done') {
             (ev.proposals || []).forEach((p) => mergeProposal(reply, p));
             if (ev.savedId && runId && chat.runs[runId]) { chat.runs[runId].savedEval = true; if (deep) chat.runs[runId].deepSaved = true; }
@@ -710,6 +715,10 @@ export function init() {
     if (deep) { if (!chat.busy) askDeep(deep.dataset.deep); return; }
     const start = e.target.closest('[data-start]');
     if (start) { startProposal(start.dataset.start); return; }
+    const issueSave = e.target.closest('[data-issue-save]');
+    if (issueSave) { saveCard(allIssueCards().find((x) => x.id === issueSave.dataset.issueSave), () => { save(); renderLog(); }); return; }
+    const issueDrop = e.target.closest('[data-issue-drop]');
+    if (issueDrop) { dropCard(allIssueCards().find((x) => x.id === issueDrop.dataset.issueDrop), () => { save(); renderLog(); }); return; }
     const reeval = e.target.closest('[data-reeval]');
     if (reeval) {
       if (chat.busy) return;

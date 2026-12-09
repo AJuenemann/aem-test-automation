@@ -60,6 +60,7 @@ const ANALYSIS = {
       items: [{
         key: 'c', title: 'kurssuche: treffer', file: 'regression/course.spec.ts', project: 'chromium', suite: '', classId: 'functional', ruleIndex: 6, visual: false,
         evidence: {}, errorSummary: 'TimeoutError: locator.click: Timeout 5000ms exceeded.', signature: 'TimeoutError', attachments: { trace: '/files/runs/x/trace.zip' },
+        knownIssues: [{ id: 'PB-001', title: 'Kurssuche hängt auf DEV', cause: 'vermutet', category: 'Umgebung', action: 'Nur auf TEST prüfen.' }],
       }],
     },
   ],
@@ -188,6 +189,17 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     expect(requests.filter((r) => r.startsWith('POST'))).toEqual([]);
     expect(requests.some((r) => /\/analysis\/ai|\/api\/chat/.test(r))).toBe(false);
   });
+  test('Bekanntes Problem aus der Sammlung: Hinweis am Test mit Umgang, Ursache vermutet gekennzeichnet, kein KI-Aufruf', async ({ page }) => {
+    await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
+    await start(page);
+    // Der einzige Test der Gruppe ist bei höchstens drei Fehlern schon aufgeklappt.
+    const known = page.locator('details.trow[data-key="c"] .known[data-known="PB-001"]');
+    await expect(known).toContainText('Bekanntes Problem PB-001');
+    await expect(known.locator('.badge-flaky')).toBeVisible(); // Ursache vermutet
+    await expect(known).toContainText('Nur auf TEST prüfen.');
+    await expect(page.locator('.known')).toHaveCount(1); // nur der Test mit Treffer
+    expect(requests.filter((r) => r.startsWith('POST'))).toEqual([]);
+  });
   test('Intensiv-Analyse aus der Fehleranalyse: Dialog, Abbrechen sendet nichts, Start schickt genau einen Zug und zeigt das Ergebnis', async ({ page }) => {
     await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
     await start(page);
@@ -250,7 +262,7 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     // Die KI-Karte steht über den Ursachengruppen, unter der Zusammenfassung.
     const [summary, groups, ai] = [await page.locator('#ana-summary').boundingBox(), await page.locator('#ana-groups').boundingBox(), await card.boundingBox()];
     expect(summary && ai && groups && summary.y < ai.y && ai.y + ai.height <= groups.y + 1).toBe(true);
-    await expect(page.getByRole('link', { name: 'Als Markdown herunterladen' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Bericht herunterladen' })).toBeVisible();
   });
 
   test('Eigenes Fenster: Der Button sitzt am Bildvergleich, nicht im Kopf, und öffnet genau diesen Test mit denselben Optionen', async ({ page, context }) => {

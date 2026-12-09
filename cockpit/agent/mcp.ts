@@ -12,7 +12,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { pathToFileURL } from 'node:url';
 import { httpCockpitClient } from './client.js';
-import { AgentError, createToolkit, type AgentToolkit, type ProposeResult, type ToolContext } from './tools.js';
+import { AgentError, createToolkit, type AgentToolkit, type IssueProposeResult, type ProposeResult, type ToolContext } from './tools.js';
 
 /** Fragt den Menschen über den Client (MCP-Elicitation), falls der Client das kann. */
 function elicitConfirm(server: McpServer): ToolContext['confirm'] | undefined {
@@ -67,10 +67,13 @@ async function main(): Promise<void> {
   const propose = mode === 'propose'
     ? async (proposal: unknown) => (await client.post('/api/chat/proposals', { sessionId, proposal })) as ProposeResult
     : undefined;
+  const proposeIssue = mode === 'propose'
+    ? async (draft: unknown) => (await client.post('/api/chat/issue-proposals', { sessionId, draft })) as IssueProposeResult
+    : undefined;
   const onRunRead = mode === 'propose'
     ? async (read: unknown) => { await client.post('/api/chat/reads', { sessionId, read }); }
     : undefined;
-  const toolkit = createToolkit({ client, writeEnabled: mode === '1', propose, onRunRead });
+  const toolkit = createToolkit({ client, writeEnabled: mode === '1', propose, proposeIssue, onRunRead });
   const server = buildServer(toolkit);
   await server.connect(new StdioServerTransport());
   console.error(`[aem-agent] bereit, ${toolkit.tools.length} Werkzeuge, schreiben: ${mode === '1' ? 'an' : mode === 'propose' ? 'nur Vorschläge' : 'aus'}`);

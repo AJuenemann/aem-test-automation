@@ -47,6 +47,9 @@ function mockClient(over: Record<string, unknown> = {}) {
     '/api/runs': { runs: [{ id: RUN, startedAt: '2026-12-04T10:00:00Z', status: 'failed', summary: { total: 2 } }, { id: 'x', status: 'passed' }] },
     [`/api/run/${RUN}/report`]: report,
     [`/api/run/${RUN}/analysis/saved`]: { saved: [{ createdAt: 'x', text: 'Antwort', failed: 1, groups: {} }] },
+    '/api/issues': { issues: [{ id: 'PB-001', title: 'A', env: 'dev' }, { id: 'PB-002', title: 'B', env: 'alle' }, { id: 'PB-003', title: 'C', env: 'test' }] },
+    '/api/issues/PB-001': { id: 'PB-001', title: 'A', body: '## Umgang\nTun.' },
+    '/api/probe': { status: 500, bytes: 10 },
     '/api/preview': { preview: 'playwright test smoke.spec.ts' },
     '/api/run': { id: 'new-run' },
     ...over,
@@ -60,12 +63,77 @@ function mockClient(over: Record<string, unknown> = {}) {
 
 const posts = (calls: { method: string; path: string; body?: unknown }[], p: string) => calls.filter((c) => c.method === 'POST' && c.path === p);
 
+test.describe('Agent: Problem-Sammlung lesen', { tag: '@unit' }, () => {
+  test('list_known_issues filtert nach Umgebung (mit „alle“), get_known_issue liest einen Eintrag, falsche ID wird abgelehnt', async () => {
+    const { client, calls } = mockClient();
+    const kit = createToolkit({ client });
+    const all = await kit.call('list_known_issues', {});
+    expect(all).toContain('PB-003');
+    const dev = await kit.call('list_known_issues', { env: 'dev' });
+    expect(dev).toContain('PB-001');
+    expect(dev).toContain('PB-002');
+    expect(dev).not.toContain('PB-003');
+    expect(await kit.call('get_known_issue', { id: 'PB-001' })).toContain('## Umgang');
+    await expect(kit.call('get_known_issue', { id: '../../etc/passwd' })).rejects.toThrow(/Ungültige Eingabe/);
+    await expect(kit.call('list_known_issues', { env: 'prod' })).rejects.toThrow(/Ungültige Eingabe/);
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+});
+test.describe('Agent: Eintrag vorschlagen (propose_issue)', { tag: '@unit' }, () => {
+  const draft = {
+    title: 'Neuer Fall', status: 'entwurf', cause: 'vermutet', env: 'dev', category: 'Umgebung', patterns: ['x'],
+    observation: 'o', causeText: 'c', action: 'a', evidence: 'e',
+  };
+  test('Nur mit Rückruf des Assistenten angeboten; ohne ihn weder sichtbar noch ausführbar', async () => {
+    const { client } = mockClient();
+    expect(createToolkit({ client }).tools.map((t) => t.name)).not.toContain('propose_issue');
+    expect(createToolkit({ client, writeEnabled: true }).tools.map((t) => t.name)).not.toContain('propose_issue');
+    await expect(createToolkit({ client, writeEnabled: true }).call('propose_issue', draft)).rejects.toThrow(/nicht freigegeben/);
+    const kit = createToolkit({ client, propose: async () => ({}), proposeIssue: async () => ({ proposed: true }) });
+    expect(kit.tools.map((t) => t.name)).toContain('propose_issue');
+  });
+  test('Der Vorschlag geht an das Cockpit, das Werkzeug meldet „proposed“ und nie „geschrieben“, schreibt selbst nichts', async () => {
+    const { client, calls } = mockClient();
+    const seen: unknown[] = [];
+    const kit = createToolkit({ client, propose: async () => ({}), proposeIssue: async (d) => { seen.push(d); return { proposed: true, mode: 'new', id: 'PB-009' }; } });
+    const out = await kit.call('propose_issue', draft);
+    expect(seen).toEqual([draft]);
+    expect(out).toContain('"status": "proposed"');
+    expect(out).toContain('NICHTS geschrieben');
+    expect(calls).toEqual([]); // das Werkzeug ruft selbst keine Schreib-Route
+  });
+  test('Ähnlicher Bestand: keine Karte, das Werkzeug nennt die IDs und verlangt eine Änderung', async () => {
+    const { client } = mockClient();
+    const kit = createToolkit({ client, propose: async () => ({}), proposeIssue: async () => ({ proposed: false, duplicates: ['PB-002'] }) });
+    const out = await kit.call('propose_issue', draft);
+    expect(out).toContain('not_proposed');
+    expect(out).toContain('PB-002');
+  });
+  test('probe_url schickt nur Umgebung und Pfad an das Cockpit; fremde Umgebung und Adressen als Pfad werden abgewiesen', async () => {
+    const { client, calls } = mockClient();
+    const kit = createToolkit({ client });
+    expect(await kit.call('probe_url', { environment: 'dev', path: '/content/x.html' })).toContain('"status": 500');
+    expect(calls).toEqual([{ method: 'POST', path: '/api/probe', body: { environment: 'dev', path: '/content/x.html' } }]);
+    await expect(kit.call('probe_url', { environment: 'prod', path: '/a' })).rejects.toThrow(/Ungültige Eingabe/);
+    await expect(kit.call('probe_url', { environment: 'dev', path: '/a', url: 'https://boese.example.com' })).rejects.toThrow(/Ungültige Eingabe/);
+    expect(calls).toHaveLength(1);
+  });
+  test('Ungültige Eingaben werden vor dem Rückruf abgewiesen (Status, Kategorie, ID, unbekanntes Feld)', async () => {
+    const { client } = mockClient();
+    let called = 0;
+    const kit = createToolkit({ client, propose: async () => ({}), proposeIssue: async () => { called++; return { proposed: true }; } });
+    for (const bad of [{ ...draft, status: 'offen' }, { ...draft, category: 'x' }, { ...draft, id: '../x' }, { ...draft, pfad: '/etc' }, { ...draft, observation: undefined }]) {
+      await expect(kit.call('propose_issue', bad)).rejects.toThrow(/Ungültige Eingabe/);
+    }
+    expect(called).toBe(0);
+  });
+});
 test.describe('Agent: Werkzeugregister', { tag: '@unit' }, () => {
   test('Schreibende Werkzeuge werden ohne Freigabe weder angeboten noch ausgeführt', async () => {
     const { client } = mockClient();
     const kit = createToolkit({ client });
     expect(kit.tools.map((t) => t.name).sort()).toEqual([
-      'get_run_analysis', 'get_run_evidence', 'get_run_report', 'get_saved_analysis', 'get_status', 'list_environments', 'list_runs', 'list_tests',
+      'get_known_issue', 'get_run_analysis', 'get_run_evidence', 'get_run_report', 'get_saved_analysis', 'get_status', 'list_environments', 'list_known_issues', 'list_runs', 'list_tests', 'probe_url',
     ]);
     await expect(kit.call('start_run', { environment: 'dev', files: ['smoke.spec.ts'] })).rejects.toThrow(/nicht freigegeben/);
     expect(createToolkit({ client, writeEnabled: true }).tools.map((t) => t.name)).toEqual(expect.arrayContaining(['start_run', 'cancel_run']));

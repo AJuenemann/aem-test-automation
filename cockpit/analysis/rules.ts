@@ -94,6 +94,19 @@ export interface AnalysisItem {
   attachments: AnalysisAttachments;
   /** Fehlerhafte Bildabrufe während des Tests (Pfad ohne Host, Status 0 = Verbindung gescheitert). */
   failedRequests?: { path: string; status: number }[];
+  /** Bekannte Probleme aus `docs/probleme/` (Hypothesen, siehe known-issues.ts). Fehlt, wenn keines passt. */
+  knownIssues?: KnownIssueRef[];
+}
+
+/** Treffer aus der Problem-Sammlung zu einem Test. */
+export interface KnownIssueRef {
+  id: string;
+  title: string;
+  /** `bestätigt` oder `vermutet` (Ursache des Eintrags). */
+  cause: string;
+  category: string;
+  /** Abschnitt „Umgang“ des Eintrags (gekürzt). */
+  action: string;
 }
 
 export interface AnalysisGroup {
