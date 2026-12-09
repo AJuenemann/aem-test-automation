@@ -8,6 +8,7 @@ import {
 } from './logic.js';
 import { affectedHtml, answerHtml } from './evaluations.js';
 import { confirmDeep, loadEngine, runDeep } from './deep.js';
+import { dropCard, issueCardHtml, saveCard } from './issue-card.js';
 
 const view = {
   runId: '',
@@ -21,6 +22,8 @@ const view = {
   ai: { status: 'idle', error: '' },
   /** Id der gerade neu hinzugekommenen Auswertung (wird aufgeklappt). */
   freshId: '',
+  /** Vorschläge für die Problem-Sammlung aus der letzten KI-Auswertung (Karten, nur in dieser Ansicht). */
+  issueCards: [],
 };
 
 /** Einzelner Bildvergleich (eigenes Fenster): { runId, key, status: loading | ready | error, item, error }. */
@@ -61,6 +64,7 @@ export async function onRoute() {
     view.ai = { status: 'idle', error: '' };
     view.saved = [];
     view.freshId = '';
+    view.issueCards = [];
     render();
     $('#ana-title').focus({ preventScroll: true });
     if (!setup.aiSettings()) setup.load().then(() => view.runId === id && renderAi());
@@ -213,6 +217,17 @@ function factsHtml(item) {
     : '';
 }
 
+/** Bekannte Probleme aus der Problem-Sammlung (lokal abgeglichen, kein KI-Aufruf). Ein Hinweis, kein Beweis. */
+function knownHtml(item) {
+  const list = item.knownIssues ?? [];
+  if (!list.length) return '';
+  return list.map((k) =>
+    `<div class="known" data-known="${esc(k.id)}"><p><strong>${esc(t('known.title'))} ${esc(k.id)}</strong>: ${esc(k.title)}` +
+    `${k.cause === 'vermutet' ? ` <span class="badge badge-flaky">${esc(t('known.assumed'))}</span>` : ''}</p>` +
+    `${k.action ? `<p><strong>${esc(t('known.action'))}:</strong> ${esc(k.action)}</p>` : ''}` +
+    `<p class="muted">${esc(t('known.hint'))}</p></div>`).join('');
+}
+
 function itemHtml(item, open) {
   const shown = testTitle(item);
   const title = shown.charAt(0).toUpperCase() + shown.slice(1);
@@ -224,7 +239,7 @@ function itemHtml(item, open) {
   const popout = compareModes(item.attachments).length
     ? `<button type="button" class="btn btn-sm cmp-popout" data-popout-compare="${esc(item.key)}" title="${esc(t('analysis.popout.title'))}">${icon('window')}${esc(t('analysis.popout'))}</button>`
     : '';
-  let body = factsHtml(item);
+  let body = knownHtml(item) + factsHtml(item);
   if (item.errorSummary && !item.visual) body += `<p class="err-summary"${contentLangAttr()}>${esc(item.errorSummary)}</p>`;
   if (item.visual || item.attachments.expected || item.attachments.actual || item.attachments.diff) body += compareHtml(item, item.key);
   if (item.attachments.trace) {
@@ -360,7 +375,8 @@ function renderAi() {
   $('#ana-deep-label').textContent = t(deepRunning ? 'analysis.deep.running' : 'chat.deep.button');
   $('#ana-ai-result').innerHTML = view.ai.status === 'error'
     ? `<div class="banner banner-fail" role="alert">${icon('alert')}<div class="banner-text">${esc(view.ai.error)}</div></div>`
-    : deepRunning ? `<p class="chat-waiting" role="status"><span class="spinner" aria-hidden="true"></span>${esc(t('analysis.deep.waiting'))}</p>` : '';
+    : deepRunning ? `<p class="chat-waiting" role="status"><span class="spinner" aria-hidden="true"></span>${esc(t('analysis.deep.waiting'))}</p>`
+      : (view.issueCards || []).map(issueCardHtml).join('');
 }
 
 /** Am Lauf gespeicherte KI-Auswertungen: neueste zuerst, die neueste aufgeklappt. Sichtbar in jedem Modus. */
@@ -410,6 +426,7 @@ async function runAi() {
   if (r.ok) {
     view.saved = [r.data.entry, ...view.saved];
     view.freshId = r.data.entry.id;
+    view.issueCards = (r.data.issueProposals || []).map((p) => ({ ...p, state: 'open' }));
     view.ai = { status: 'idle', error: '' };
     emit('analysis-saved', { id });
   } else {
@@ -565,6 +582,12 @@ export function init() {
     openCompareWindow(b.dataset.popoutCompare);
   });
   $('#ana-ai-run').addEventListener('click', runAi);
+  $('#ana-ai-result').addEventListener('click', (e) => {
+    const save = e.target.closest('[data-issue-save]');
+    if (save) { saveCard(view.issueCards.find((c) => c.id === save.dataset.issueSave), renderAi); return; }
+    const drop = e.target.closest('[data-issue-drop]');
+    if (drop) dropCard(view.issueCards.find((c) => c.id === drop.dataset.issueDrop), renderAi);
+  });
   $('#ana-deep-run').addEventListener('click', runDeepAnalysis);
   on('ai-settings', renderAi);
   on('lang-change', () => { render(); renderCompare(); });

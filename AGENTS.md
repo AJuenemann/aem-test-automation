@@ -166,7 +166,7 @@ und einer neuen Aufnahme, wenn er sich während des Screenshots verschiebt; vorh
 - **Ausnahmen mit Freigabe des Nutzers (07.12.2026, nur DEV, Ursache der Produktionsinhalt, kein Upgrade-Befund):** Baselines
   `teaser.png`, `tradefair.png` (Xing-Symbol im Fußbereich entfernt), die fehlenden `link.png`, `teaseroverview.png`, `teasermixed.png` und der Eintrag „alle Kurse“ in
   `fixtures/references/dev/course-search.json` (Kursreihenfolge geändert) stammen aus dem Nach-Stand. Details in `docs/TESTFAELLE.md`
-  (COMP-VIS, COURSE-1). Social Media Wall (HTTP 500) ist ein erfasster Defekt nach dem Upgrade, die Referenz bleibt.
+  (COMP-VIS, COURSE-1). Social Media Wall (HTTP 500) ist ein erfasster Defekt nach dem Upgrade (Java 21, Lösung von JET: JVM-Parameter `--add-opens`, siehe `docs/probleme/PB-007-social-media-wall.md`), die Referenz bleibt.
 - **DEV-Baselines aus dem Vorher-Stand von TEST (08.12.2026, Freigabe des Nutzers):** 17 Bildvergleiche (Fußbereich ohne Xing und ohne
   „extern“-Symbol, Testseite mit neuem Block „Folgen Sie uns“, 7 auf DEV fehlende) nutzen die Baselines aus `tests/__snapshots__/test/` (kopiert, Tag
   `vorher-stand-test-20261130`). Grund: DEV hat den Produktionsinhalt wie TEST, die DEV-Aufnahme passte bei 49 von 50 Vergleichen auf die TEST-Baseline
@@ -437,6 +437,28 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   `dynamic` am Eintrag ergänzen (Selektoren per Diag gegen Publish prüfen).
   **Befund 03.12.2026 (DEV):** `failed-requests.json` zeigt HTTP 400 für `…/image.img.2col.large.jpg/…` (Startseite, Presse): Das ist
   die Rendition, die fehlt. Früher auch `…vimg.thumb.48.png` (Download-Vorschau).
+- **Problem-Sammlung (09.12.2026):** Bekannte Fehler mit bestätigter Ursache liegen in `docs/probleme/` (`INDEX.md`, `_VORLAGE.md`, `README.md`,
+  `PB-xxx-<kurzname>.md` mit Kopf: `id`, `titel`, `status`, `ursache`, `umgebung`, `kategorie`, `muster`, `tests`, Daten). Kiro im Chat nutzt sie über
+  `.kiro/steering/problem-sammlung.md`, das Cockpit in vier Wegen mit gleicher Leistung (Regeln dort und hier gleich halten):
+  - **Regelbasiert (lokal, kein KI-Aufruf):** `loadKnownIssues` (`analysis/run.ts`) und `attachKnownIssues` (`analysis/known-issues.ts`, rein) ergänzen
+    `knownIssues` je Test für Einträge mit Status `bestätigt` und passender Umgebung (Kennung aus `meta.json`; ohne Kennung nur `alle`). Muster (Regex
+    gegen Signatur, Meldung, Detail, fehlerhafte Bildabrufe) **und** Testtitel-Fragment (ganzes Wort) müssen beide passen, wenn beide genannt sind. Die
+    Fehleranalyse zeigt `.known` am Test (`knownHtml`), der Bericht nennt Treffer je Gruppe.
+  - **Einzel-KI (`POST /api/run/:id/analysis/ai`):** `buildPrompt` trägt Treffer (`knownIssues`) und einen Katalog der bestätigten Einträge (`catalogFor`,
+    `knownCatalog`, höchstens 40) für die Zuordnung nach Bedeutung (Regel 5 und 7 in `SYSTEM_PROMPT`). Die KI darf am Ende `<issue-proposal>JSON</issue-proposal>`
+    anhängen; `extractProposals` (`analysis/issues.ts`) löst die Blöcke aus dem Text, prüft sie und macht daraus Karten (nur **neue** Einträge, immer `entwurf`/`vermutet`,
+    nie bestätigt, nie Änderungen). Die Karten gibt es nur in der Ansicht nach der Auswertung, nicht gespeichert.
+  - **Testlotse und Intensiv-Analyse (MCP):** Lesewerkzeuge `list_known_issues` und `get_known_issue`, `get_run_evidence` nennt `knownIssues` je Test,
+    `probe_url` ruft lesend einen Pfad auf der Publish-Adresse von DEV oder TEST ab (`analysis/probe.ts`, `POST /api/probe`: nur GET, nur Pfad, Adresse aus
+    `environments.json`, keine Weiterleitung, keine Anmeldung, 64 KB, 20 s, 30 Abrufe in 10 Minuten; Author geht nicht). `propose_issue` (nur im Assistenten) schreibt nie:
+    `POST /api/chat/issue-proposals` prüft und sendet das NDJSON-Ereignis `issueProposal`, nur in Zügen des Menschen (nicht `auto`), ein neuer Eintrag mit ähnlichem
+    Bestand bekommt keine Karte. Der Anweisungstext steht in `systemPrompt` und `intensivePrompt` (`agent/chat.ts`).
+  - **Schreiben (`POST /api/issues`):** nur auf Klick auf einer Karte (`issue-card.js`, gemeinsam für Testlotse und Fehleranalyse), nie durch einen Agenten.
+    `analysis/issues.ts` baut Dateiname (aus ID und Titel, `[a-z0-9-]`) und Text selbst, vergibt die ID, prüft mit `parseIssue` und `findSecrets`,
+    sucht Duplikate (409), schreibt erst den Eintrag, dann die Zeile in `INDEX.md` (Rückbau bei Fehler), einer nach dem anderen. Der Ordner ist über
+    `COCKPIT_ISSUES_DIR` überschreibbar (Tests).
+  Treffer sind Hypothesen. Prüftest `problem-sammlung.spec.ts` (Format, Index, Geheimnisse), Logiktests `known-issues.spec.ts`, `issues.spec.ts`, `probe.spec.ts`,
+  Dienst-Tests in `cockpit-server.spec.ts`, Werkzeug-Tests in `agent-tools.spec.ts`, Karte in `cockpit-chat-ui.spec.ts`. Nicht geprüft: echter Lauf mit Kiro CLI.
 - **Neue Texte** in `de.js` und `en.js`; dynamisch gebaute Schlüssel (`analysis.class.`, `analysis.band.`, `analysis.cmp.mode.`,
   `analysis.img.`, `setup.group.`) stehen als Familien in `cockpit-i18n.spec.ts`. Fehlercodes `err.settings.*` und `err.analysis.ai.*`.
 - **Nicht verändert:** AEM-Zugangsdaten und `environments.json` bleiben wie sie sind (Entscheidung 02.12.2026: nur die neue Funktion

@@ -3,6 +3,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { request as httpRequest } from 'node:http';
 import { createServer } from 'node:net';
 import path from 'node:path';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 /**
  * Der echte Cockpit-Dienst (cockpit/server.ts) auf einem freien Port, ohne AEM und ohne Playwright-Lauf.
  * Prüft die Form der Antworten, auf die sich die Browser-Tests mit ihrem nachgebauten Server verlassen,
@@ -13,6 +15,10 @@ const TSX = path.join(ROOT, 'node_modules', '.bin', 'tsx');
 let child: ChildProcess;
 let port = 0;
 let exited: Promise<void>;
+/** Eigene Problem-Sammlung für den Test: Der Dienst schreibt nie in die echte `docs/probleme`. */
+let issuesDir = '';
+const SEED = '---\nid: PB-001\ntitel: Vorhandener Eintrag\nstatus: bestätigt\nursache: bestätigt\numgebung: alle\nkategorie: Funktion\nmuster:\n  - vorhanden \\d+\nbestaetigt: 09.12.2026\nzuletzt_gesehen: 09.12.2026\n---\n\n# PB-001 Vorhandener Eintrag\n\n## Beobachtung\nx\n\n## Ursache\ny\n\n## Umgang\nTun Sie z.\n\n## Beleg\nb\n';
+const DRAFT = { title: 'Neuer Fall', status: 'bestätigt', cause: 'bestätigt', env: 'dev', category: 'Umgebung', patterns: ['neuer fall \\d+'], observation: 'Beobachtet.', causeText: 'Ursache.', action: 'Umgang.', evidence: 'Beleg.' };
 async function freePort(): Promise<number> {
   return new Promise((resolve) => {
     const s = createServer();
@@ -50,15 +56,19 @@ async function until(fn: () => Promise<boolean>, ms = 20_000): Promise<void> {
 }
 const alive = async () => { try { return (await call('GET', '/api/ping', { timeout: 1500 })).status === 200; } catch { return false; } };
 test.beforeAll(async () => {
+  issuesDir = mkdtempSync(path.join(tmpdir(), 'probleme-server-'));
+  writeFileSync(path.join(issuesDir, 'PB-001-vorhanden.md'), SEED);
+  writeFileSync(path.join(issuesDir, 'INDEX.md'), '# Index\n\n| ID | Titel | Kategorie | Umgebung | Status |\n| -- | ----- | --------- | -------- | ------ |\n| [PB-001](PB-001-vorhanden.md) | Vorhandener Eintrag | Funktion | alle | bestätigt |\n');
   port = await freePort();
   child = spawn(TSX, ['cockpit/server.ts'], {
     cwd: ROOT, stdio: 'ignore', detached: true,
-    env: { ...process.env, COCKPIT_PORT: String(port), COCKPIT_NO_OPEN: '1' },
+    env: { ...process.env, COCKPIT_PORT: String(port), COCKPIT_NO_OPEN: '1', COCKPIT_ISSUES_DIR: issuesDir },
   });
   exited = new Promise((r) => child.on('exit', () => r()));
   await until(alive);
 });
 test.afterAll(() => {
+  if (issuesDir) rmSync(issuesDir, { recursive: true, force: true });
   try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* weg */ }
   try { child.kill('SIGKILL'); } catch { /* weg */ }
 });
@@ -89,10 +99,74 @@ test.describe('Cockpit-Dienst (echt): Antworten', { tag: '@unit' }, () => {
     expect((await call('GET', '/api/gibt-es-nicht')).status).not.toBe(200);
   });
 });
+test.describe('Cockpit-Dienst (echt): Problem-Sammlung', { tag: '@unit' }, () => {
+  const post = (draft: unknown) => call('POST', '/api/issues', { headers: { host: `127.0.0.1:${port}` }, body: JSON.stringify({ draft }) });
+  test('Liste und Eintrag lesen, unbekannte ID antwortet mit 404', async () => {
+    const list = (await call('GET', '/api/issues')).json as { issues: { id: string; title: string; patterns: string[] }[] };
+    expect(list.issues).toEqual([expect.objectContaining({ id: 'PB-001', title: 'Vorhandener Eintrag', patterns: ['vorhanden \\d+'] })]);
+    expect((await call('GET', '/api/issues/PB-001')).json).toMatchObject({ id: 'PB-001', action: 'Tun Sie z.', body: expect.stringContaining('## Umgang') });
+    const missing = await call('GET', '/api/issues/PB-099');
+    expect(missing.status).toBe(404);
+    expect(missing.json).toMatchObject({ code: 'issues.notFound' });
+  });
+  test('Ungültige und geheimnisbehaftete Entwürfe werden abgelehnt und schreiben nichts', async () => {
+    const before = readdirSync(issuesDir).sort();
+    for (const [draft, code] of [
+      [{ ...DRAFT, status: 'offen' }, 'issues.invalid'],
+      [{ ...DRAFT, patterns: ['(offen'] }, 'issues.invalid'],
+      [{ ...DRAFT, title: 'Zeile\nzwei' }, 'issues.invalid'],
+      [{ ...DRAFT, evidence: 'Bearer abcdefgh12345' }, 'issues.secret'],
+      [{ ...DRAFT, unbekannt: 1 }, 'issues.invalid'],
+    ] as [unknown, string][]) {
+      const res = await post(draft);
+      expect(res.status, JSON.stringify(draft)).toBe(400);
+      expect(res.json).toMatchObject({ code });
+    }
+    expect(readdirSync(issuesDir).sort()).toEqual(before);
+  });
+  test('Vorschlag aus dem Gespräch: ohne laufenden Zug oder mit unbekanntem Gespräch keine Karte (409), nichts geschrieben', async () => {
+    const before = readdirSync(issuesDir).sort();
+    const res = await call('POST', '/api/chat/issue-proposals', { headers: { host: `127.0.0.1:${port}` }, body: JSON.stringify({ sessionId: 'gibt-es-nicht', draft: DRAFT }) });
+    expect(res.status).toBe(409);
+    expect(readdirSync(issuesDir).sort()).toEqual(before);
+  });
+  test('Abruf-Werkzeug (Endpunkt): ungültiger Pfad, fremde Adresse, unbekannte Umgebung und fehlende Publish-Adresse werden abgelehnt, ohne zu rufen', async () => {
+    const probeCall = (body: unknown) => call('POST', '/api/probe', { headers: { host: `127.0.0.1:${port}` }, body: JSON.stringify(body) });
+    for (const body of [
+      { environment: 'dev', path: 'https://boese.example.com/' },
+      { environment: 'dev', path: '//boese.example.com/x' },
+      { environment: 'dev', path: '/a/../b' },
+      { environment: 'dev' },
+      { environment: 'prod', path: '/a' },
+      { environment: 'dev', path: 5 },
+    ]) {
+      const res = await probeCall(body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(res.json).toMatchObject({ code: 'probe.invalid' });
+    }
+  });
+  test('Neuer Eintrag: ID vom Server, Datei und Index geschrieben, Duplikat abgelehnt, Änderung ersetzt', async () => {
+    const created = await post(DRAFT);
+    expect(created.status).toBe(201);
+    expect(created.json).toMatchObject({ id: 'PB-002', file: 'PB-002-neuer-fall.md', mode: 'new' });
+    expect(readFileSync(path.join(issuesDir, 'PB-002-neuer-fall.md'), 'utf-8')).toContain('titel: Neuer Fall');
+    expect(readFileSync(path.join(issuesDir, 'INDEX.md'), 'utf-8')).toContain('| [PB-002](PB-002-neuer-fall.md) | Neuer Fall | Umgebung | dev | bestätigt |');
+    expect((await call('GET', '/api/issues')).json).toMatchObject({ issues: [{ id: 'PB-001' }, { id: 'PB-002' }] });
+    const dup = await post({ ...DRAFT, title: 'Anderer Titel' });
+    expect(dup.status).toBe(409);
+    expect(dup.json).toMatchObject({ code: 'issues.duplicate', params: { ids: 'PB-002' } });
+    const upd = await post({ ...DRAFT, id: 'PB-002', status: 'veraltet', action: 'Neuer Umgang.' });
+    expect(upd.status).toBe(201);
+    expect(upd.json).toMatchObject({ id: 'PB-002', mode: 'update' });
+    expect(readFileSync(path.join(issuesDir, 'PB-002-neuer-fall.md'), 'utf-8')).toContain('Neuer Umgang.');
+    expect(readFileSync(path.join(issuesDir, 'INDEX.md'), 'utf-8').split('\n').filter((l) => l.includes('[PB-002]'))).toHaveLength(1); // Zeile ersetzt, nicht doppelt
+    expect((await post({ ...DRAFT, id: 'PB-077' })).status).toBe(404);
+  });
+});
 test.describe('Cockpit-Dienst (echt): Schutz vor fremden Webseiten', { tag: '@unit' }, () => {
   const local = () => ({ host: `127.0.0.1:${port}` });
   test('POST mit fremdem Origin wird abgewiesen (text/plain, wie ein Aufruf ohne Preflight)', async () => {
-    for (const urlPath of ['/api/run', '/api/cleanup/delete', '/api/runs/delete', '/api/preview']) {
+    for (const urlPath of ['/api/run', '/api/cleanup/delete', '/api/runs/delete', '/api/preview', '/api/issues', '/api/chat/issue-proposals', '/api/probe']) {
       const res = await call('POST', urlPath, {
         headers: { ...local(), origin: 'https://boese.example.com', 'content-type': 'text/plain' },
         body: '{"ids":[],"items":[]}',

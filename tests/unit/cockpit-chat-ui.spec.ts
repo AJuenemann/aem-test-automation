@@ -26,6 +26,10 @@ let sessionExists = true;
 let failAuto = 0; // so viele Auswertungszüge scheitern
 let holdDeep: Promise<void> | null = null; // Intensiv-Zug wartet, bis der Test ihn freigibt
 let failDeep = false;
+let issuePosts: Array<Record<string, unknown>> = [];
+let issueReply: { status: number; json: unknown } = { status: 201, json: { id: 'PB-012', file: 'PB-012-wall.md', mode: 'new' } };
+const ISSUE_DRAFT = { title: 'Wall: HTTP 500', status: 'bestätigt', cause: 'bestätigt', env: 'dev', category: 'Produktbefund', patterns: ['wall'], observation: 'o', causeText: 'c', action: 'a', evidence: 'e' };
+const ISSUE_PREVIEW = { mode: 'new', id: 'PB-012', file: 'PB-012-wall.md', text: '---\nid: PB-012\n---\n# PB-012 Wall: HTTP 500', duplicates: [] };
 const pushLog = (text: string) => {
   logSoFar += text;
   streamRes?.write(`event: log\ndata: ${JSON.stringify(text)}\n\n`);
@@ -65,6 +69,10 @@ test.beforeAll(async () => {
       case '/api/settings/analysis': return json({ configured: false, skipped: true });
       case '/api/chat/engines': return json({ engines });
       case '/api/chat/reset': return json({ ok: true });
+      case '/api/issues': {
+        issuePosts.push(await body(req));
+        return json(issueReply.json, issueReply.status);
+      }
       case '/api/chat': {
         const b = await body(req);
         chatBodies.push(b);
@@ -103,6 +111,10 @@ test.beforeAll(async () => {
         }
         if (String(b.message).includes('Vergleiche')) {
           return res.end(`${JSON.stringify({ type: 'chunk', text: 'Vergleich.' })}\n${JSON.stringify({ type: 'done', proposals: [], notSaved: 'multiple' })}\n`);
+        }
+        if (String(b.message).includes('Sammlung')) {
+          res.write(`${JSON.stringify({ type: 'issueProposal', proposal: { id: 'i1', draft: ISSUE_DRAFT, preview: ISSUE_PREVIEW } })}\n`);
+          return res.end(`${JSON.stringify({ type: 'chunk', text: 'Ich habe einen Eintrag vorbereitet.' })}\n${JSON.stringify({ type: 'done', proposals: [] })}\n`);
         }
         if (String(b.message).includes('Zweiter')) {
           return res.end(`${JSON.stringify({ type: 'chunk', text: 'Noch ein Vorschlag.' })}\n${JSON.stringify({ type: 'done', proposals: [{ ...PROPOSAL, id: 'p2' }] })}\n`);
@@ -148,6 +160,7 @@ test.beforeAll(async () => {
 test.afterAll(() => closeMock(server));
 test.beforeEach(() => {
   chatBodies = []; runBodies = []; streamRes?.end(); streamRes = null; logSoFar = ''; activeId = null; runsMeta = []; cancelPosts = 0; sessionExists = true; failAuto = 0; holdDeep = null; failDeep = false;
+  issuePosts = []; issueReply = { status: 201, json: { id: 'PB-012', file: 'PB-012-wall.md', mode: 'new' } };
   engines = [{ id: 'kiro-cli', label: 'Kiro CLI', verified: true, available: true }, { id: 'claude-code', label: 'Claude Code', verified: false, available: false }];
 });
 
@@ -163,6 +176,35 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     await expect(page.locator('#tab-assistent .badge-ai')).toHaveAttribute('title', /künstlichen Intelligenz/);
   });
 
+  test('Vorschlag für die Problem-Sammlung: Karte mit Text, nichts wird ohne Klick geschrieben, Klick schreibt genau den gezeigten Entwurf', async ({ page }) => {
+    await page.goto(`${base}/#/assistent`);
+    await page.locator('#chat-input').fill('Nimm das in die Sammlung auf');
+    await page.locator('#chat-input').press('Enter');
+    const card = page.locator('.chat-issue[data-issue="i1"]');
+    await expect(card).toContainText('Neuer Eintrag für die Problem-Sammlung');
+    await expect(card).toContainText('PB-012-wall.md');
+    await expect(card).toContainText('Status bestätigt');
+    await expect(card.locator('details').first()).toContainText('# PB-012 Wall: HTTP 500');
+    await expect(card.getByRole('button', { name: 'In die Sammlung aufnehmen' })).toBeEnabled();
+    expect(issuePosts).toEqual([]); // ohne Klick nichts geschrieben
+    await card.getByRole('button', { name: 'In die Sammlung aufnehmen' }).click();
+    await expect(card).toContainText('Gespeichert als PB-012 (PB-012-wall.md).');
+    await expect(card.getByRole('button')).toHaveCount(0);
+    expect(issuePosts).toEqual([{ draft: ISSUE_DRAFT }]);
+  });
+  test('Vorschlag für die Problem-Sammlung: Server lehnt ab, Grund steht auf der Karte, Verwerfen schreibt nichts', async ({ page }) => {
+    issueReply = { status: 409, json: { error: 'Es gibt schon einen ähnlichen Eintrag: PB-002.', code: 'issues.duplicate', params: { ids: 'PB-002' } } };
+    await page.goto(`${base}/#/assistent`);
+    await page.locator('#chat-input').fill('Nimm das in die Sammlung auf');
+    await page.locator('#chat-input').press('Enter');
+    const card = page.locator('.chat-issue[data-issue="i1"]');
+    await card.getByRole('button', { name: 'In die Sammlung aufnehmen' }).click();
+    await expect(card.locator('.chat-error')).toContainText('Es gibt schon einen ähnlichen Eintrag (PB-002)');
+    await expect(card.getByRole('button', { name: 'In die Sammlung aufnehmen' })).toBeEnabled();
+    await card.getByRole('button', { name: 'Verwerfen' }).click();
+    await expect(card).toContainText('Verworfen.');
+    expect(issuePosts).toHaveLength(1);
+  });
   test('Startbild: Begrüßung mit drei Vorschlagskarten, Eingabe fokussiert, kein Laufbereich', async ({ page }) => {
     await page.goto(`${base}/#/assistent`);
     const welcome = page.locator('#chat-log .chat-welcome');

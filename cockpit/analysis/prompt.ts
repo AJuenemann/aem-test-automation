@@ -12,6 +12,7 @@ import { PNG } from 'pngjs';
 import type { Analysis, AnalysisItem } from './rules.js';
 import type { AiFile, AiImage } from './providers.js';
 import { changeFromFiles, type ImageChange } from './image.js';
+import type { CatalogEntry } from './known-issues.js';
 
 export interface RedactOptions {
   /** Projektordner: wird zu `<project>`. */
@@ -46,6 +47,10 @@ export interface PromptOptions {
   redact: (text: string) => string;
   /** Höchstens so viele Tests je Gruppe im Prompt. */
   maxItemsPerGroup?: number;
+  /** Bestätigte Einträge der Problem-Sammlung zur Zuordnung nach Bedeutung (siehe `catalogFor`). */
+  catalog?: CatalogEntry[];
+  /** Die KI darf am Ende einen Eintrag für die Sammlung vorschlagen (`<issue-proposal>`, siehe `extractProposals`). */
+  allowIssueProposal?: boolean;
   /** Bilddateien im Arbeitsordner der CLI (siehe `buildImageFiles`). */
   files?: ImageFileInfo[];
   /** Bilder gehen als Anhang der Anfrage mit (API-Dienste). */
@@ -77,7 +82,9 @@ export const SYSTEM_PROMPT = [
   '(2) Mark where a statement comes from, at the start of the sentence: "Zu sehen:" (seen in a screenshot), "Gemessen:" (a figure from the data) or "Vermutung:" (a guess; at most one per test, only if the evidence supports it). In an English answer use "Seen:", "Measured:", "Guess:".',
   '(3) The field ruleBasedCause is an automatic pre-sorting and can be wrong. Screenshots win over it.',
   '(4) Do not write a to-do list of generic checks. Give a next step only if it follows from a finding, say concretely what to look at and where, and give at most three in total. If nothing needs doing, say so.',
-  '(5) If a test has only a count or a short message and no picture, report exactly that and say that no details are available. Do not guess a cause.',
+  '(5) A test may carry knownIssues: entries from the team\'s own collection of earlier problems (id, title, cause, action). They are hypotheses, not facts. Check each one against the screenshots and figures of that test: if the evidence fits, name it at the start of the sentence as "Bekannt: PB-xxx" (English: "Known: PB-xxx") and give its action in plain words; if the evidence contradicts it, say so openly and do not repeat it. Where cause is "vermutet", say that the cause of that earlier problem is not confirmed. Never invent an id.',
+  '(7) The data may contain knownCatalog: the confirmed entries of the team\'s problem collection (id, title, category, cause, patterns, tests, observation, reasonText, action). Use it to recognise a known problem by meaning, even when the wording of the failure differs. A catalog entry is only a candidate: use it only if a screenshot, a figure or a message of that test fits it, name it as "Bekannt: PB-xxx" (English: "Known: PB-xxx") and say what fits. Never claim a match that the data does not support, and never invent an id.',
+  '(6) If a test has only a count or a short message and no picture, report exactly that and say that no details are available. Do not guess a cause.',
 ].join(' ');
 
 /**
@@ -114,6 +121,13 @@ function itemData(item: AnalysisItem, o: PromptOptions) {
       : {}),
     ...(item.errorSummary ? { error: o.redact(clip(item.errorSummary, 400)) } : {}),
     ...(item.errorDetail ? { errorDetail: o.redact(clip(item.errorDetail, 1200)) } : {}),
+    ...(item.knownIssues?.length
+      ? {
+        knownIssues: item.knownIssues.slice(0, 3).map((k) => ({
+          id: k.id, title: o.redact(clip(k.title, 160)), cause: k.cause, action: o.redact(clip(k.action, 600)),
+        })),
+      }
+      : {}),
   };
 }
 const round = (n: number) => Number(n.toFixed(2));
@@ -141,14 +155,17 @@ export function buildPrompt(analysis: Analysis, o: PromptOptions): string {
   const withData = files.length
     ? { ...data, images: files.map((f) => ({ file: f.file, role: f.role, test: o.redact(clip(f.test, 120)), ...(f.change ? { change: f.change } : {}) })) }
     : data;
-  const json = JSON.stringify(withData, null, 1).replace(/</g, '\\u003c');
+  const json = JSON.stringify(o.catalog?.length ? { ...withData, knownCatalog: o.catalog.map((c) => ({ ...c, title: o.redact(clip(c.title, 160)), observation: o.redact(c.observation), reasonText: o.redact(c.reasonText), action: o.redact(c.action) })) } : withData, null, 1).replace(/</g, '\\u003c');
   const hasImages = files.length > 0 || o.inlineImages === true;
   const H = HEADINGS[o.lang];
   return [
     `Answer in ${LANGUAGE[o.lang]}. Write at most about 300 words.`,
     'Meaning of ruleBasedCause (for your understanding only, do not repeat these names): layout = the page differs from the baseline above the tolerance; sizeChange = baseline and capture have different heights; headerFooter = the difference lies only in the top or bottom strip; functional = a test step failed; baselineMissing = no baseline existed yet, so nothing was compared; environment = page unreachable or too slow; noise = below the tolerance.',
     `Format as Markdown with exactly these headings: "## ${H.key}", "## ${H.seen}", "## ${H.verdict}", "## ${H.next}". No tables, no code fences.`,
-    `"${H.key}": two or three plain sentences for a manager: how many tests failed, what is the main problem, how sure you are.`,
+    `"${H.key}": two or three plain sentences for a manager: how many tests failed, what is the main problem, how sure you are.` +
+      (o.catalog?.length || analysis.groups.some((g) => g.items.some((i) => i.knownIssues?.length))
+        ? ' If a known problem fits (field knownIssues or an entry of knownCatalog), start this section with one bold line "**' + (o.lang === 'en' ? 'Known' : 'Bekannt') + ': PB-xxx** – title" followed by one sentence that says which message or figure of the data fits it. Always name the id; never write vague sentences such as "there is a connection to a known case". Never write that you have not checked it yourself: say what the data shows, and that whether it still applies today can be checked by the test guide.'
+        : ''),
     `"${H.seen}": one bullet per test or per set of tests with the same finding (name the tests, then the finding). Each bullet states concrete differences with the source marker (Zu sehen / Gemessen / Vermutung). Mention what is missing, moved or changed, and where on the page, naming visible headings or texts. Combine tests with the same finding in one bullet.`,
     `"${H.verdict}": three short lists in this order, leave out empty ones: "${H.sure}" (a clearly visible difference), "${H.unclear}" (cannot be judged from the data), "${H.harmless}" (only if the pictures show that the difference lies in content that changes by nature, such as news lists or rotating slider images). Never call such a result harmless or no problem: a test that fails because content changes on its own gives false alarms and hides real findings, so say that the comparison cannot give a reliable result for this area and that the test, not the website, needs adjusting. Give a reason in one short clause for each entry.`,
     `"${H.next}": at most three bullets, each concrete and following from a finding (for an unreliable test: name the test and the changing area to be excluded or adjusted). Write "${H.none}" if nothing is needed.`,
@@ -157,9 +174,12 @@ export function buildPrompt(analysis: Analysis, o: PromptOptions): string {
       : []),
     ...(hasImages
       ? ['Compare baseline and capture of each test with pictures, in both directions: what is only in the baseline (gone after the upgrade), what is only in the capture (new after the upgrade), and what moved or looks different (position, size, order). Name each such difference and say in which picture it is. Never say that something is missing or new unless you saw it in that picture. A measured "change" value is a fact: if what you see contradicts it, say so openly. Never say that a test "looks different" without saying how. For tests without a picture, say in one short sentence that no picture was checked.']
-      : ['No screenshots were sent. Start the section "' + H.key + '" with one sentence saying that the judgement rests on figures only and that visual causes cannot be named. Do not guess what the pictures show.']),
+      : ['No screenshots were sent. In the section "' + H.key + '" say in one short sentence that the judgement rests on figures only and that visual causes cannot be named; put this sentence AFTER the bold known-problem line if there is one, otherwise first. Do not guess what the pictures show.']),
     ...(analysis.groups.some((g) => g.items.some((i) => i.failedRequests?.length))
       ? ['Failed image requests listed for a test (failedImageRequests, status 0 = connection failed) are strong evidence for missing images: name them as the likely cause.']
+      : []),
+    ...(o.allowIssueProposal
+      ? ['If the evidence shows a problem that no entry of knownCatalog covers, you may add ONE block at the very end of the answer (at most two for clearly different problems): <issue-proposal>JSON</issue-proposal>. The JSON has the fields title (one sentence, no "|"), env (dev, test or alle), category (Layout, Umgebung, Rauschen, fehlende Baseline, Funktion or Produktbefund), patterns (up to 3 regular expressions that match the failure message of the tests), tests (fragments of the test titles), observation, causeText, action and evidence (each one to three plain sentences, only what the data shows; evidence names the tests and the date). Nothing else inside the block, no credentials, no file paths, no id field, no names of persons or service providers (also not as abbreviations) and no "colleagues" (roles such as "user" are fine; name sources neutrally: "defect ticket", "run <id>"). Only add it if the data supports it; otherwise leave it out and write nothing about it. The person reviews it and the cockpit saves it only as a draft after a click.']
       : []),
     '<data>',
     json,

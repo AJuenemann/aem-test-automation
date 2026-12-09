@@ -100,6 +100,7 @@ function testEvidence(classId: string, item: AnalysisItem, rowByKey: Map<string,
     ...(item.errorSummary ? { errorSummary: clip(item.errorSummary, 400) } : {}),
     ...(detail ? { errorDetail: clip(detail, MAX_DETAIL) } : {}),
     ...(item.failedRequests?.length ? { failedImageRequests: item.failedRequests.slice(0, MAX_FAILED_REQUESTS) } : {}),
+    ...(item.knownIssues?.length ? { knownIssues: item.knownIssues } : {}),
     ...(row && row.retryCount > 0 ? { retries: row.retryCount } : {}),
     history: testHistory(item.key, previous),
   };

@@ -400,7 +400,7 @@ test.describe('Assistent: Logik der Oberfläche (logic.js)', { tag: '@unit', ann
 
   test('Arbeitsschritte (stepTextKey): bekannte Werkzeuge, Präfixe toleriert, Unbekanntes und Befehle nie als Rohname', async () => {
     const known = ['get_status', 'list_environments', 'list_tests', 'list_runs', 'get_run_report', 'get_run_analysis',
-      'get_run_evidence', 'get_saved_analysis', 'rerun_run', 'start_run', 'cancel_run'];
+      'get_run_evidence', 'get_saved_analysis', 'list_known_issues', 'get_known_issue', 'probe_url', 'propose_issue', 'rerun_run', 'start_run', 'cancel_run'];
     for (const name of known) {
       expect(L.stepTextKey(name)).toBe(`chat.step.${name}`);
       expect(L.stepTextKey(`@aem-test-automation/${name}`)).toBe(`chat.step.${name}`);

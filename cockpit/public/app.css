@@ -487,6 +487,9 @@ dialog h3 { font-size: var(--fs-lg); margin-bottom: var(--space-2); }
 .agroup { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); gap: var(--space-3); }
 .agroup + .agroup { margin-top: var(--space-4); }
 .agroup-desc, .agroup-rec, .agroup-shared { margin: 0; overflow-wrap: anywhere; }
+.known { margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); background: var(--accent-soft); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.known-ref { background: var(--mark-bg); color: var(--mark-text); border: 1px solid var(--mark-border); padding: 0 5px; border-radius: 4px; font-weight: 700; white-space: nowrap; }
+.known p { margin: 0 0 var(--space-1, 4px); }
 .agroup-rec { padding: var(--space-2) var(--space-3); background: var(--accent-soft); border-radius: var(--radius-sm); }
 .akv { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--space-4); margin: 0; }
 .akv dt { color: var(--text-muted); }

@@ -218,6 +218,9 @@ test.describe('Design-Tokens: Kontrast (WCAG AA)', { tag: '@unit' }, () => {
     ['pass', 'surface', 4.5],
     ['fail', 'surface', 4.5],
     ['code-text', 'code-bg', 4.5],
+    ['mark-text', 'mark-bg', 4.5],
+    ['mark-border', 'surface', 3],
+    ['mark-bg', 'surface', 1.2],
     ['focus', 'surface', 3],
     ['focus', 'bg', 3],
   ];

@@ -555,7 +555,7 @@ test.describe('Cockpit: Regelbasierte Auswertung sofort, KI-Analyse auf Klick', 
   test('Download: Link mit Sprache und download-Attribut', async ({ page }) => {
     current = mergeSettings(current, { setup: 'skipped' });
     await open(page, `#/ergebnisse/analyse/${RUN_ID}`);
-    const link = page.getByRole('link', { name: 'Als Markdown herunterladen' });
+    const link = page.getByRole('link', { name: 'Bericht herunterladen' });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute('href', `/api/run/${RUN_ID}/analysis/export?lang=de`);
     await expect(link).toHaveAttribute('download', '');
