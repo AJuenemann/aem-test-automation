@@ -21,7 +21,7 @@ Ohne die Sammlung beginnt die Suche nach der Ursache bei jedem roten Test von vo
 
 | Ort im Cockpit | Was du siehst |
 |---|---|
-| Fehleranalyse | Bei einem roten Test steht ein Block "Bekanntes Problem PB-007": Titel, Kennzeichen (Ursache bestätigt oder vermutet, Kategorie, Umgebung, zuletzt gesehen), dann "Was ist das?", "Warum?" und "Was ist zu tun?" als Liste. Der vollständige Eintrag klappt auf Klick auf. Das erscheint ohne KI und ohne Kosten. |
+| Fehleranalyse | Bei einem roten Test steht eine Zeile "PB-007 Bekanntes Problem: …" mit dem Titel und "Ursache bestätigt" oder "vermutet". Ein Klick auf "Anzeigen" öffnet "Was ist das?", "Warum?" und "Was ist zu tun?" als Liste, dazu Kategorie, Umgebung und "zuletzt gesehen". Der vollständige Eintrag klappt mit einem zweiten Klick auf. Das erscheint ohne KI und ohne Kosten. |
 | Bericht (Download) | Die bekannten Probleme stehen unter den betroffenen Tests. |
 | KI-Analyse und Testlotse | Die KI nutzt die Sammlung und schreibt "Bekannt: PB-007". Sie sagt dazu, was ihre Prüfung ergeben hat. |
 

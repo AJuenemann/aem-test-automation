@@ -24,6 +24,8 @@ const view = {
   freshId: '',
   /** Vorschläge für die Problem-Sammlung aus der letzten KI-Auswertung (Karten, nur in dieser Ansicht). */
   issueCards: [],
+  /** Aufgeklappte bekannte Probleme (`<Testschlüssel>|<PB-Nummer>`). */
+  knownOpen: new Set(),
 };
 
 /** Einzelner Bildvergleich (eigenes Fenster): { runId, key, status: loading | ready | error, item, error }. */
@@ -65,6 +67,7 @@ export async function onRoute() {
     view.saved = [];
     view.freshId = '';
     view.issueCards = [];
+    view.knownOpen = new Set();
     render();
     $('#ana-title').focus({ preventScroll: true });
     if (!setup.aiSettings()) setup.load().then(() => view.runId === id && renderAi());
@@ -226,31 +229,45 @@ const knownCategoryKey = (c) => {
 };
 
 /**
- * Bekanntes Problem aus der Sammlung (lokal abgeglichen, kein KI-Aufruf): Titel mit Kennzeichnungen, dann „Was ist das?“,
- * „Warum?“ und die Schritte. Der volle Eintrag wird erst beim Aufklappen geladen. Ein Hinweis, kein Beweis.
+ * Bekanntes Problem aus der Sammlung (lokal abgeglichen, kein KI-Aufruf). Zugeklappt steht nur eine Zeile (Kennung, Titel, Ursache),
+ * aufgeklappt „Was ist das?“, „Warum?“ und die Schritte. Der volle Eintrag wird erst auf Klick geladen. Ein Hinweis, kein Beweis.
  */
 function knownHtml(item) {
   const list = item.knownIssues ?? [];
   if (!list.length) return '';
   return list.map((k) => {
     const assumed = k.cause === 'vermutet';
+    const open = view.knownOpen.has(`${item.key}|${k.id}`);
     const chips = [
-      [assumed ? 'warn' : 'ok', t(assumed ? 'known.assumed' : 'known.confirmed')],
       ['', t(knownCategoryKey(k.category))],
       ['', t(KNOWN_ENV[k.env] ?? 'known.env.all')],
       ['', t('known.lastSeen', { date: k.lastSeen })],
     ];
-    return `<section class="known" data-known="${esc(k.id)}">` +
-      `<p class="known-head"><span class="known-kicker">${esc(t('known.title'))}</span> <mark class="known-ref">${esc(k.id)}</mark></p>` +
-      `<h4 class="known-title">${esc(k.title)}</h4>` +
-      `<ul class="known-chips">${chips.map(([c, text]) => `<li class="known-chip${c ? ` known-chip-${c}` : ''}">${esc(text)}</li>`).join('')}</ul>` +
+    return `<section class="known" data-known="${esc(k.id)}" data-known-key="${esc(item.key)}">` +
+      `<button type="button" class="known-toggle" aria-expanded="${open}" title="${esc(t('known.hint'))}">` +
+      `<mark class="known-ref">${esc(k.id)}</mark><strong class="known-title">${esc(t('known.title'))}: ${esc(k.title)}</strong>` +
+      `<span class="known-chip known-chip-${assumed ? 'warn' : 'ok'}">${esc(t(assumed ? 'known.assumed' : 'known.confirmed'))}</span>` +
+      `<span class="known-toggle-label">${esc(t(open ? 'known.hide' : 'known.show'))}</span></button>` +
+      `<div class="known-body"${open ? '' : ' hidden'}>` +
+      `<ul class="known-chips">${chips.map(([, text]) => `<li class="known-chip">${esc(text)}</li>`).join('')}</ul>` +
       `<p class="known-label">${esc(t('known.what'))}</p><p>${esc(k.what)}</p>` +
       `<p class="known-label">${esc(t('known.why'))}</p><p>${esc(k.why)}</p>` +
       `<p class="known-label">${esc(t('known.steps'))}</p><ul class="known-steps">${(k.steps || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` +
       `<button type="button" class="known-full-btn" data-known-full="${esc(k.id)}" aria-expanded="false">${esc(t('known.full'))}</button>` +
       `<div class="known-full-body md" hidden></div>` +
-      `<p class="known-hint">${esc(t('known.hint'))}</p></section>`;
+      `<p class="known-hint">${esc(t('known.hint'))}</p></div></section>`;
   }).join('');
+}
+
+/** Klappt den Block eines bekannten Problems auf oder zu und merkt sich den Zustand (er übersteht das Neuzeichnen). */
+function toggleKnown(button) {
+  const section = button.closest('.known');
+  const open = button.getAttribute('aria-expanded') !== 'true';
+  button.setAttribute('aria-expanded', String(open));
+  section.querySelector('.known-body').hidden = !open;
+  button.querySelector('.known-toggle-label').textContent = t(open ? 'known.hide' : 'known.show');
+  const key = `${section.dataset.knownKey}|${section.dataset.known}`;
+  if (open) view.knownOpen.add(key); else view.knownOpen.delete(key);
 }
 
 /** Zeigt oder verbirgt den vollen Eintrag; geladen wird beim ersten Öffnen (Text wird maskiert, kein HTML). */
@@ -619,6 +636,8 @@ export function init() {
   bindCompare($('#ana-groups'));
   bindCompare($('#cmpv-body'));
   $('#ana-groups').addEventListener('click', (e) => {
+    const toggle = e.target.closest('.known-toggle');
+    if (toggle) { toggleKnown(toggle); return; }
     const full = e.target.closest('.known-full-btn');
     if (full) { toggleKnownFull(full); return; }
     const b = e.target.closest('[data-popout-compare]');

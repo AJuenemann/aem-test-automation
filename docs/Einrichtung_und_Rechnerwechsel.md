@@ -131,6 +131,7 @@ Bei jeder dieser Änderungen Abschnitt und Datum "Stand" anpassen und eine Zeile
 - [ ] Prüfung Teil A bis C durchlaufen, Ergebnis dokumentiert
 - [ ] `cockpit/runs/` übergeben oder bewusst verworfen (siehe unten)
 - [ ] Einwilligung und KI-Dienst für die KI-Analyse neu geklärt (Abfluss von Testnamen, Meldungen, optional Screenshots)
+- [ ] **Projekt anonymisiert** (siehe Kapitel 10, erster Punkt)
 - [ ] Offene Punkte (Testplan Kapitel 12, `AGENTS.md` "Offene Aufgaben") übergeben
 
 **Zu `cockpit/runs/`:** Die Ordner enthalten die Lauf-Historie, die gespeicherten KI-Auswertungen (`analysis-ai.json`) und die Berichte. Der Vorher-Stand ist davon
@@ -138,6 +139,17 @@ unabhängig (er liegt in Git). Übernehmen, wenn die Auswertungen nachvollziehba
 
 ## 10. Offene Punkte
 
+- **Das Projekt muss vor einer Übergabe an Dritte anonymisiert werden.** Der Umfang ist noch festzulegen. Zu prüfen sind:
+  - Namen von Personen und von Dienstleistern, auch als Kürzel. Stand 09.12.2026: Das Kürzel des Dienstleisters steht an rund 70 Stellen im Repo
+    (`git grep -w <Kürzel>`), vor allem in `AGENTS.md`, `docs/TESTFAELLE.md`, weiteren Arbeitsdokumenten in `docs/`, `README.md` sowie in Kommentaren von Code und Tests. Dazu kommen
+    Dokumente im Projektordner (unter anderem eine Datei, deren Name das Kürzel trägt).
+  - Kundenbezogene Angaben: Adressen und Hostnamen der Umgebungen (`.env.example`, `cockpit/environments.json`, `README.md`), Ticketnummern, Benutzernamen und
+    Pfade, die Namen enthalten.
+  - Inhalte in Baselines und Referenzen (Screenshots und gespeicherte Antworten der Website können Namen und Texte zeigen) sowie `cockpit/runs/`.
+  - **Git-Verlauf:** Namen in alten Commits, Nachrichten und Tags bleiben auch nach einer Bereinigung im Verlauf stehen. Eine Übergabe ohne Verlauf (neues Repository) oder eine
+    Bereinigung des Verlaufs ist eine eigene Entscheidung. Vorher-Stand-Tags dürfen dabei nicht verloren gehen.
+  - Die Problem-Sammlung und die Anweisungen an die KI nennen schon heute keine Namen (Prüfung beim Speichern, Regeln im Steering und in den Prompts).
+    Das gilt nicht für andere Projektdateien.
 - Die Dateien in `.kiro/` und die Projektdokumente liegen nur in der iCloud-Ablage und sind nicht versioniert. Eine Versionierung (eigenes privates Repository für den
   Projektordner, ohne `aem-test-automation/` und ohne `.env`) ist empfohlen, aber noch nicht umgesetzt.
 - `.kiro/settings/mcp.json` enthält absolute Pfade. Eine pfadunabhängige Form wäre robuster.
@@ -147,4 +159,4 @@ unabhängig (er liegt in Git). Übernehmen, wenn die Auswertungen nachvollziehba
 
 | Datum | Änderung |
 |---|---|
-| 09.12.2026 | Erste Fassung |
+| 09.12.2026 | Erste Fassung. Offener Punkt "Projekt anonymisieren" aufgenommen |
