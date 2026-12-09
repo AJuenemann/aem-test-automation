@@ -111,6 +111,11 @@ sein (am 25.11.2026 führte das zu falschen Angaben zu „heute" und „morgen")
 
 ## Offene Aufgaben (Stand 25.11.2026, nicht aus den Augen verlieren)
 
+**Vor einer Übergabe an Dritte: Projekt anonymisieren (09.12.2026, Nutzer).** Umfang noch festzulegen: Namen von Personen und Dienstleistern (auch als Kürzel; im Repo rund 70 Stellen,
+in `AGENTS.md` selbst viele), Adressen und Hostnamen der Umgebungen, Ticketnummern, Inhalte in Baselines und Referenzen, Dokumente im Projektordner und der Git-Verlauf. Einzelheiten und
+Prüfliste: `docs/Einrichtung_und_Rechnerwechsel.md`, Kapitel 10. **Bis dahin in neuen Dateien, Kommentaren, Commit-Nachrichten und Antworten keine Namen von Personen oder Dienstleistern
+neu einführen** (Quellen neutral nennen: "Defect-Ticket", "Auskunft aus dem Betrieb").
+
 **Fällig zum Jahreswechsel 2027 (Nutzer, 03.12.2026) – am 01.01.2027 und danach bei jedem Sitzungsbeginn prüfen (`date`):**
 - **Footer „© 2026“ → „© 2027“** steht in jeder Ganzseiten-Baseline. Mit der Toleranz von 300 Pixeln (seit 03.12.2026) kann das reichen, um
   Seiten rot werden zu lassen. Am ersten Lauf 2027 prüfen. Gegebenenfalls Footer-Streifen ausnehmen oder Baselines
@@ -447,8 +452,8 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
   - **Regelbasiert (lokal, kein KI-Aufruf):** `loadKnownIssues` (`analysis/run.ts`) und `attachKnownIssues` (`analysis/known-issues.ts`, rein) ergänzen
     `knownIssues` je Test für Einträge mit Status `bestätigt` und passender Umgebung (Kennung aus `meta.json`; ohne Kennung nur `alle`). Muster (Regex
     gegen Signatur, Meldung, Detail, fehlerhafte Bildabrufe) **und** Testtitel-Fragment (ganzes Wort) müssen beide passen, wenn beide genannt sind. Die
-    Fehleranalyse zeigt `.known` am Test (`knownHtml`): Titel, Kennzeichen (Ursache, Kategorie, Umgebung, zuletzt gesehen), „Was ist das?“, „Warum?“ und die Schritte; der
-    volle Eintrag lädt erst auf Klick (`GET /api/issues/:id`). Dafür hat jeder Eintrag die Pflichtabschnitte `Was ist das?`, `Warum?`, `Umgang` (Aufzählung), `Beobachtung`,
+    Fehleranalyse zeigt `.known` am Test (`knownHtml`): zugeklappt eine Zeile (Kennung, Titel, Ursache bestätigt oder vermutet), aufgeklappt Kategorie, Umgebung, zuletzt gesehen, „Was ist
+    das?“, „Warum?“ und die Schritte (der Zustand übersteht das Neuzeichnen, `view.knownOpen`); der volle Eintrag lädt erst auf einen zweiten Klick (`GET /api/issues/:id`). Dafür hat jeder Eintrag die Pflichtabschnitte `Was ist das?`, `Warum?`, `Umgang` (Aufzählung), `Beobachtung`,
     `Ursache`, `Beleg` (`parseIssue` prüft sie). Der Bericht nennt Treffer je Gruppe mit denselben Teilen.
   - **Einzel-KI (`POST /api/run/:id/analysis/ai`):** `buildPrompt` trägt Treffer (`knownIssues`) und einen Katalog der bestätigten Einträge (`catalogFor`,
     `knownCatalog`, höchstens 40) für die Zuordnung nach Bedeutung (Regel 5 und 7 in `SYSTEM_PROMPT`). Die KI darf am Ende `<issue-proposal>JSON</issue-proposal>`
