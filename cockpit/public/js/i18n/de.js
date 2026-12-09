@@ -355,6 +355,8 @@ export default {
   'known.title': 'Bekanntes Problem',
   'known.assumed': 'Ursache vermutet',
   'known.confirmed': 'Ursache bestätigt',
+  'known.show': 'Anzeigen',
+  'known.hide': 'Ausblenden',
   'known.env.all': 'DEV und TEST',
   'known.env.dev': 'nur DEV',
   'known.env.test': 'nur TEST',

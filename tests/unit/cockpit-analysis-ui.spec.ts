@@ -190,26 +190,41 @@ test.describe('Cockpit: Fehleranalyse (Ansicht)', { tag: '@unit' }, () => {
     expect(requests.filter((r) => r.startsWith('POST'))).toEqual([]);
     expect(requests.some((r) => /\/analysis\/ai|\/api\/chat/.test(r))).toBe(false);
   });
-  test('Bekanntes Problem aus der Sammlung: strukturiert (Titel, Kennzeichen, Was/Warum/Schritte), voller Eintrag erst beim Aufklappen, kein KI-Aufruf', async ({ page }) => {
+  test('Bekanntes Problem aus der Sammlung: eine Zeile, auf Klick Was/Warum/Schritte, voller Eintrag erst auf zweiten Klick, kein KI-Aufruf', async ({ page }) => {
     await open(page, `#/ergebnisse/analyse/${FAIL_ID}`);
     await start(page);
     // Der einzige Test der Gruppe ist bei höchstens drei Fehlern schon aufgeklappt.
     const known = page.locator('details.trow[data-key="c"] .known[data-known="PB-001"]');
-    await expect(known.locator('.known-kicker')).toHaveText('Bekanntes Problem');
+    const toggle = known.locator('.known-toggle');
+    // Zugeklappt: nur Kennung, Titel und Ursache, nichts vom Inhalt.
     await expect(known.locator('.known-ref')).toHaveText('PB-001');
-    await expect(known.locator('.known-title')).toHaveText('Kurssuche hängt auf DEV');
-    await expect(known.locator('.known-chip')).toHaveText(['Ursache vermutet', 'Umgebung', 'nur DEV', 'zuletzt gesehen 09.12.2026']);
-    await expect(known.locator('.known-chip-warn')).toHaveCount(1);
+    await expect(known.locator('.known-title')).toHaveText('Bekanntes Problem: Kurssuche hängt auf DEV');
+    await expect(known.locator('.known-chip-warn')).toHaveText('Ursache vermutet');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle.locator('.known-toggle-label')).toHaveText('Anzeigen');
+    await expect(known.locator('.known-body')).toBeHidden();
+    await expect(known.getByText('Die Kurssuche antwortet nicht.')).toBeHidden();
+    // Aufgeklappt: Kennzeichen, Was ist das?, Warum?, Schritte.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle.locator('.known-toggle-label')).toHaveText('Ausblenden');
+    await expect(known.locator('.known-body .known-chip')).toHaveText(['Umgebung', 'nur DEV', 'zuletzt gesehen 09.12.2026']);
     await expect(known.locator('.known-label')).toHaveText(['Was ist das?', 'Warum?', 'Was ist zu tun?']);
-    await expect(known).toContainText('Die Kurssuche antwortet nicht.');
+    await expect(known.getByText('Die Kurssuche antwortet nicht.')).toBeVisible();
     await expect(known.locator('.known-steps li')).toHaveText(['Nur auf TEST prüfen.', 'Kein Fehler der Migration.']);
-    // Der volle Eintrag wird erst beim Aufklappen geladen.
+    // Der volle Eintrag wird erst auf den zweiten Klick geladen.
     expect(requests).not.toContain('GET /api/issues/PB-001');
     await known.locator('.known-full-btn').click();
     await expect(known.locator('.known-full-btn')).toHaveAttribute('aria-expanded', 'true');
     await expect(known.locator('.known-full-body')).toContainText('Beobachtung');
     expect(requests).toContain('GET /api/issues/PB-001');
+    // Der Zustand übersteht das Neuzeichnen (ein Sprachwechsel zeichnet die Analyse neu, hier bleibt der Block offen).
+    await page.evaluate(async (url) => { const core = await import(url); core.emit('pref-lang', { value: 'de' }); }, '/js/core.js');
     await expect(page.locator('.known')).toHaveCount(1); // nur der Test mit Treffer
+    await expect(page.locator('.known .known-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.known .known-body')).toBeVisible();
+    await toggle.click();
+    await expect(known.locator('.known-body')).toBeHidden();
     expect(requests.filter((r) => r.startsWith('POST'))).toEqual([]);
   });
   test('Intensiv-Analyse aus der Fehleranalyse: Dialog, Abbrechen sendet nichts, Start schickt genau einen Zug und zeigt das Ergebnis', async ({ page }) => {
