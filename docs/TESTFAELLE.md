@@ -76,7 +76,7 @@ grünem Lauf.
 | COMP-AUTH-1 | FAQ mit Textblock befüllen, im Editor und auf Publish prüfen | Komponenten (L2) | `components/component-authoring.spec.ts` | DEV, TEST |
 | COMP-VIS-1..35 | Gerenderte Seite "<Komponente>" entspricht Baseline | Komponenten (L2) | `components/visual-publish.spec.ts` | DEV (24.11.2026), TEST; Nr. 26..35 nur TEST (27.11.2026) |
 | FF-1 | Smoketest in Firefox (Redaktionsoberfläche und Publish laden) | Smoketest | `smoke.spec.ts` (Projekt `firefox`) | TEST (30.11.2026, aus Terminal.app) |
-| FF-2 | Bildvergleiche in Firefox (Komponentenseiten, echte Seiten, Fehlerseite) | Komponenten (L2), Regressionstest | Projekt `firefox` | TEST (30.11.2026); Vorher-Stand nur TEST |
+| FF-2 | Bildvergleiche in Firefox (Komponentenseiten, echte Seiten, Fehlerseite) | Komponenten (L2), Regressionstest | Projekt `firefox` | TEST (30.11.2026); Vorher-Stand nur TEST; DEV (10.12.2026, Nach-Stand) |
 | VIS-1 | Gerenderte Seite entspricht Baseline (Testseite) | Komponenten (L2) | `basics/visual-regression.spec.ts` | DEV, TEST |
 | ACL-1 | AC-Tool-Konsole ist erreichbar | Integrationstest | `integration/acl-tool.spec.ts` | DEV, TEST |
 | ACL-2 | AC-Tool-Bundles sind aktiv | Integrationstest | `integration/acl-tool.spec.ts` | DEV, TEST |
@@ -812,6 +812,12 @@ Sprachversionen.
   Firefox anders („can't access property "X"" statt „reading 'X'"), `KNOWN_JS_ERRORS` deckt beide Schreibweisen ab.
   Startet das Cockpit aus Kiro, scheitern alle Firefox-Tests beim Browserstart: Das Cockpit zeigt dann den
   Browser-Blocker (`blocker.browser`) statt 57 Testfehlern. Aus Terminal.app läuft Firefox.
+- **Stand DEV 10.12.2026 (Nach-Stand, Freigabe des Nutzers)**: Firefox-Baselines für DEV fehlten, 45 von 57 Firefox-Tests waren rot
+  („A snapshot doesn't exist“). Das Neusetzen der Chrome-Baselines startet das Projekt `firefox` nicht. 45 Baselines aus der aktuellen
+  DEV-Aufnahme angelegt (`--update-snapshots=missing`, Fußbereich ohne Xing, mit neuen Social-Links, wie die Chrome-Baselines von DEV).
+  „Verweis“ (`reference.png`) neu erzeugt: Die erste Aufnahme zeigte das YouTube-Vorschaubild (fremder Server) noch schwarz,
+  danach war der Test mit 13761 Pixeln dauerhaft rot. Danach Vergleich ohne Schreiben 57/57 grün, „Verweis“ 5× grün. Das Vorschaubild
+  bleibt ein möglicher Wackler. Siehe `docs/probleme/PB-003-baseline-fehlt.md`.
 - **Stand 27.11.2026**: Firefox startet aus Kiro heraus nicht („Could not find profile folder", auch direkt und mit
   leerer Umgebung; Chromium läuft). Vermutlich erbt Firefox als Unterprozess von Kiro dessen macOS-Einschränkungen.
   Lauf im eigenen Terminal steht aus.

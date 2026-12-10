@@ -218,8 +218,9 @@ und einer neuen Aufnahme, wenn er sich während des Screenshots verschiebt; vorh
      MAN-07 (12 Suchfälle mit Filtern und Wartezeit, SEARCH-1), MAN-03 (Projekt `firefox`: FF-1, FF-2).
      **MAN-03 erledigt 30.11.2026:** 45 Firefox-Baselines für TEST (aus Terminal.app erzeugt, Tag `vorher-stand-test-20261130`).
      Firefox startet nicht aus Kiro (auch nicht aus einem Cockpit, das in Kiros Terminal läuft: „Could not find profile
-     folder"). Agenten starten Firefox-Läufe über eine `.command`-Datei mit `open -a Terminal`. DEV hat keine
-     Firefox-Baselines (beim Erfassen schon aktualisiert).
+     folder"). Agenten starten Firefox-Läufe über eine `.command`-Datei mit `open -a Terminal`. DEV hat Firefox-Baselines
+     nur als Nach-Stand (10.12.2026, 45 Stück, Freigabe des Nutzers; Vorher-Stand war beim Erfassen schon aktualisiert).
+     Chrome-Baselines neu setzen ändert Firefox nie (eigener Ordner `<env>/firefox/`, Projekt `firefox` nötig).
    - Stufe 3: MAN-04 (Formular), MAN-05 und MAN-06 zusammenlegen (Mailversand, Double
      Opt-in).
    - Ziel: manuell bleiben etwa MAN-01 (Redaktionsarbeit) und ein Mailtest. Social Media Wall: kein manueller Test (Entscheidung
