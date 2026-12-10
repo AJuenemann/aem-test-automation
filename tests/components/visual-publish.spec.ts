@@ -26,7 +26,11 @@ const stylePath = path.join(import.meta.dirname, '..', 'basics', 'screenshot.css
 
 test.describe('Komponenten: Visuelle Regression (Publish)', { tag: ['@level2-components', '@visual'], annotation: describeEn('Components: visual regression (publish)') }, () => {
   for (const c of ALL_COMPONENTS.filter((x) => x.visual !== false)) {
-    test(`Gerenderte Seite "${c.label}" entspricht Baseline`, titleEn(`Rendered page "${c.label}" matches baseline`), async ({ publishPage }, testInfo) => {
+    // shortcut: nur die Wall trägt den neuen Titelaufbau (Art der Prüfung vorn), weil WALL-1 sonst verwechselbar ist; die übrigen 34 bleiben, bis das Testteam alle umstellt.
+    const wall = c.key === 'socialwall';
+    const title = wall ? `${c.label} (Bildvergleich): sieht aus wie vorher` : `Gerenderte Seite "${c.label}" entspricht Baseline`;
+    const enTitle = wall ? `${c.label} (image comparison): looks as before` : `Rendered page "${c.label}" matches baseline`;
+    test(title, titleEn(enTitle), async ({ publishPage }, testInfo) => {
       const skipReason = publishPage.unavailableReason();
       test.skip(skipReason !== null, skipReason ?? '');
 

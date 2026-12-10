@@ -88,7 +88,7 @@ test.describe('Regression: Publish-Seiten wie vorher (Navigation, Sprachverweise
     expect(problems.slice(0, 25), `Abweichungen in den Listen (${problems.length}).`).toEqual([]);
   });
 
-  test('Social Media Wall: Seiten und Dienst antworten wie vorher', titleEn('Social media wall: pages and service respond as before'), async ({ page, publishPage }) => {
+  test('Social Media Wall (Dienst): antwortet wie vorher', titleEn('Social media wall (service): responds as before'), async ({ page, publishPage }) => {
     test.setTimeout(120_000);
     const base = publishPage.config().url;
     const ref = readReference<Record<string, WallState>>('walls');

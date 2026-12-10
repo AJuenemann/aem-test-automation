@@ -74,7 +74,7 @@ grünem Lauf.
 | ASSET-2 | Bild in einer Seite verwenden, Verweise zählen und über die Suche finden | Basisfunktionen (L1) | `basics/asset-usage.spec.ts` | DEV, TEST (24.11.2026) |
 | COMP-DLG-1..43 | Dialog "<Komponente>": Reiter & Feldinhalte wie Referenz | Komponenten (L2) | `components/dialog.spec.ts` | DEV (23.11.2026), TEST; Nr. 28..43 nur TEST (27.11.2026) |
 | COMP-AUTH-1 | FAQ mit Textblock befüllen, im Editor und auf Publish prüfen | Komponenten (L2) | `components/component-authoring.spec.ts` | DEV, TEST |
-| COMP-VIS-1..35 | Gerenderte Seite "<Komponente>" entspricht Baseline | Komponenten (L2) | `components/visual-publish.spec.ts` | DEV (24.11.2026), TEST; Nr. 26..35 nur TEST (27.11.2026) |
+| COMP-VIS-1..35 | Gerenderte Seite "<Komponente>" entspricht Baseline (Social Media Wall: „Social Media Wall (Bildvergleich): sieht aus wie vorher“) | Komponenten (L2) | `components/visual-publish.spec.ts` | DEV (24.11.2026), TEST; Nr. 26..35 nur TEST (27.11.2026) |
 | FF-1 | Smoketest in Firefox (Redaktionsoberfläche und Publish laden) | Smoketest | `smoke.spec.ts` (Projekt `firefox`) | TEST (30.11.2026, aus Terminal.app) |
 | FF-2 | Bildvergleiche in Firefox (Komponentenseiten, echte Seiten, Fehlerseite) | Komponenten (L2), Regressionstest | Projekt `firefox` | TEST (30.11.2026); Vorher-Stand nur TEST; DEV (10.12.2026, Nach-Stand) |
 | VIS-1 | Gerenderte Seite entspricht Baseline (Testseite) | Komponenten (L2) | `basics/visual-regression.spec.ts` | DEV, TEST |
@@ -94,7 +94,7 @@ grünem Lauf.
 | FEED-1 | RSS-Feeds: Aufbau und Einträge sind unverändert | Regressionstest | `regression/publish-reference.spec.ts` | DEV (24.11.2026), TEST (25.11.2026) |
 | EVT-1 | Event und Messe: Listen und Detailseite sind unverändert | Regressionstest | `regression/publish-reference.spec.ts` | DEV (24.11.2026), TEST (25.11.2026) |
 | SEARCH-1 | Globale Suche: Trefferzahl und Spitzentreffer wie vorher | Regressionstest | `regression/publish-reference.spec.ts` | nur TEST (25.11.2026); auf DEV übersprungen |
-| WALL-1 | Social Media Wall: Seiten und Dienst antworten wie vorher | Regressionstest | `regression/publish-reference.spec.ts` | DEV, TEST (26.11.2026) |
+| WALL-1 | Social Media Wall (Dienst): antwortet wie vorher | Regressionstest | `regression/publish-reference.spec.ts` | DEV, TEST (26.11.2026) |
 | COURSE-1 | Kurssuche: Trefferzahl und Spitzentreffer wie vorher | Regressionstest | `regression/publish-reference.spec.ts` | DEV, TEST (25.11.2026) |
 | DL-1 | Downloadsuche: Trefferzahl und Spitzentreffer wie vorher | Regressionstest | `regression/publish-reference.spec.ts` | DEV, TEST (25.11.2026) |
 | NAV-2 | Geänderter Navigationstitel erscheint auf Publish im Hauptmenü | Regressionstest | `regression/navigation-change.spec.ts` | DEV (24.11.2026); TEST rot: Replication blockiert |
@@ -453,7 +453,7 @@ Newsroom. Rein lesend — der Schreib-Guard ist nicht berührt.
   werden auf der Konsole gemeldet und sind vor dem Festschreiben zu klären.
 
 ### COMP-VIS-1..25 — Visuelle Regression (Publish) (`tests/components/visual-publish.spec.ts`)
-- **Testname**: „Gerenderte Seite "<Komponente>" entspricht Baseline".
+- **Testname**: „Gerenderte Seite "<Komponente>" entspricht Baseline". Ausnahme (10.12.2026): „Social Media Wall (Bildvergleich): sieht aus wie vorher“, damit sie sich von WALL-1 („Social Media Wall (Dienst): antwortet wie vorher“) unterscheidet. Die Baseline heißt weiter `socialwall.png`.
 - **Vorbedingung**: `AEM_PUBLISH_URL` gesetzt (bzw. aus `AEM_BASE_URL`
   ableitbar); Baseline erzeugt.
 - **Schritte**: gerenderte Komponenten-Beispielseite auf der Publish-Instanz
