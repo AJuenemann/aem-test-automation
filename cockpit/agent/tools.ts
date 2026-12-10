@@ -181,7 +181,12 @@ export function isStartableFile(f: CatalogFile): boolean {
   return f.tests.length > 0 && !f.tests.some((t) => t.tags.includes('tooling'));
 }
 
-/** Projekte, in denen die gewählten Dateien laufen. Firefox läuft nicht über den Agenten. */
+/** Firefox-Fassung einer Datei: der Katalogeintrag, dessen Tests im Projekt `firefox` laufen (eigene Kategorie im Cockpit). */
+export function isFirefoxFile(f: CatalogFile): boolean {
+  return f.tests.length > 0 && f.tests.every((t) => t.projects.length > 0 && t.projects.every((p) => p === 'firefox'));
+}
+
+/** Projekte, in denen die gewählten Dateien laufen. Ohne Firefox: Er läuft nur allein (siehe `isFirefoxFile`). */
 export function projectsOf(files: CatalogFile[]): string[] {
   const set = new Set<string>();
   for (const f of files) for (const t of f.tests) for (const p of t.projects) if (p !== 'firefox') set.add(p);
@@ -279,14 +284,14 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
         const cat = (await client.get('/api/tests')) as Catalog;
         const all = cat.files ?? [];
         if (file !== undefined) {
-          const f = all.find((x) => x.file === file);
+          const f = all.find((x) => x.file === file && !isFirefoxFile(x)) ?? all.find((x) => x.file === file);
           if (!f) throw new AgentError(`Unbekannte Testdatei "${file}". Ohne Argument listet list_tests alle Dateien.`);
           return { file: f.file, label: f.label, startable: isStartableFile(f), tests: f.tests.map((t) => ({ title: t.title, line: t.line, tags: t.tags, projects: t.projects })) };
         }
         return (cat.groups ?? []).map((g) => ({
           area: g.label,
           tag: g.tag,
-          files: g.files.map((f) => ({ file: f.file, label: f.label, tests: f.tests.length, startable: isStartableFile(f) })),
+          files: g.files.map((f) => ({ file: f.file, label: f.label, tests: f.tests.length, startable: isStartableFile(f), ...(isFirefoxFile(f) ? { browser: 'firefox' } : {}) })),
         }));
       },
     }),
@@ -539,15 +544,18 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
         const tests = (orig.tests ?? []).filter((t) => t && typeof t.file === 'string');
         const files = tests.length ? [] : [...new Set(orig.files ?? [])];
         if (!tests.length && !files.length) throw new AgentError('Zu diesem Lauf ist keine Testauswahl gespeichert. Ihn kann ich nicht wiederholen.');
-        // Gesperrte Dateien (Capture-/Werkzeugläufe) und Firefox auch bei Wiederholungen nicht.
+        // Gesperrte Dateien (Capture-/Werkzeugläufe) auch bei Wiederholungen nicht.
         const cat = (await client.get('/api/tests')) as Catalog;
         for (const file of new Set([...files, ...tests.map((t) => t.file)])) {
           const f = (cat.files ?? []).find((x) => x.file === file);
           if (!f) throw new AgentError(`Die Testdatei "${file}" gibt es nicht mehr.`);
           if (!isStartableFile(f)) throw new AgentError(`"${file}" ist für Agenten gesperrt (Capture-/Werkzeuglauf).`);
         }
-        const projects = (orig.projects ?? []).filter((p) => p !== 'firefox');
-        if (!projects.length) throw new AgentError('Dieser Lauf lief nur in Firefox. Das geht über den Assistenten nicht.');
+        // Firefox läuft nur allein: Ein Lauf nur mit Firefox bleibt so, ein gemischter wird ohne Firefox wiederholt.
+        const origProjects = orig.projects ?? [];
+        const others = origProjects.filter((p) => p !== 'firefox');
+        const projects = others.length ? others : origProjects.filter((p) => p === 'firefox');
+        if (!projects.length) throw new AgentError('Zu diesem Lauf sind keine Projekte gespeichert. Ihn kann ich nicht wiederholen.');
         const request = {
           environment: preset, files: files.length ? files : undefined, tests: tests.length ? tests : undefined, projects,
           grep: orig.grep || undefined, repeatEach: Math.min(5, Math.max(1, Number(settings.repeatEach) || 1)),
@@ -572,7 +580,10 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
       write: true,
       shape: {
         environment: z.string().max(40).optional().describe('Kennung aus list_environments, z. B. "dev".'),
-        files: z.array(z.string().max(200)).min(1).max(50).optional().describe('Testdateien aus list_tests.'),
+        files: z.array(z.string().max(200)).min(1).max(50).optional().describe('Testdateien aus list_tests. Bei browser "firefox" weglassen = alle Firefox-Tests.'),
+        browser: z.enum(['chromium', 'firefox']).optional().describe(
+          'Standard "chromium". "firefox" startet die Firefox-Fassung der Dateien (Kategorie Firefox in list_tests) als eigenen Lauf, nie zusammen mit anderen Tests. Nur im Cockpit-Assistenten.',
+        ),
         grep: z.string().max(200).optional().describe('Zusätzlicher Titelfilter (Playwright-Regex).'),
         repeatEach: z.number().int().min(1).max(5).optional().describe('Wiederholungen je Test, Standard 1.'),
         smokeGate: z.boolean().optional().describe('Smoketest vorab ausführen (Standard false).'),
@@ -584,28 +595,39 @@ export function createToolkit(opts: ToolkitOptions): AgentToolkit {
       run: async (args, ctx) => {
         if (args.confirmToken && opts.propose) throw new AgentError('Hier gibt es kein confirmToken: Der Mensch startet den Vorschlag im Cockpit.');
         if (args.confirmToken) {
-          if (args.environment || args.files || args.grep || args.repeatEach || args.smokeGate !== undefined) {
+          if (args.environment || args.files || args.browser || args.grep || args.repeatEach || args.smokeGate !== undefined) {
             throw new AgentError('Mit confirmToken keine weiteren Angaben machen: Das Token gilt für die gezeigte Vorschau.');
           }
           const request = confirms.consume(args.confirmToken, 'start_run');
           return { status: 'started', ...((await client.post('/api/run', request)) as object) };
         }
-        if (!args.environment || !args.files) throw new AgentError('Für die Vorschau sind environment und files nötig.');
+        const firefox = args.browser === 'firefox';
+        if (firefox && !opts.propose) throw new AgentError('Firefox-Läufe gibt es nur im Cockpit-Assistenten (Terminal-Cockpit nötig).');
+        if (!args.environment || (!args.files && !firefox)) throw new AgentError('Für die Vorschau sind environment und files nötig.');
 
         const envs = ((await client.get('/api/environments')) as { environments?: { id: string }[] }).environments ?? [];
         const preset = envs.find((e) => e.id === args.environment);
         if (!preset) throw new AgentError(`Unbekannte Umgebung "${args.environment}". Erlaubt: ${envs.map((e) => e.id).join(', ')}.`);
 
         const cat = (await client.get('/api/tests')) as Catalog;
+        const catFiles = cat.files ?? [];
         const selected: CatalogFile[] = [];
-        for (const file of new Set(args.files)) {
-          const f = (cat.files ?? []).find((x) => x.file === file);
-          if (!f) throw new AgentError(`Unbekannte Testdatei "${file}".`);
+        if (firefox && !args.files) {
+          // Alle Firefox-Tests: jede Datei mit Firefox-Fassung, ohne gesperrte.
+          selected.push(...catFiles.filter((f) => isFirefoxFile(f) && isStartableFile(f)));
+          if (!selected.length) throw new AgentError('Der Katalog enthält keine Firefox-Tests.');
+        }
+        for (const file of new Set(args.files ?? [])) {
+          const f = firefox
+            ? catFiles.find((x) => x.file === file && isFirefoxFile(x))
+            : catFiles.find((x) => x.file === file && !isFirefoxFile(x)) ?? catFiles.find((x) => x.file === file);
+          if (!f) throw new AgentError(firefox && catFiles.some((x) => x.file === file)
+            ? `"${file}" hat keine Firefox-Fassung.` : `Unbekannte Testdatei "${file}".`);
           if (!isStartableFile(f)) throw new AgentError(`"${file}" ist für Agenten gesperrt (Capture-/Werkzeuglauf).`);
           selected.push(f);
         }
-        const projects = projectsOf(selected);
-        if (projects.length === 0) throw new AgentError('Für diese Dateien gibt es keinen erlaubten Testlauf (nur Firefox?).');
+        const projects = firefox ? ['firefox'] : projectsOf(selected);
+        if (projects.length === 0) throw new AgentError('Für diese Dateien gibt es keinen erlaubten Testlauf (nur Firefox? Dann browser "firefox" angeben).');
 
         // Feste Allowlist: alles andere (updateSnapshots, captureDialogs, uiMode, headed, slowMo, baselineFrom) bleibt aus.
         const request = {

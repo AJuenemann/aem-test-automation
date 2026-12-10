@@ -44,10 +44,11 @@ export function systemPrompt(lang: 'de' | 'en'): string {
     'sentence followed by a bullet list (environment, scope or files, browser mode). The person is already in the cockpit: do not',
     'point to the cockpit and do not announce that you will evaluate the run afterwards. Prefer small runs (for example the smoke test).',
     '"All tests" means all startable files in one start_run (up to 50 files); do not split it into several runs. Only one run',
-    'can be active at a time. Firefox tests (category "Firefox") never run through you: they cannot be combined with other',
-    'tests. The person starts them in the test run wizard ("Prepare test run", category "Firefox", selected alone) as their own run.',
-    'That works only if the cockpit itself was started from Terminal.app (npm run cockpit), not from Kiro. When someone asks for all',
-    'tests, say in one short sentence that Firefox is not part of it and can be started separately in the wizard as its own run.',
+    'can be active at a time. Firefox tests (category "Firefox" in list_tests, entries with browser "firefox") run through you with',
+    'start_run and browser "firefox" (omit files for all Firefox tests, or pass files). They always run as their own run, never',
+    'combined with other tests. Do not mention how the cockpit was started and do not add hints about Terminal or Kiro; if the browser',
+    'cannot start, the cockpit shows that itself. When someone asks for all tests, Firefox is not part of it: say in one short',
+    'sentence that Firefox runs as a separate run and offer it.',
     'To repeat a previous run ("run the last tests again", "repeat run X") call rerun_run with runId ("latest" = newest',
     'finished run). It repeats exactly the same individual tests. Never approximate a rerun with whole files via start_run.',
     'Questions about a run ("what happened in the last run?"): first call get_saved_analysis with brief=true for that run',
@@ -318,7 +319,7 @@ export interface RunProposal {
 }
 
 const FILE_RE = /^(?!.*\.\.)[\w@.-]+(\/[\w@.-]+)*\.(spec|setup)\.ts$/;
-const PROJECTS = new Set(['setup', 'smoke', 'chromium', 'unit']);
+const PROJECTS = new Set(['setup', 'smoke', 'chromium', 'unit', 'firefox']);
 
 /** Prüft einen Vorschlag aus dem MCP-Server (Vertrauensgrenze: lokale HTTP-Anfrage). Wirft bei Unsinn. */
 export function parseProposal(raw: unknown): Omit<RunProposal, 'id' | 'runId' | 'startError'> {
@@ -334,6 +335,8 @@ export function parseProposal(raw: unknown): Omit<RunProposal, 'id' | 'runId' | 
   if ((files as string[]).length === 0 && !(tests && tests.length)) bad('files');
   if (rerunOf !== undefined && (typeof rerunOf !== 'string' || !/^[0-9a-f-]{36}$/i.test(rerunOf))) bad('rerunOf');
   if (!Array.isArray(projects) || projects.length === 0 || !projects.every((x) => typeof x === 'string' && PROJECTS.has(x))) bad('projects');
+  // Firefox läuft nur allein (eigene Kategorie, eigenes Terminal-Cockpit nötig), nie gemischt mit anderen Projekten.
+  if ((projects as string[]).includes('firefox') && (projects as string[]).length > 1) bad('projects (Firefox nur allein)');
   if (grep !== undefined && (typeof grep !== 'string' || grep.length > 200)) bad('grep');
   if (!Number.isInteger(repeatEach) || (repeatEach as number) < 1 || (repeatEach as number) > 5) bad('repeatEach');
   if (typeof smokeGate !== 'boolean') bad('smokeGate');

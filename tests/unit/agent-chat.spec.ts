@@ -66,10 +66,11 @@ test.describe('Assistent: Motoren und Vorschläge', { tag: '@unit', annotation: 
   test('Vorschlag prüfen (parseProposal): gültig durch, Pfad-Tricks, fremde Projekte und Unsinn abgelehnt', () => {
     expect(parseProposal(PROPOSAL)).toMatchObject({ environment: 'dev', files: ['smoke.spec.ts'], repeatEach: 1 });
     expect(parseProposal({ ...PROPOSAL, files: ['basics/page-crud.spec.ts'], projects: ['setup', 'chromium'] }).projects).toEqual(['setup', 'chromium']);
+    expect(parseProposal({ ...PROPOSAL, projects: ['firefox'] }).projects).toEqual(['firefox']); // Firefox nur allein
     for (const bad of [
       null, 'x', { ...PROPOSAL, environment: 'https://evil.example' }, { ...PROPOSAL, files: ['../../etc/passwd.spec.ts'] },
       { ...PROPOSAL, files: ['/abs/x.spec.ts'] }, { ...PROPOSAL, files: ['x.ts'] }, { ...PROPOSAL, files: [] },
-      { ...PROPOSAL, projects: ['firefox'] }, { ...PROPOSAL, repeatEach: 9 }, { ...PROPOSAL, smokeGate: 'ja' },
+      { ...PROPOSAL, projects: ['firefox', 'chromium'] }, { ...PROPOSAL, projects: ['ie'] }, { ...PROPOSAL, repeatEach: 9 }, { ...PROPOSAL, smokeGate: 'ja' },
     ]) expect(() => parseProposal(bad), JSON.stringify(bad)).toThrow(/Ungültiger Vorschlag/);
   });
 
@@ -571,6 +572,8 @@ test.describe('Assistent: Lauf wiederholen (rerun_run)', { tag: '@unit', annotat
       originalRequest: { tests: [T('Teaser'), T('Messe'), T('Social Media Wall', 40)], projects: ['chromium', 'firefox'], grep: 'Teaser|Messe' } },
     { id: '33333333-3333-4333-8333-333333333333', status: 'passed', environmentId: 'dev', originalRequest: { tests: [{ file: 'components/dialog-capture.spec.ts', line: 5 }], projects: ['chromium'] } },
     { id: '44444444-4444-4444-8444-444444444444', status: 'passed', originalRequest: {} },
+    { id: '55555555-5555-4555-8555-555555555555', status: 'failed', environmentId: 'dev', settings: { repeatEach: 1, smokeGate: false },
+      originalRequest: { tests: [T('Teaser'), T('Messe')], projects: ['firefox'] } },
   ];
   const CAT = { files: [
     { file: 'components/visual-publish.spec.ts', label: 'V', tests: [{ title: 'x', line: 27, tags: ['level2-components'], projects: ['chromium'] }] },
@@ -603,6 +606,12 @@ test.describe('Assistent: Lauf wiederholen (rerun_run)', { tag: '@unit', annotat
     expect(got[1]).toMatchObject({ environment: 'test', explicit: false });
   });
 
+  test('Ein reiner Firefox-Lauf wird als Firefox-Lauf wiederholt (allein)', async () => {
+    const got: RunProposalInput[] = [];
+    const kit = createToolkit({ client, propose: async (p) => { got.push(p); return { started: true, runId: 'r-8' }; } });
+    await kit.call('rerun_run', { runId: '55555555-5555-4555-8555-555555555555', explicit: true });
+    expect(got[0]).toMatchObject({ projects: ['firefox'], tests: [T('Teaser'), T('Messe')] });
+  });
   test('Gesperrte Capture-Läufe, Läufe ohne Auswahl oder Umgebung und unbekannte Läufe werden abgelehnt; außerhalb des Assistenten fehlt das Werkzeug', async () => {
     const kit = createToolkit({ client, propose: async () => ({}) });
     await expect(kit.call('rerun_run', { runId: '33333333-3333-4333-8333-333333333333' })).rejects.toThrow(/gesperrt/);

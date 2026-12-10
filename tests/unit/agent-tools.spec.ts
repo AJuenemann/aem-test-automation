@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from '../../cockpit/agent/mcp.js';
-import { AgentError, createToolkit, isStartableFile, projectsOf, SUITE_ROOT, wrapData, type CockpitClient } from '../../cockpit/agent/tools.js';
+import { AgentError, createToolkit, isFirefoxFile, isStartableFile, projectsOf, SUITE_ROOT, wrapData, type CockpitClient } from '../../cockpit/agent/tools.js';
 
 const RUN = '0071bd9f-1111-4222-8333-444455556666';
 
@@ -198,6 +198,8 @@ test.describe('Agent: Werkzeugregister', { tag: '@unit' }, () => {
     expect(isStartableFile(catalog.files[0])).toBe(true);
     expect(projectsOf([catalog.files[0], catalog.files[1]]).sort()).toEqual(['chromium', 'smoke']);
     expect(projectsOf([catalog.files[3]])).toEqual([]);
+    expect(isFirefoxFile(catalog.files[3])).toBe(true);
+    expect(isFirefoxFile(catalog.files[1])).toBe(false);
   });
 });
 
@@ -252,6 +254,23 @@ test.describe('Agent: Schreib-Werkzeuge mit Bestätigung', { tag: '@unit' }, () 
     await expect(kit.call('start_run', { ...args, captureDialogs: true })).rejects.toThrow(/Ungültige Eingabe/);
     await expect(kit.call('start_run', { ...args, repeatEach: 99 })).rejects.toThrow(/Ungültige Eingabe/);
     expect(posts(calls, '/api/run')).toHaveLength(0);
+  });
+
+  test('start_run mit browser "firefox": nur im Assistenten, immer allein, ohne Dateien = alle Firefox-Tests', async () => {
+    const { client } = mockClient();
+    // Außerhalb des Assistenten (z. B. Kiro über MCP) bleibt Firefox gesperrt.
+    await expect(createToolkit({ client, writeEnabled: true }).call('start_run', { environment: 'dev', browser: 'firefox' })).rejects.toThrow(/nur im Cockpit-Assistenten/);
+
+    const got: { files: string[]; projects: string[] }[] = [];
+    const kit = createToolkit({ client, propose: async (p) => { got.push(p); return { started: true, runId: 'r-1' }; } });
+    await kit.call('start_run', { environment: 'dev', browser: 'firefox', explicit: true });
+    await kit.call('start_run', { environment: 'dev', browser: 'firefox', files: ['only-firefox.spec.ts'], explicit: true });
+    expect(got.map((g) => g.projects)).toEqual([['firefox'], ['firefox']]);
+    expect(got[0].files).toEqual(['only-firefox.spec.ts']);
+    // Datei ohne Firefox-Fassung, Capture-Datei: abgelehnt. Firefox-Datei ohne browser: Hinweis auf browser.
+    await expect(kit.call('start_run', { environment: 'dev', browser: 'firefox', files: ['smoke.spec.ts'] })).rejects.toThrow(/keine Firefox-Fassung/);
+    await expect(kit.call('start_run', { environment: 'dev', files: ['only-firefox.spec.ts'] })).rejects.toThrow(/browser "firefox"/);
+    expect(got).toHaveLength(2);
   });
 
   test('start_run: Direkte Frage an den Menschen (Elicitation) startet nur bei Zustimmung', async () => {

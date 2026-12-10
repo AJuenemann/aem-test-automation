@@ -221,6 +221,8 @@ und einer neuen Aufnahme, wenn er sich während des Screenshots verschiebt; vorh
      folder"). Agenten starten Firefox-Läufe über eine `.command`-Datei mit `open -a Terminal`. DEV hat Firefox-Baselines
      nur als Nach-Stand (10.12.2026, 45 Stück, Freigabe des Nutzers; Vorher-Stand war beim Erfassen schon aktualisiert).
      Chrome-Baselines neu setzen ändert Firefox nie (eigener Ordner `<env>/firefox/`, Projekt `firefox` nötig).
+     **Testlotse (10.12.2026):** `start_run` hat `browser: "firefox"` (ohne `files` = alle Firefox-Tests), `rerun_run` wiederholt reine Firefox-Läufe;
+     `parseProposal` lässt `firefox` nur allein zu. Nur im Assistenten (Vorschlagsmodus), nicht über MCP aus Kiro. Der Testlotse erwähnt nicht, wie das Cockpit gestartet wurde (Hinweis entfernt 10.12.2026). Gilt nach Neustart des Cockpits.
    - Stufe 3: MAN-04 (Formular), MAN-05 und MAN-06 zusammenlegen (Mailversand, Double
      Opt-in).
    - Ziel: manuell bleiben etwa MAN-01 (Redaktionsarbeit) und ein Mailtest. Social Media Wall: kein manueller Test (Entscheidung
