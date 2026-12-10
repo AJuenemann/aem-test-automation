@@ -1290,6 +1290,13 @@ Bei neuen oder geänderten Tests diese Übersicht mitführen (siehe
     stört nicht), `get_saved_analysis` mit `brief` liefert nur die neueste gekürzt, `latest` überspringt laufende Läufe;
     Systemanweisung verlangt erst die Prüfung, dann den Verweis. Oberfläche: „Am Lauf gespeichert“ mit Link, gespeicherte
     Auswertung zum Aufklappen, „Erneut auswerten“ schickt eine neue Auswertung mit Lauf-ID, Hinweis bei mehreren Läufen.
+  - **Werkzeuge für Untersuchungen** (10.12.2026, `agent-insight.spec.ts`, `cockpit-server.spec.ts`): Seitenvergleich (`diffPages`: Zufallscode im versteckten Feld als
+    `token`, Zeitangabe als `timestamp`, Reihenfolge egal, reine Marken ohne Attribute zählen nicht; `comparePages`: zwei Abrufe, bei Weiterleitung oder Status ungleich 200
+    kein Vergleich, fremde Adresse abgelehnt); Messverlauf (`metricHistory`: Pixelzahl je Lauf, gleiche Zahl in jedem Fehlschlag, erster Fehlschlag, letzter grüner Lauf);
+    Laufvergleich (`compareRuns`: neu rot, wieder grün, weiter rot mit Ursache gleich oder anders, instabil, nur in einem Lauf); Quelltext (`sourcePathOf`: nur Tests ohne
+    Unit-Tests, `fixtures/*.ts`, Config; nie `.env`, `..`, absolute Pfade; `readSource` mit Zeilenbereich, unbekannte Datei 404); Baseline (`baselineInfo`: Größe aus dem PNG-Kopf,
+    Git-Angaben über einen Läufer, nur lesende Git-Befehle, Name mit Sonderzeichen abgelehnt). Register: Werkzeuge rufen nur ihren Endpunkt, unbekannte Felder werden abgelehnt,
+    `compare_runs` meldet beide Läufe als gelesen; Oberfläche (`cockpit-chat-ui.spec.ts`): nach Zwischentext bleiben Drehsymbol und Laufzeit sichtbar, Haken erst am Ende des Zugs; `show_image_comparison` gibt es nur mit Rückruf (Assistent) und nennt je nach Treffer, was zu sagen ist. Dienst: ungültige Angaben ergeben 400 oder 404, fremder Origin 403.
   - **Intensiv-Analyse** (ab 07.12.2026):
     - Belege (`testHistory`, `buildEvidence`): Verlauf neu rot, immer rot, wiederkehrend, instabil, ohne frühere Läufe; übersprungene
       Läufe zählen nicht; bis 40 Tests, Meldung bis 4000 Zeichen ohne Farbcodes, bis 30 Bildabrufe, keine Anhangspfade. Werkzeug

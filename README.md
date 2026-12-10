@@ -717,6 +717,12 @@ ruft das laufende Cockpit (`127.0.0.1`) auf und nutzt dessen Lauflogik. Hintergr
 | `get_run_analysis` | regelbasierte Fehleranalyse (Ursachengruppen) |
 | `get_run_evidence` | Belege zu einem Lauf: alle fehlgeschlagenen Tests (bis 40) mit voller Meldung, Bildmessungen, Bildabrufen und Verlauf in den letzten 10 Läufen derselben Umgebung (`GET /api/run/:id/evidence`) |
 | `get_saved_analysis` | im Cockpit gespeicherte KI-Auswertungen |
+| `compare_runs` | zwei Läufe test für test: neu rot, wieder grün, weiter rot (gleiche Ursache?), instabil, nur in einem Lauf (`GET /api/compare-runs`) |
+| `get_metric_history` | Verlauf eines Tests über die letzten Läufe einer Umgebung: Zustand, Pixelzahl, Dauer; dieselbe Zahl in jedem Lauf = feste Ursache (`GET /api/metric-history`) |
+| `compare_page` | eine Publish-Seite zweimal abrufen und nur die Unterschiede im HTML melden (Token, Zeit, Text, versteckte Felder; `POST /api/probe/compare`, zählt als zwei Abrufe) |
+| `get_test_source` | Quelltext eines Tests (`line`) oder Zeilenbereich; nur Testdateien, `fixtures/*.ts` und `playwright.config.ts` (`GET /api/test-source`) |
+| `show_image_comparison` | nur im Testlotsen: zeigt den Bildvergleich (Baseline, Aufnahme, Unterschiede) als Karte im Gespräch, auch für instabile Tests (`POST /api/chat/comparisons`, NDJSON-Ereignis `comparison`); liefert nur Messwerte, die KI sieht die Bilder nicht |
+| `get_baseline_info` | Stand der Baselines einer Umgebung: Größe, letzte Änderung, erste Aufnahme, Sicherungs-Tags, lokale Abweichung (`GET /api/baseline-info`, nur lesend) |
 | `start_run`, `cancel_run` | nur mit `AEM_AGENT_WRITE=1`, immer mit Bestätigung |
 
 **Einrichtung in Kiro:** In `.kiro/settings/mcp.json` des Workspace (Ordner `AEM 6.5 LTS Migration`) oder in der Nutzer-Konfiguration

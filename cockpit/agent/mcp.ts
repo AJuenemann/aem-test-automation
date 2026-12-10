@@ -70,10 +70,13 @@ async function main(): Promise<void> {
   const proposeIssue = mode === 'propose'
     ? async (draft: unknown) => (await client.post('/api/chat/issue-proposals', { sessionId, draft })) as IssueProposeResult
     : undefined;
+  const showComparison = mode === 'propose'
+    ? async (runId: string, test?: string) => client.post('/api/chat/comparisons', { sessionId, runId, test })
+    : undefined;
   const onRunRead = mode === 'propose'
     ? async (read: unknown) => { await client.post('/api/chat/reads', { sessionId, read }); }
     : undefined;
-  const toolkit = createToolkit({ client, writeEnabled: mode === '1', propose, proposeIssue, onRunRead });
+  const toolkit = createToolkit({ client, writeEnabled: mode === '1', propose, proposeIssue, showComparison, onRunRead });
   const server = buildServer(toolkit);
   await server.connect(new StdioServerTransport());
   console.error(`[aem-agent] bereit, ${toolkit.tools.length} Werkzeuge, schreiben: ${mode === '1' ? 'an' : mode === 'propose' ? 'nur Vorschläge' : 'aus'}`);

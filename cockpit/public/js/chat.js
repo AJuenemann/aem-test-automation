@@ -3,7 +3,7 @@
 // oder direkt, wenn der Mensch ausdrücklich darum bittet (das entscheidet der Server). Der Reiter zeigt den Fortschritt,
 // lässt abbrechen und holt nach dem Ende automatisch eine Auswertung. Der Zustand übersteht ein Neuladen (sessionStorage).
 import { $, api, apiError, esc, icon, on, state, envLabel, toast, chatSendMode, saveChatSend } from './core.js';
-import { renderMarkdown, splitAgentOutput, stepTextKey, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, affectedTests } from './logic.js';
+import { renderMarkdown, splitAgentOutput, stepTextKey, proposalRequest, takeNdjson, parseRunProgress, progressFromReport, runHash, analysisHash, affectedTests, compareHash } from './logic.js';
 import { affectedHtml as affectedList, answerHtml } from './evaluations.js';
 import { t, getLang, locale } from './i18n.js';
 import { dropCard, issueCardHtml, saveCard } from './issue-card.js';
@@ -94,8 +94,9 @@ function stepsHtml(tools, m, index) {
   const last = tools[tools.length - 1];
   const live = m.pending && last.state === 'running';
   const title = live ? `${t(stepTextKey(last.name))} …` : t('chat.steps', { n: tools.length });
+  // Solange der Zug läuft, nie ein Haken: der sah aus wie „fertig“, obwohl der Testlotse weiterarbeitete (10.12.2026).
   return `<details class="chat-steps${problem ? ' has-problem' : ''}" data-steps="${index}"${m.stepsOpen || problem ? ' open' : ''}>
-    <summary>${icon(live ? 'activity' : problem ? 'alert' : 'check')}<span>${esc(title)}</span></summary>
+    <summary>${icon(m.pending ? 'activity' : problem ? 'alert' : 'check')}<span>${esc(title)}</span></summary>
     <ul class="chat-tools">${tools.map(toolLine).join('')}</ul>
   </details>`;
 }
@@ -241,8 +242,8 @@ function runCard(p) {
     if (pr.failed) links.push(tabLink(analysisHash(p.runId), t('chat.run.openAnalysis')));
     else if (run.savedEval) links.push(tabLink(analysisHash(p.runId), t('chat.run.openSaved')));
     const saved = run.savedEval ? `<p class="hint chat-run-saved">${icon('check')}<span>${esc(t(run.deepSaved ? 'chat.run.savedDeep' : 'chat.run.saved'))}</span></p>` : '';
-    // Intensiv-Analyse: nur bei Fehlern, nicht während einer laufenden Auswertung.
-    const deep = pr.failed && !evaluating ? `<div class="tool-actions">${deepButton(p.runId)}</div>` : '';
+    // Intensiv-Analyse: bei jedem beendeten Lauf (auch ohne Fehler: instabile Tests, Vergleich mit früheren Läufen), nicht während einer laufenden Auswertung.
+    const deep = !evaluating ? `<div class="tool-actions">${deepButton(p.runId)}</div>` : '';
     footer = `${box}${saved}<p class="chat-run-links">${links.join('')}</p>${deep}`;
   }
   return `<div class="chat-run card" data-run-card="${esc(p.id)}" data-phase="${esc(phaseOf(run))}">
@@ -292,13 +293,18 @@ const envShortLabel = (label) => String(label).split(' (')[0];
 function savedHtml(m) {
   let html = '';
   if (m.savedTo) {
-    // Nach einer Intensiv-Analyse wird kein weiterer Intensiv-Knopf angeboten; bei einem Lauf ohne Fehler gibt es nichts zu vertiefen.
-    const deep = !m.deep && m.savedTo.failed !== 0 ? deepButton(m.savedTo.runId) : '';
+    // Nach einer Intensiv-Analyse wird kein weiterer Intensiv-Knopf angeboten.
+    const deep = !m.deep ? deepButton(m.savedTo.runId) : '';
     const open = tabLink(analysisHash(m.savedTo.runId), t('chat.saved.open'), 'btn btn-sm btn-link');
     html += `<div class="chat-saved"><p class="hint">${icon('check')}<span>${esc(t(m.deep ? 'chat.saved.toDeep' : 'chat.saved.to', { run: runText(m.savedTo) || m.savedTo.runId.slice(0, 8) }))}</span></p>`
       + `<div class="chat-saved-actions">${deep}${open}</div></div>`;
   } else if (m.notSaved === 'multiple') {
     html += `<div class="chat-saved"><p class="hint">${icon('info')}<span>${esc(t('chat.saved.multiple'))}</span></p></div>`;
+  }
+  // Mehrere Läufe verglichen: Intensiv-Analyse je auffälligem Lauf anbieten (eine Analyse gilt immer genau einem Lauf).
+  if ((m.compared || []).length && !m.deep) {
+    const btns = m.compared.map((r) => deepButton(r.runId, runText(r))).join('');
+    html += `<div class="chat-saved"><p class="hint">${icon('search')}<span>${esc(t('chat.compared.hint'))}</span></p><div class="chat-saved-actions">${btns}</div></div>`;
   }
   for (const ref of m.savedRefs || []) {
     const label = t('chat.saved.ref', { when: when(ref.entry.createdAt), service: ref.entry.service || '', run: runText(ref) });
@@ -308,7 +314,7 @@ function savedHtml(m) {
       ${affectedHtml(ref.runId)}
       <div class="chat-saved-actions">
         <button type="button" class="btn" data-reeval="${esc(ref.runId)}"${chat.busy ? ' disabled' : ''}>${esc(t('chat.saved.reeval'))}</button>
-        ${ref.failed === 0 ? '' : deepButton(ref.runId)}
+        ${deepButton(ref.runId)}
         ${tabLink(analysisHash(ref.runId), t('chat.saved.open'), 'btn btn-sm btn-link')}
       </div>
     </details>`;
@@ -317,9 +323,9 @@ function savedHtml(m) {
 }
 
 /** Knopf „Intensiv analysieren“: öffnet den Dialog (Dauer, Datenabfluss, Screenshots). Gesperrt, solange der Testlotse arbeitet oder ein Lauf läuft. */
-function deepButton(runId) {
+function deepButton(runId, label = '') {
   const lock = chat.busy || runningChatRun();
-  return `<button type="button" class="btn chat-deep-btn" data-deep="${esc(runId)}"${lock ? ' disabled' : ''}>${icon('search')}${esc(t('chat.deep.button'))}</button>`;
+  return `<button type="button" class="btn chat-deep-btn" data-deep="${esc(runId)}"${lock ? ' disabled' : ''}>${icon('search')}${esc(t('chat.deep.button'))}${label ? ` (${esc(label)})` : ''}</button>`;
 }
 
 const SUGGESTIONS = ['chat.suggest.last', 'chat.suggest.flaky', 'chat.suggest.smoke'];
@@ -334,6 +340,21 @@ function welcomeHtml() {
     `<button type="button" class="chat-suggest" data-suggest="${k}"${hasEngine && !chat.busy ? '' : ' disabled'}>${esc(t(k))}</button>`).join('')}</div>
   </div>`;
 }
+
+/** Laufzeit eines Zugs als „0:42“ (leer ohne Startzeit). */
+function elapsedText(startedAt) {
+  if (!startedAt) return '';
+  const s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// Laufzeit der wartenden Antwort jede Sekunde nachführen (nur der Text, kein Neuzeichnen des Gesprächs).
+setInterval(() => {
+  for (const el of document.querySelectorAll('[data-live-elapsed]')) {
+    const text = elapsedText(Number(el.dataset.liveElapsed));
+    if (el.textContent !== text) el.textContent = text;
+  }
+}, 1000);
 
 function renderLog() {
   const log = $('#chat-log');
@@ -353,8 +374,12 @@ function renderLog() {
     // Antwort zu genau einem Lauf: Testnamen verlinken, darunter die Liste der betroffenen Tests.
     const runOf = !m.pending && m.savedTo?.runId;
     const tests = runOf ? testsOf(runOf) : [];
-    const body = answer ? `${answerHtml(answer, tests, 'md')}${runOf ? affectedHtml(runOf) : ''}`
-      : m.pending ? `<p class="chat-waiting"><span class="spinner" aria-hidden="true"></span><span>${esc(waiting)}</span></p>` : '';
+    // Solange der Zug läuft, steht unten immer eine Zeile mit Drehsymbol und Laufzeit, auch wenn schon Zwischentext da ist.
+    const live = m.pending
+      ? `<p class="chat-waiting" role="status"><span class="spinner" aria-hidden="true"></span><span>${esc(answer ? t('chat.stillWorking') : waiting)}</span>`
+        + `<span class="muted" data-live-elapsed="${esc(String(m.startedAt || ''))}">${esc(elapsedText(m.startedAt))}</span></p>`
+      : '';
+    const body = `${answer ? `${answerHtml(answer, tests, 'md')}${runOf ? affectedHtml(runOf) : ''}` : ''}${live}`;
     return `<div class="chat-msg chat-agent"><p class="chat-who">${esc(t('chat.agent'))}</p><div class="chat-bubble">
       ${stepsHtml(tools, m, i)}
       ${thoughtsHtml(thoughts, m, i)}
@@ -362,10 +387,34 @@ function renderLog() {
       ${m.error ? `<p class="chat-error" role="alert">${icon('alert')}<span>${esc(m.error)}</span></p>` : ''}
       ${(m.proposals || []).map(proposalRef).join('')}
       ${(m.issueProposals || []).map(issueCardHtml).join('')}
+      ${(m.comparisons || []).map(comparisonHtml).join('')}
       ${m.pending ? '' : savedHtml(m)}
     </div></div>`;
   }).join('');
   if (nearBottom || chat.busy) log.scrollTop = log.scrollHeight;
+}
+
+/** Karte „Bildvergleich“ (Werkzeug show_image_comparison): je Test Baseline, Aufnahme und Unterschiede nebeneinander, dazu der Link zum eigenen Fenster. */
+function comparisonHtml(card) {
+  const pane = (url, key) => (url
+    ? `<figure class="chat-cmp-pane"><figcaption>${esc(t(`chat.compare.${key}`))}</figcaption><img class="chat-cmp-img" src="${esc(url)}" alt="${esc(t(`chat.compare.${key}`))}" loading="lazy"></figure>`
+    : '');
+  const items = card.items.map((it) => {
+    const facts = [it.pixels !== undefined ? t('chat.compare.pixels', { pixels: it.pixels.toLocaleString(locale()) }) : '', it.flaky ? t('chat.compare.flaky') : ''].filter(Boolean).join(' · ');
+    return `<div class="chat-cmp-item"><p class="chat-cmp-title"><strong>${esc(it.title)}</strong>${facts ? `<span class="muted"> · ${esc(facts)}</span>` : ''}</p>
+      <div class="chat-cmp-panes">${pane(it.attachments.expected, 'baseline')}${pane(it.attachments.actual, 'actual')}${pane(it.attachments.diff, 'diff')}</div>
+      <button type="button" class="btn btn-sm" data-compare-open="${esc(it.key)}" data-run="${esc(card.runId)}">${icon('window')}${esc(t('chat.compare.open'))}</button></div>`;
+  }).join('');
+  return `<div class="chat-cmp card"><p class="chat-cmp-head">${icon('search')}<strong>${esc(t('chat.compare.title'))}</strong>${card.startedAt ? `<span class="muted"> · ${esc(runText(card))}</span>` : ''}</p>${items}</div>`;
+}
+
+/** Öffnet den Bildvergleich eines Tests in einem eigenen Fenster (gleicher Test, gleiches Fenster). */
+function openCompare(runId, key) {
+  const url = new URL(location.href);
+  url.hash = compareHash(runId, key);
+  const name = `cockpit-compare-${runId.slice(0, 8)}-${[...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`;
+  const win = window.open(url.toString(), name, 'popup=yes,width=1400,height=950,resizable=yes,scrollbars=yes');
+  if (!win) toast(t('analysis.popout.blocked'), 'error'); else win.focus();
 }
 
 /** Älterer, nicht mehr laufender Eintrag: eingeklappt mit Titel und Status (der Zustand liegt im Modell, `renderSide` zeichnet alles neu). */
@@ -458,7 +507,7 @@ async function send(text, { kind = 'human', runId = null, mode = 'normal', image
   const deep = mode === 'intensive';
   chat.busy = true;
   if (kind === 'human') chat.messages.push({ role: 'user', text: message });
-  const reply = { role: 'agent', text: '', toolText: '', pending: true, proposals: [], issueProposals: [], auto: kind === 'auto', ...(deep ? { deep: true } : {}) };
+  const reply = { role: 'agent', text: '', toolText: '', pending: true, proposals: [], issueProposals: [], comparisons: [], startedAt: Date.now(), auto: kind === 'auto', ...(deep ? { deep: true } : {}) };
   chat.messages.push(reply);
   renderAll();
   chat.controller = new AbortController();
@@ -492,12 +541,14 @@ async function send(text, { kind = 'human', runId = null, mode = 'normal', image
           else if (ev.type === 'tool') reply.toolText += ev.text;
           else if (ev.type === 'proposal' && ev.proposal) mergeProposal(reply, ev.proposal);
           else if (ev.type === 'issueProposal' && ev.proposal && !reply.issueProposals.some((x) => x.id === ev.proposal.id)) reply.issueProposals.push({ ...ev.proposal, state: 'open' });
+          else if (ev.type === 'comparison' && ev.card && !reply.comparisons.some((x) => x.id === ev.card.id)) reply.comparisons.push(ev.card);
           else if (ev.type === 'done') {
             (ev.proposals || []).forEach((p) => mergeProposal(reply, p));
             if (ev.savedId && runId && chat.runs[runId]) { chat.runs[runId].savedEval = true; if (deep) chat.runs[runId].deepSaved = true; }
             if (ev.savedTo) reply.savedTo = ev.savedTo;
             if (ev.savedRefs) reply.savedRefs = ev.savedRefs;
             if (ev.notSaved) reply.notSaved = ev.notSaved;
+            if (ev.compared) reply.compared = ev.compared;
             // Laufkarte im Gespräch: Hinweis „gespeichert“ auch, wenn die Antwort eine eigene Frage war.
             if (ev.savedTo && chat.runs[ev.savedTo.runId]) {
               chat.runs[ev.savedTo.runId].savedEval = true;
@@ -713,6 +764,8 @@ export function init() {
     if (suggest) { send(t(suggest.dataset.suggest)); return; }
     const deep = e.target.closest('[data-deep]');
     if (deep) { if (!chat.busy) askDeep(deep.dataset.deep); return; }
+    const cmp = e.target.closest('[data-compare-open]');
+    if (cmp) { openCompare(cmp.dataset.run, cmp.dataset.compareOpen); return; }
     const start = e.target.closest('[data-start]');
     if (start) { startProposal(start.dataset.start); return; }
     const issueSave = e.target.closest('[data-issue-save]');

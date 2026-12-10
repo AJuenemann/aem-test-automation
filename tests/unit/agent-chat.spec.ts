@@ -401,7 +401,7 @@ test.describe('Assistent: Logik der Oberfläche (logic.js)', { tag: '@unit', ann
 
   test('Arbeitsschritte (stepTextKey): bekannte Werkzeuge, Präfixe toleriert, Unbekanntes und Befehle nie als Rohname', async () => {
     const known = ['get_status', 'list_environments', 'list_tests', 'list_runs', 'get_run_report', 'get_run_analysis',
-      'get_run_evidence', 'get_saved_analysis', 'list_known_issues', 'get_known_issue', 'probe_url', 'propose_issue', 'rerun_run', 'start_run', 'cancel_run'];
+      'get_run_evidence', 'get_saved_analysis', 'list_known_issues', 'get_known_issue', 'probe_url', 'compare_page', 'get_metric_history', 'compare_runs', 'get_test_source', 'get_baseline_info', 'show_image_comparison', 'propose_issue', 'rerun_run', 'start_run', 'cancel_run'];
     for (const name of known) {
       expect(L.stepTextKey(name)).toBe(`chat.step.${name}`);
       expect(L.stepTextKey(`@aem-test-automation/${name}`)).toBe(`chat.step.${name}`);
@@ -689,5 +689,22 @@ test.describe('Assistent: Gelesene Läufe, Speichern und vorhandene Auswertungen
     expect(p).toMatch(/first call get_saved_analysis with brief=true/);
     expect(p).toMatch(/do NOT call get_run_report or get_run_analysis/);
     expect(p).toMatch(/Evaluate again/);
+  });
+});
+
+test.describe('Assistent: Tiefe auf Wunsch', () => {
+  test('wantsDepth erkennt die Bitte um eine gründliche Untersuchung; die Systemanweisung verlangt Vergleich über mehrere Läufe @unit', async () => {
+    const { wantsDepth, systemPrompt } = await import('../../cockpit/agent/chat.js');
+    expect(wantsDepth('Untersuche es intensiv')).toBe(true);
+    expect(wantsDepth('Was ist im letzten Lauf passiert?')).toBe(false);
+    expect(systemPrompt('de')).toMatch(/get_run_evidence for EVERY run involved/);
+  });
+});
+
+test.describe('Assistent: Läufe ohne ID benennen', () => {
+  test('System- und Intensiv-Anweisung verbieten Lauf-IDs in der Antwort und verlangen Zeit und Umgebung @unit', () => {
+    expect(systemPrompt('de')).toMatch(/never show run ids/);
+    expect(systemPrompt('de')).toMatch(/start with the answer to the question/);
+    expect(intensivePrompt('de')).toMatch(/never by id/);
   });
 });

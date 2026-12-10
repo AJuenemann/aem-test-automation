@@ -830,7 +830,7 @@ export function splitAgentOutput(raw) {
 }
 
 const STEP_TOOLS = ['get_status', 'list_environments', 'list_tests', 'list_runs', 'get_run_report', 'get_run_analysis',
-  'get_run_evidence', 'get_saved_analysis', 'list_known_issues', 'get_known_issue', 'probe_url', 'propose_issue', 'rerun_run', 'start_run', 'cancel_run'];
+  'get_run_evidence', 'get_saved_analysis', 'list_known_issues', 'get_known_issue', 'probe_url', 'compare_page', 'get_metric_history', 'compare_runs', 'get_test_source', 'get_baseline_info', 'show_image_comparison', 'propose_issue', 'rerun_run', 'start_run', 'cancel_run'];
 
 /**
  * Textschlüssel des Klartexts für einen Werkzeugnamen („Arbeitsschritt“ in der Oberfläche). Toleriert Präfixe wie

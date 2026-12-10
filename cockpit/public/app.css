@@ -752,6 +752,13 @@ html.popup .cmp-scroll, html.popup .cmp-stage { max-height: calc(100vh - 260px);
 .chat-saved > p { display: flex; gap: var(--space-2); align-items: center; margin: 0; }
 .chat-saved .icon { color: var(--pass); }
 /* Knöpfe und Sprung zur Fehleranalyse in einer Reihe: Knöpfe links, der Sprung rechts, im selben Stil. */
+/* Karte „Bildvergleich“ im Gespräch: drei Bilder nebeneinander, hohe Seiten oben abgeschnitten (der eigene Fenster zeigt alles). */
+.chat-cmp { margin: var(--space-3) 0 0; padding: var(--space-3); display: grid; gap: var(--space-3); }
+.chat-cmp-item { display: grid; gap: var(--space-2); justify-items: start; }
+.chat-cmp-panes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); width: 100%; }
+.chat-cmp-pane { margin: 0; min-width: 0; display: grid; gap: var(--space-1); align-content: start; }
+.chat-cmp-pane figcaption { font-size: var(--fs-sm); font-weight: 650; }
+.chat-cmp-img { width: 100%; max-height: 260px; object-fit: cover; object-position: top; border: 1px solid var(--border); background: var(--surface-2, transparent); }
 .chat-saved-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-top: var(--space-2); }
 .chat-saved-actions .btn-link { margin-left: auto; color: var(--link); font-weight: 600; text-decoration: none; }
 .chat-saved-actions .btn-link:hover { text-decoration: underline; }

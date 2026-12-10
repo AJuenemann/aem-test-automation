@@ -112,6 +112,13 @@ test.beforeAll(async () => {
         if (String(b.message).includes('Vergleiche')) {
           return res.end(`${JSON.stringify({ type: 'chunk', text: 'Vergleich.' })}\n${JSON.stringify({ type: 'done', proposals: [], notSaved: 'multiple' })}\n`);
         }
+        if (String(b.message).includes('Zwischentext')) {
+          // Zwischentext und erledigter Schritt, dann arbeitet der Testlotse weiter (Zug noch offen, bis der Test freigibt).
+          res.write(`${JSON.stringify({ type: 'tool', text: '[tool] Running: @aem-test-automation/list_runs\n[tool] status: Completed\n' })}\n`);
+          res.write(`${JSON.stringify({ type: 'chunk', text: 'Vorletzter Lauf: c149be35.' })}\n`);
+          if (holdDeep) await holdDeep;
+          return res.end(`${JSON.stringify({ type: 'chunk', text: '\n\nFertig.' })}\n${JSON.stringify({ type: 'done', proposals: [] })}\n`);
+        }
         if (String(b.message).includes('Sammlung')) {
           res.write(`${JSON.stringify({ type: 'issueProposal', proposal: { id: 'i1', draft: ISSUE_DRAFT, preview: ISSUE_PREVIEW } })}\n`);
           return res.end(`${JSON.stringify({ type: 'chunk', text: 'Ich habe einen Eintrag vorbereitet.' })}\n${JSON.stringify({ type: 'done', proposals: [] })}\n`);
@@ -673,7 +680,23 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     await expect(box).not.toBeChecked();
   });
 
-  test('Gespeicherte Auswertung: Etikett „Intensiv“ und Knopf neben „Erneut auswerten“, bei einem Lauf ohne Fehler kein Knopf', async ({ page }) => {
+  test('Arbeitet nach einem Zwischentext weiter: Drehsymbol und Laufzeit bleiben sichtbar, kein Haken, bis die Antwort fertig ist', async ({ page }) => {
+    let release = () => {};
+    holdDeep = new Promise<void>((r) => { release = r; });
+    await page.goto(`${base}/#/assistent`);
+    await page.locator('#chat-input').fill('Zwischentext bitte');
+    await page.locator('#chat-input').press('Enter');
+    const agent = page.locator('.chat-agent').last();
+    await expect(agent.locator('.md')).toContainText('Vorletzter Lauf');
+    await expect(agent.locator('.chat-waiting .spinner')).toBeVisible();
+    await expect(agent.locator('[data-live-elapsed]')).toHaveText(/^\d+:\d{2}$/);
+    await expect(agent.locator('.chat-steps summary use')).toHaveAttribute('href', '#i-activity');
+    release();
+    await expect(agent.locator('.md')).toContainText('Fertig.');
+    await expect(agent.locator('.chat-waiting')).toHaveCount(0);
+    await expect(agent.locator('.chat-steps summary use')).toHaveAttribute('href', '#i-check');
+  });
+  test('Gespeicherte Auswertung: Etikett „Intensiv“ und Knopf neben „Erneut auswerten“, auch bei einem Lauf ohne Fehler', async ({ page }) => {
     await page.goto(`${base}/#/assistent`);
     const ask = async (text: string) => {
       await page.locator('#chat-input').fill(text);
@@ -695,7 +718,7 @@ test.describe('Cockpit: Reiter Testlotse', { tag: '@unit', annotation: { type: '
     ref = page.locator('.chat-agent').last().locator('.chat-saved-ref');
     await ref.locator('summary').click();
     await expect(ref.getByRole('button', { name: 'Erneut auswerten' })).toBeVisible();
-    await expect(ref.locator('[data-deep]')).toHaveCount(0);
+    await expect(ref.locator('[data-deep]')).toHaveCount(1);
     await expect(ref.locator('summary')).not.toContainText('Intensiv');
   });
 

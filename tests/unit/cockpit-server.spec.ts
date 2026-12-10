@@ -130,6 +130,24 @@ test.describe('Cockpit-Dienst (echt): Problem-Sammlung', { tag: '@unit' }, () =>
     expect(res.status).toBe(409);
     expect(readdirSync(issuesDir).sort()).toEqual(before);
   });
+  test('Lesehilfen des Assistenten (Endpunkte): Quelltext, Baseline, Messverlauf, Laufvergleich und Seitenvergleich lehnen Ungültiges ab', async () => {
+    const get = (p: string) => call('GET', p, { headers: { host: `127.0.0.1:${port}` } });
+    expect((await get('/api/test-source?file=.env')).status).toBe(400);
+    expect((await get('/api/test-source?file=../.env')).status).toBe(400);
+    expect((await get('/api/test-source?file=gibt-es-nicht.spec.ts')).status).toBe(404);
+    expect((await get('/api/test-source?file=smoke.spec.ts&from=1&to=3')).json).toMatchObject({ file: 'tests/smoke.spec.ts', from: 1, to: 3 });
+    expect((await get('/api/baseline-info?environment=prod&name=teaser')).status).toBe(400);
+    expect((await get('/api/baseline-info?environment=dev&name=..%2Fx')).status).toBe(400);
+    expect((await get('/api/metric-history?test=a')).status).toBe(400);
+    expect((await get('/api/metric-history?test=Verweis&environment=dev')).status).toBe(200);
+    expect((await get('/api/compare-runs?from=x&to=y')).status).toBe(400);
+    const noTurn = await call('POST', '/api/chat/comparisons', { headers: { host: `127.0.0.1:${port}` }, body: JSON.stringify({ sessionId: 'x', runId: '11111111-1111-4111-8111-111111111111' }) });
+    expect(noTurn.status).toBe(409);
+    const cmp = await call('POST', '/api/probe/compare', { headers: { host: `127.0.0.1:${port}` }, body: JSON.stringify({ environment: 'dev', path: '//boese.example.com/x' }) });
+    expect(cmp.status).toBe(400);
+    const foreign = await call('POST', '/api/probe/compare', { headers: { host: `127.0.0.1:${port}`, origin: 'https://boese.example.com', 'content-type': 'text/plain' }, body: '{}' });
+    expect(foreign.status).toBe(403);
+  });
   test('Abruf-Werkzeug (Endpunkt): ungültiger Pfad, fremde Adresse, unbekannte Umgebung und fehlende Publish-Adresse werden abgelehnt, ohne zu rufen', async () => {
     const probeCall = (body: unknown) => call('POST', '/api/probe', { headers: { host: `127.0.0.1:${port}` }, body: JSON.stringify(body) });
     for (const body of [

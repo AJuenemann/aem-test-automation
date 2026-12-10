@@ -25,7 +25,9 @@ import { buildRun, RunRequest, type EnvironmentPreset } from './runArgs.js';
 import { buildReportView, detectBlocker, detectBlockerInfo, BlockerInfo, ReportView } from './report.js';
 import { catalogFor } from './analysis/known-issues.js';
 import { analyzeRun, loadKnownIssues, loadRules, type KnownIssueInput } from './analysis/run.js';
-import { ProbeError, probe } from './analysis/probe.js';
+import { ProbeError, comparePages, probe } from './analysis/probe.js';
+import { compareRuns, metricHistory } from './analysis/insight.js';
+import { RepoInfoError, baselineInfo, readSource } from './analysis/repo-info.js';
 import { IssueError, extractProposals, previewIssue, saveIssue, summary as issueSummary } from './analysis/issues.js';
 import { analysisKey, analysisKeyField } from './analysis/rules.js';
 import { AiError, callAi } from './analysis/providers.js';
@@ -41,7 +43,7 @@ import {
 import { sortRunsNewestFirst, runSettingsFrom, RunMeta } from './history.js';
 import { isAllowedCleanupPath, selectTestPages } from './cleanup.js';
 import {
-  ChatError, ChatSessions, ENGINES, decideStart, engineById, intensivePrompt, parseTurn, readOutcome, runTurn, turnTimeoutMs,
+  ChatError, ChatSessions, ENGINES, decideStart, engineById, intensivePrompt, parseTurn, readOutcome, runTurn, turnTimeoutMs, wantsDepth,
   type ChatSession, type EvidenceFile, type ParsedTurn, type RunProposal, type TurnKind,
 } from './agent/chat.js';
 import { listeningPids, processInfo, isOwnCockpit, terminate, shortCommand, unreachableMessage, PF_ANCHOR_FILE, type ProcessInfo } from './portguard.js';
@@ -769,6 +771,24 @@ async function saveChatEvaluation(
   }
 }
 
+/** Beendete Läufe mit Testzeilen (neueste zuerst), optional nur einer Umgebung (Kennung `dev`/`test`). Für Verlauf und Vergleich des Assistenten. */
+async function finishedRunRows(environment: string | undefined, limit: number): Promise<PreviousRun[]> {
+  const out: PreviousRun[] = [];
+  for (const r of await listRuns()) {
+    if (out.length >= limit) break;
+    if (r.status === 'running' || r.status === 'cancelled') continue;
+    if (environment && (r.environmentId ?? (r.environment ?? '').toLowerCase().split(/[\s(]/)[0]) !== environment) continue;
+    const v = await readReportView(r.id).catch(() => undefined);
+    if (v) out.push({ runId: r.id, startedAt: r.startedAt, rows: v.rows });
+  }
+  return out;
+}
+
+/** Git ohne Shell im Projektordner (nur lesende Unterbefehle werden vom Aufrufer gewählt). */
+const gitRead = (args: string[]) => new Promise<string>((resolve, reject) => {
+  execFile('git', args, { cwd: SUITE_ROOT, timeout: 10_000, maxBuffer: 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
+});
+
 /**
  * Belege zu einem Lauf: regelbasierte Analyse, volle Meldungen und der Verlauf der fehlgeschlagenen Tests in den letzten
  * `HISTORY_RUNS` beendeten Läufen derselben Umgebung davor (Umgebungskennung, bei älteren Läufen das Label).
@@ -975,10 +995,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   // Lesender Abruf der Publish-Adresse einer eigenen Umgebung für den Assistenten (Prüfen gegen den Ist-Stand). Nur GET, nur Pfad,
   // keine Weiterleitung, keine Anmeldung; die Adresse kommt aus environments.json, nie vom Aufrufer.
-  if (pathname === '/api/probe' && req.method === 'POST') {
+  if ((pathname === '/api/probe' || pathname === '/api/probe/compare') && req.method === 'POST') {
+    const compare = pathname === '/api/probe/compare';
     const now = Date.now();
     while (probeLog.length && now - probeLog[0] > PROBE_WINDOW_MS) probeLog.shift();
-    if (probeLog.length >= PROBE_MAX) return sendJson(res, 429, { error: 'Zu viele Abrufe in kurzer Zeit. Bitte warten.', code: 'probe.limit', params: { max: PROBE_MAX } });
+    if (probeLog.length + (compare ? 1 : 0) >= PROBE_MAX) return sendJson(res, 429, { error: 'Zu viele Abrufe in kurzer Zeit. Bitte warten.', code: 'probe.limit', params: { max: PROBE_MAX } });
     try {
       const body = await readJsonBody<{ environment?: unknown; path?: unknown }>(req);
       const preset = (await readPresets()).find((e) => e.id === body.environment);
@@ -986,10 +1007,59 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       const base = (preset.publishUrl ?? '').trim();
       if (!/^https:\/\//i.test(base)) return sendJson(res, 400, { error: 'Diese Umgebung hat keine Publish-Adresse (https).', code: 'probe.invalid', params: {} });
       probeLog.push(now);
+      if (compare) {
+        probeLog.push(now); // zwei Abrufe
+        return sendJson(res, 200, { environment: preset.id, path: body.path, ...(await comparePages(base, String(body.path ?? ''))) });
+      }
       return sendJson(res, 200, { environment: preset.id, path: body.path, ...(await probe(base, String(body.path ?? ''))) });
     } catch (err) {
       if (err instanceof ProbeError) return sendJson(res, err.code === 'probe.failed' ? 502 : 400, { error: err.message, code: err.code, params: err.params });
       return sendJson(res, 400, { error: (err as Error).message, code: 'probe.invalid', params: {} });
+    }
+  }
+
+  // Lesende Hilfen für den Assistenten (Messverlauf, Laufvergleich, Testquelltext, Baseline-Stand). Keine schreibt etwas.
+  if (pathname === '/api/metric-history' && req.method === 'GET') {
+    const test = (url.searchParams.get('test') ?? '').trim();
+    const env = url.searchParams.get('environment') ?? undefined;
+    if (test.length < 2 || test.length > 200 || (env !== undefined && !/^[a-z]{2,12}$/.test(env))) return sendJson(res, 400, { error: 'Test (2 bis 200 Zeichen) und Umgebung (dev oder test) angeben.', code: 'insight.invalid', params: {} });
+    const limit = Math.min(30, Math.max(2, Number(url.searchParams.get('limit')) || 15));
+    return sendJson(res, 200, { environment: env ?? 'alle', ...metricHistory(test, await finishedRunRows(env, limit)) });
+  }
+
+  if (pathname === '/api/compare-runs' && req.method === 'GET') {
+    const [a, b] = [url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? ''];
+    if (!RUN_ID.test(a) || !RUN_ID.test(b)) return sendJson(res, 400, { error: 'Zwei gültige Lauf-IDs angeben.', code: 'insight.invalid', params: {} });
+    const runs = await listRuns();
+    const rows = async (id: string): Promise<PreviousRun | undefined> => {
+      const v = await readReportView(id).catch(() => undefined);
+      const m = runs.find((r) => r.id === id);
+      return v && m ? { runId: id, startedAt: m.startedAt, rows: v.rows } : undefined;
+    };
+    const [from, to] = [await rows(a), await rows(b)];
+    if (!from || !to) return sendJson(res, 404, { error: 'Ein Lauf hat keinen Bericht.', code: 'report.missing', params: {} });
+    const label = (id: string) => runs.find((r) => r.id === id)?.environment;
+    return sendJson(res, 200, { ...compareRuns(from, to), environments: { from: label(a), to: label(b) } });
+  }
+
+  if (pathname === '/api/test-source' && req.method === 'GET') {
+    try {
+      const num = (k: string) => (url.searchParams.has(k) ? Number(url.searchParams.get(k)) : undefined);
+      return sendJson(res, 200, await readSource(SUITE_ROOT, url.searchParams.get('file') ?? '', { line: num('line'), from: num('from'), to: num('to') }));
+    } catch (err) {
+      if (err instanceof RepoInfoError) return sendJson(res, err.code === 'source.notFound' ? 404 : 400, { error: err.message, code: err.code, params: {} });
+      return sendJson(res, 500, { error: (err as Error).message, code: 'source.failed', params: {} });
+    }
+  }
+
+  if (pathname === '/api/baseline-info' && req.method === 'GET') {
+    try {
+      const env = url.searchParams.get('environment');
+      if (env !== 'dev' && env !== 'test') return sendJson(res, 400, { error: 'Umgebung dev oder test angeben.', code: 'baseline.invalid', params: {} });
+      return sendJson(res, 200, await baselineInfo(SUITE_ROOT, env, url.searchParams.get('name') ?? '', gitRead));
+    } catch (err) {
+      if (err instanceof RepoInfoError) return sendJson(res, 400, { error: err.message, code: err.code, params: {} });
+      return sendJson(res, 500, { error: (err as Error).message, code: 'baseline.failed', params: {} });
     }
   }
 
@@ -1344,6 +1414,47 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return sendJson(res, 400, { error: (err as Error).message, code: 'chat.proposalInvalid' });
     }
   }
+  // Vom MCP-Server (Vorschlagsmodus): Der Agent zeigt dem Menschen den Bildvergleich visueller Tests eines Laufs als Karte im Gespräch
+  // (Baseline, Aufnahme, Unterschiede, Link zum eigenen Fenster). Instabile Tests zählen mit (Bilder des fehlgeschlagenen Versuchs). Nur lesend.
+  if (pathname === '/api/chat/comparisons' && req.method === 'POST') {
+    if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
+    const body = await readJsonBody<{ sessionId?: string; runId?: unknown; test?: unknown }>(req);
+    const turn = chats.get(String(body.sessionId ?? ''))?.turn;
+    if (!turn) return sendJson(res, 409, { error: 'Es läuft kein Zug in diesem Gespräch.', code: 'chat.proposalInvalid' });
+    const runId = String(body.runId ?? '');
+    const needle = typeof body.test === 'string' ? body.test.trim().toLowerCase().slice(0, 200) : '';
+    if (!RUN_ID.test(runId)) return sendJson(res, 400, { error: 'Ungültige Lauf-ID.', code: 'run.invalidId' });
+    const view = await readReportView(runId);
+    if (!view) return sendJson(res, 404, { error: 'Kein Report für diesen Lauf.', code: 'report.missing' });
+    // Instabile Tests (erst im Retry bestanden) behalten Bilder des fehlgeschlagenen Versuchs: für den Vergleich wie rote Tests behandeln.
+    const rows = view.rows
+      .filter((r) => (r.status === 'failed' || r.status === 'timedOut' || (r.flaky && r.errorFromRetry)) && (!needle || r.title.toLowerCase().includes(needle) || (r.titleEn ?? '').toLowerCase().includes(needle)))
+      .map((r) => (r.flaky ? { ...r, status: 'failed' as const } : r));
+    const analysis = await analyzeRun({ ...view, rows }, await loadRules(RULES_FILE), (abs) => toFileUrl(runId, abs), await knownFor(runId));
+    const items = analysis.groups.flatMap((g) => g.items).filter((i) => i.visual && (i.attachments.expected || i.attachments.actual || i.attachments.diff)).slice(0, 4);
+    const label = await runLabel(runId);
+    const flakyKeys = new Set(view.rows.filter((r) => r.flaky).map((r) => analysisKey(r)));
+    if (items.length) {
+      turn.send({
+        type: 'comparison',
+        card: {
+          id: randomUUID(), runId, ...label,
+          items: items.map((i) => ({
+            key: i.key, title: i.title, attachments: i.attachments, ...(i.evidence.pixels !== undefined ? { pixels: i.evidence.pixels } : {}),
+            ...(i.evidence.ratio !== undefined ? { ratio: i.evidence.ratio } : {}), flaky: flakyKeys.has(i.key),
+          })),
+        },
+      });
+    }
+    return sendJson(res, 200, {
+      shown: items.length,
+      ...label,
+      tests: items.map((i) => ({
+        title: i.title, flaky: flakyKeys.has(i.key), ...(i.snapshot ? { snapshot: i.snapshot } : {}), evidence: i.evidence, ...(i.image ? { image: i.image } : {}),
+        ...(i.failedRequests?.length ? { failedImageRequests: i.failedRequests.slice(0, 10) } : {}),
+      })),
+    });
+  }
   // Vom MCP-Server: Der Agent hat einen Lauf gelesen (Bericht, Analyse, gespeicherte Auswertungen). Nur während eines Zugs.
   if (pathname === '/api/chat/reads' && req.method === 'POST') {
     if (!isLocalRequest(req.headers)) return sendJson(res, 403, { error: 'Nur vom eigenen Rechner erlaubt.', code: 'settings.forbidden' });
@@ -1424,7 +1535,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       }
       // Intensiv: die Regeln hängt der Server an den kurzen Auslösetext (der Browser kann sie nicht ändern).
       const toSend = turn.mode === 'intensive' ? `${message}\n\n${intensivePrompt(lang, evidenceFiles)}` : message;
-      const answer = await runTurn(session, toSend, { timeoutMs: turnTimeoutMs(turn.mode), signal: abort.signal, onChunk: (text) => send({ type: 'chunk', text }), onTool: (text) => send({ type: 'tool', text }) });
+      const answer = await runTurn(session, toSend, { timeoutMs: turnTimeoutMs(turn.mode === 'normal' && turn.kind === 'human' && wantsDepth(message) ? 'intensive' : turn.mode), signal: abort.signal, onChunk: (text) => send({ type: 'chunk', text }), onTool: (text) => send({ type: 'tool', text }) });
       // Auswertungen dauerhaft am Lauf ablegen, wie eine KI-Analyse (Fehleranalyse, Historie, Bericht):
       // automatisch nach einem Lauf (`runId` vom Cockpit) oder wenn der Agent genau einen Lauf neu ausgewertet hat.
       const outcome = readOutcome(session.turn.reads);
@@ -1438,8 +1549,22 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         const [entry] = await readSaved(path.join(RUNS_DIR, runId));
         if (entry) savedRefs.push({ runId, ...(await runLabel(runId)), failed: entry.failed, entry: { id: entry.id, createdAt: entry.createdAt, service: entry.service, text: entry.text, ...(entry.mode ? { mode: entry.mode } : {}) } });
       }
+      // Verglich der Agent mehrere Läufe, bietet das Cockpit die Intensiv-Analyse für die auffälligen davon an (neueste zuerst, höchstens 4).
+      const compared: { runId: string; startedAt?: string; environment?: string }[] = [];
+      if (outcome.multiple && kind === 'human') {
+        const ids = [...new Set(session.turn.reads.filter((r) => r.kind === 'report' || r.kind === 'analysis').map((r) => r.runId))];
+        for (const runId of ids) {
+          try {
+            const meta = JSON.parse(await fs.readFile(path.join(RUNS_DIR, runId, 'meta.json'), 'utf-8')) as RunMeta;
+            if (meta.status !== 'running' && ((meta.summary?.failed ?? 0) > 0 || (meta.summary?.flaky ?? 0) > 0)) compared.push({ runId, startedAt: meta.startedAt, environment: meta.environment });
+          } catch { /* Lauf nicht lesbar: kein Knopf */ }
+        }
+        compared.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+        compared.length = Math.min(compared.length, 4);
+      }
       send({
         type: 'done', proposals: session.proposals.filter((p) => !known.has(p.id)),
+        ...(compared.length ? { compared } : {}),
         ...(saved ? { savedId: saved.id, savedTo: { runId: target, ...(await runLabel(target as string)), failed: saved.failed } } : {}),
         ...(savedRefs.length ? { savedRefs } : {}),
         ...(outcome.multiple && kind === 'human' ? { notSaved: 'multiple' } : {}),

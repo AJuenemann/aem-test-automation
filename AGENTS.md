@@ -467,6 +467,20 @@ werden nie beendet, auch nicht mit `COCKPIT_FORCE=1`.
     `environments.json`, keine Weiterleitung, keine Anmeldung, 64 KB, 20 s, 30 Abrufe in 10 Minuten; Author geht nicht). `propose_issue` (nur im Assistenten) schreibt nie:
     `POST /api/chat/issue-proposals` prüft und sendet das NDJSON-Ereignis `issueProposal`, nur in Zügen des Menschen (nicht `auto`), ein neuer Eintrag mit ähnlichem
     Bestand bekommt keine Karte. Der Anweisungstext steht in `systemPrompt` und `intensivePrompt` (`agent/chat.ts`).
+  - **Werkzeuge für Untersuchungen (10.12.2026):** Anlass war die Frage „Ändern sich Sicherheitscodes auf der Seite?“, die der Testlotse mangels Zugriff nicht belegen konnte.
+    `compare_page` (`POST /api/probe/compare`, `comparePages`/`diffPages` in `analysis/probe.ts`: zwei Abrufe im Abstand von 1,5 s, bis 512 KB, nur HTML des Servers, Unterschiede nach
+    Art `token`/`timestamp`/`text`/`attribute`/`added`/`removed` plus versteckte Felder; zählt als zwei Abrufe im selben Fenster wie `probe_url`), `get_metric_history`
+    (`metricHistory` in `analysis/insight.ts`, Pixelzahl aus der Playwright-Meldung über `parsePixelInfo`, bis 30 Läufe einer Umgebung), `compare_runs` (`compareRuns`, meldet beide Läufe
+    als gelesen: kein Speichern, aber Knöpfe zur Intensiv-Analyse), `get_test_source` (`analysis/repo-info.ts`, nur `tests/` ohne `unit/` und `__snapshots__/`, `fixtures/*.ts`,
+    `playwright.config.ts`; nie `.env`, Läufe oder Referenzen) und `get_baseline_info` (Größe aus dem PNG-Kopf, `git log`/`rev-list`/`tag`/`status` ohne Shell). Alle nur lesend.
+    `show_image_comparison` (nur im Assistenten, `POST /api/chat/comparisons`, Ereignis `comparison`, `comparisonHtml` in `chat.js`): Karte mit Baseline, Aufnahme und Diff im Gespräch plus
+    Knopf zum eigenen Fenster; instabile Tests (`flaky` mit `errorFromRetry`) zählen als rot, weil ihre Bilder vom fehlgeschlagenen Versuch stammen (am Lauf `c149be35…` für „Verweis“ geprüft: 13.761 Pixel).
+    Die KI bekommt nur Messwerte und darf nicht beschreiben, was auf den Bildern zu sehen ist. Anlass: Auf „Mach bitte einen Bildvergleich“ antwortete der Testlotse, er habe dafür kein Werkzeug.
+    **Anzeige „arbeitet noch“ (10.12.2026):** Sobald Zwischentext kam, verschwand das Drehsymbol, und „Arbeitsschritte“ trug einen Haken; der Testlotse wirkte hängend, obwohl er weiterarbeitete
+    (Sitzungsprotokoll: Antwort nach rund 20 s fertig). Jetzt steht während des Zugs unten immer `.chat-waiting` mit Laufzeit (`data-live-elapsed`, jede Sekunde nachgeführt), der Haken erst am Ende.
+    **Keine Lauf-IDs in Antworten (10.12.2026):** `systemPrompt` (Abschnitt „NAMING RUNS“) und `intensivePrompt` verlangen Position, Uhrzeit und Umgebung statt IDs; IDs nur in Werkzeugaufrufen und im Beleg von `propose_issue`.
+    `list_runs` liefert `startedLocal` (Europa/Berlin), weil das Modell UTC-Zeiten falsch umrechnete. Anweisung „MORE TOOLS“ und „DEPTH ON REQUEST“ in `systemPrompt`. Gegen DEV geprüft:
+    `/content/samples/de.html` zweimal abgerufen, identisch, 6 versteckte Felder ohne Token. Die Seiten mit dem Zufallscode im Formular sind damit noch nicht untersucht.
   - **Schreiben (`POST /api/issues`):** nur auf Klick auf einer Karte (`issue-card.js`, gemeinsam für Testlotse und Fehleranalyse), nie durch einen Agenten.
     `analysis/issues.ts` baut Dateiname (aus ID und Titel, `[a-z0-9-]`) und Text selbst, vergibt die ID, prüft mit `parseIssue` und `findSecrets`,
     sucht Duplikate (409), schreibt erst den Eintrag, dann die Zeile in `INDEX.md` (Rückbau bei Fehler), einer nach dem anderen. Der Ordner ist über
